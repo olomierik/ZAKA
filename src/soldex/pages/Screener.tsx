@@ -43,7 +43,7 @@ export function Screener() {
   const rows = useMemo(() => screen(board?.rows ?? [], sort, frame, filters), [board, sort.key, sort.dir, frame, filters])
   const pads = useMemo(() => launchpadsOf(board?.rows ?? []), [board])
   const used = Object.values(filters).filter(Boolean).length
-  useTitle(`${VIEWS[view].label} on Solana | SOLDEX`)
+  useTitle(`${VIEWS[view].label} on Solana | SOLSENSE`)
 
   const pick = (next: { view?: View; frame?: Frame }) => {
     setCustom(null)
@@ -89,7 +89,7 @@ export function Screener() {
 }
 
 export function Watchlist() {
-  useTitle('Watchlist | SOLDEX')
+  useTitle('Watchlist | SOLSENSE')
   const { mints, synced } = useWatchlist()
   const board = useBoard()
   const load = useAction(api.market.tokens)

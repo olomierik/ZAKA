@@ -37,7 +37,7 @@ const Card = memo(function Card({ r, now }: { r: LaunchRow; now: number }) {
 })
 
 export function Launchpads() {
-  useTitle('Launchpad coins on Solana | SOLDEX')
+  useTitle('Launchpad coins on Solana | SOLSENSE')
   const board = useLaunches()
   const now = useNow(5_000)
   const [params, setParams] = useSearchParams()

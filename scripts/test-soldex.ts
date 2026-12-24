@@ -1,4 +1,4 @@
-// SOLDEX's own logic, offline: reading market data, choosing and ordering coins, the heat map and number formats.
+// SOLSENSE's own logic, offline: reading market data, choosing and ordering coins, the heat map and number formats.
 //   bun scripts/test-soldex.ts
 import { bestPairs, heat, httpsUrl, isAddress, listable, SOL_MINT, toCandles, toDetail, toRow, toTrades, type Row } from '../convex/lib/market'
 import { age, compact, percent, price, usd } from '../src/soldex/lib/format'

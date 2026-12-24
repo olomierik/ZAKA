@@ -30,7 +30,7 @@ function Shell() {
   return (
     <>
       <header className="nav">
-        <Link to="/" className="brand" aria-label="SOLDEX home"><Mark /><span>SOLDEX</span></Link>
+        <Link to="/" className="brand" aria-label="SOLSENSE home"><Mark /><span>SOLSENSE</span></Link>
         <nav aria-label="Main">
           <NavLink to="/screener">Screener</NavLink>
           <NavLink to="/launchpads">Launchpads</NavLink>
@@ -54,7 +54,7 @@ function Shell() {
       </Routes>
       <WalletWindow />
       <footer className="foot">
-        <p>Market data from DexScreener, GeckoTerminal and Jupiter. Trades run through Jupiter and are signed in your own wallet; SOLDEX never holds your coins. New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
+        <p>Market data from DexScreener, GeckoTerminal and Jupiter. Trades run through Jupiter and are signed in your own wallet; SOLSENSE never holds your coins. New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
         <nav aria-label="Legal"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></nav>
       </footer>
     </>

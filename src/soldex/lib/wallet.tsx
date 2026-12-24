@@ -1,5 +1,5 @@
 // The visitor's own Solana wallet, through Wallet Standard: any wallet that follows it (Phantom, Solflare, Backpack and
-// others) shows up by itself. SOLDEX sees the address and asks for signatures; the keys never leave the wallet.
+// others) shows up by itself. SOLSENSE sees the address and asks for signatures; the keys never leave the wallet.
 import { getWallets } from '@wallet-standard/app'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Signer } from './swap'
@@ -100,6 +100,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 /** Opens this page inside Phantom's own browser, where a phone has its wallet. */
 export const phantomLink = () => `https://phantom.app/ul/browse/${encodeURIComponent(location.href)}?ref=${encodeURIComponent(location.origin)}`
 export const onPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+
+/** Did the wallet itself break? Phantom answers every request with this code, on any site, when its extension is in a bad state. */
+export const broken = (e: unknown) => (e as { code?: number })?.code === -32603
 
 /** Did the person close or refuse the wallet's window? */
 export const refused = (e: unknown) => (e as { code?: number })?.code === 4001 || /reject|denied|cancel|declin/i.test(String((e as Error)?.message ?? e))

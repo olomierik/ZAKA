@@ -1,7 +1,7 @@
 import { LogOut, Wallet as WalletIcon, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { short } from '../lib/format'
-import { onPhone, phantomLink, refused, useWallet } from '../lib/wallet'
+import { broken, onPhone, phantomLink, refused, useWallet } from '../lib/wallet'
 import { Address } from './Bits'
 
 export function WalletButton() {
@@ -26,7 +26,12 @@ export function WalletWindow() {
     setBusy(wallet)
     setError('')
     try { await connect(wallet); choose(false) }
-    catch (e) { setError(refused(e) ? 'You closed the wallet’s window. Pick it again to connect.' : `${wallet} didn’t connect. Open it, check it’s unlocked, and try again.`) }
+    catch (e) {
+      console.warn('wallet not connected', wallet, e)
+      setError(refused(e) ? 'You closed the wallet’s window. Pick it again to connect.'
+        : broken(e) ? `${wallet} reported a fault of its own. Close and reopen your browser, unlock ${wallet}, and try again. If it still fails, pick another wallet.`
+        : `${wallet} didn’t connect. Open it, check it’s unlocked, and try again.`)
+    }
     finally { setBusy('') }
   }
 
@@ -46,7 +51,7 @@ export function WalletWindow() {
               <button key={w.name} className="btn wide wallet-pick" disabled={!!busy} onClick={() => pick(w.name)}><img src={w.icon} alt="" width={22} height={22} /> {busy === w.name ? `Waiting for ${w.name}…` : w.name}</button>
             ))}
             {!wallets.length && (onPhone() ? (
-              <><p>On a phone, open SOLDEX inside your wallet app’s browser.</p><a className="btn primary wide" href={phantomLink()}>Open in Phantom</a></>
+              <><p>On a phone, open SOLSENSE inside your wallet app’s browser.</p><a className="btn primary wide" href={phantomLink()}>Open in Phantom</a></>
             ) : (
               <><p>There’s no Solana wallet in this browser. Install one, then reload this page.</p><div className="row"><a className="btn" href="https://phantom.app/download" target="_blank" rel="noopener noreferrer">Phantom</a><a className="btn" href="https://solflare.com/download" target="_blank" rel="noopener noreferrer">Solflare</a><a className="btn" href="https://backpack.app/download" target="_blank" rel="noopener noreferrer">Backpack</a></div></>
             ))}

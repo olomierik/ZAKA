@@ -14,7 +14,7 @@ const money = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDi
 const MOST = 150
 
 export function Portfolio() {
-  useTitle('Portfolio | SOLDEX')
+  useTitle('Portfolio | SOLSENSE')
   const { signer, choose } = useWallet()
   const address = signer?.address ?? ''
   const holdings = useAction(api.wallet.holdings)

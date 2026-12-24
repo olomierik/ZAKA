@@ -1,6 +1,6 @@
 {
-  "name": "SOLDEX",
-  "short_name": "SOLDEX",
+  "name": "SOLSENSE",
+  "short_name": "SOLSENSE",
   "description": "Live Solana coin screener.",
   "id": "/screener",
   "start_url": "/screener",
@@ -8,5 +8,5 @@
   "display": "standalone",
   "background_color": "#0b0d14",
   "theme_color": "#0b0d14",
-  "icons": [{ "src": "/soldex.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "icons": [{ "src": "/solsense.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }, { "src": "/solsense-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
 }

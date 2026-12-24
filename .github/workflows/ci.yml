@@ -47,7 +47,7 @@ jobs:
         run: bun scripts/test-push.ts
       - name: Privy sign-in
         run: bun scripts/test-privy.tsx
-      - name: SOLDEX (market data, screener, formatting)
+      - name: SOLSENSE (market data, screener, formatting)
         run: bun run test:soldex
       - name: Social layer (independent PnL check, comments as text, bans, flag)
         run: bun scripts/test-social.tsx

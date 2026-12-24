@@ -20,7 +20,7 @@ const gecko = createUpstream(process.env.COINGECKO_API_KEY, ((url: string, init?
   return fetch(url, { ...init, headers })
 }) as typeof fetch)
 
-/** The board is refreshed at most this often, and only while someone has SOLDEX open (see `touch`). */
+/** The board is refreshed at most this often, and only while someone has SOLSENSE open (see `touch`). */
 const REFRESH_MS = 45_000
 const BOARD_SIZE = 200
 /** Upstream calls a minute that visitors' pages may cause, all together. The free APIs refuse more. */

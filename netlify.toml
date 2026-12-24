@@ -1,4 +1,4 @@
-# SOLDEX on Netlify: the app's files only. Data, sign-in checks and watchlists are Convex functions (convex/), which the
+# SOLSENSE on Netlify: the app's files only. Data, sign-in checks and watchlists are Convex functions (convex/), which the
 # build deploys first. The build needs two variables in Netlify's site settings (docs/SOLDEX.md):
 #   CONVEX_DEPLOY_KEY            secret; from the Convex dashboard, for the production deployment
 #   VITE_CLERK_PUBLISHABLE_KEY   public; Clerk's publishable key
@@ -9,7 +9,7 @@
   command = "bunx convex deploy --cmd 'bun run build'"
   publish = "dist"
   # The old app's edge functions (netlify/edge-functions) stay in the repository but aren't deployed: they would put
-  # ARCDEX's name on SOLDEX's coin pages.
+  # ARCDEX's name on SOLSENSE's coin pages.
   edge_functions = "netlify/soldex-edge"
 
 [build.environment]

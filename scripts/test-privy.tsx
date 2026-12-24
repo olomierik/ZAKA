@@ -166,9 +166,9 @@ check(/showWalletUIs: false/.test(root) && !/showWalletUIs: true/.test(root), 'P
 check(/platform = connector\?\.id === 'privy'/.test(src('src/arcdex/components/WalletPrompt.tsx')) && /embedded \|\| platform \|\|/.test(src('src/arcdex/components/WalletPrompt.tsx')), 'no “another network” bar for Privy’s wallet: every Arc send switches it first, silently')
 check(/walletConnectCloudProjectId: WC_PROJECT_ID/.test(root) && /'wallet_connect'/.test(root) && /export const WC_PROJECT_ID/.test(src('src/arcdex/wagmi.ts')), 'Privy’s wallet list opens phone wallets through WalletConnect, with the same project id as wagmi')
 check(/"@privy-io\/react-auth": "\d+\.\d+\.\d+"/.test(src('package.json')), 'the SDK is pinned to an exact version')
-// The site is SOLDEX, which signs in with Clerk (2026-12-24). It must not ship Privy's SDK: the keys inside it would fail
+// The site is SOLSENSE, which signs in with Clerk (2026-12-24). It must not ship Privy's SDK: the keys inside it would fail
 // Netlify's secret scan, whose exceptions left netlify.toml with it.
-check(/src="\/src\/soldex\/main\.tsx"/.test(src('index.html')) && !files('src/soldex').some(f => /privy|\/arcdex\//i.test(src(f))), 'the site SOLDEX builds carries no Privy and no ARCDEX code')
+check(/src="\/src\/soldex\/main\.tsx"/.test(src('index.html')) && !files('src/soldex').some(f => /privy|\/arcdex\//i.test(src(f))), 'the site SOLSENSE builds carries no Privy and no ARCDEX code')
 
 console.log(fails ? `\n${fails} failed` : '\nall passed')
 process.exit(fails ? 1 : 0)

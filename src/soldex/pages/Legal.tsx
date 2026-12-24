@@ -10,12 +10,12 @@ const Mail = () => <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
 const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>
 
 export function Privacy() {
-  useTitle('Privacy policy | SOLDEX')
+  useTitle('Privacy policy | SOLSENSE')
   return (
     <main className="legal">
       <h1>Privacy policy</h1>
       <p className="legal-date">Last updated {UPDATED}</p>
-      <p>SOLDEX shows live prices for coins on Solana and lets you trade them from your own wallet. You can use it without an account. This page says what we collect, why, and who else is involved.</p>
+      <p>SOLSENSE shows live prices for coins on Solana and lets you trade them from your own wallet. You can use it without an account. This page says what we collect, why, and who else is involved.</p>
 
       <h2>In short</h2>
       <ul>
@@ -26,7 +26,7 @@ export function Privacy() {
 
       <h2>If you sign in</h2>
       <p>Sign-in is run for us by <Out to="https://clerk.com/legal/privacy">Clerk</Out>. It keeps your email address, your sign-in history, and details of the device and connection you signed in from. If you sign in with Google or GitHub, it also receives your name, email address and profile picture from them. If you sign in with a wallet, it receives that wallet’s address.</p>
-      <p>We use these details only to create your account, sign you in and keep it secure. That includes anything received from Google: we don’t use it for advertising, sell it, or pass it to anyone except the services that run SOLDEX.</p>
+      <p>We use these details only to create your account, sign you in and keep it secure. That includes anything received from Google: we don’t use it for advertising, sell it, or pass it to anyone except the services that run SOLSENSE.</p>
       <p>The coins you star are saved to your account in our database, which is hosted by <Out to="https://www.convex.dev/legal/privacy">Convex</Out>.</p>
 
       <h2>If you connect a wallet</h2>
@@ -54,7 +54,7 @@ export function Privacy() {
       <p>Depending on where you live, you may have other rights over your data, including the right to complain to your data protection authority.</p>
 
       <h2>Children</h2>
-      <p>SOLDEX is for people aged 18 and over. We don’t knowingly collect details from anyone younger.</p>
+      <p>SOLSENSE is for people aged 18 and over. We don’t knowingly collect details from anyone younger.</p>
 
       <h2>Changes and contact</h2>
       <p>If this policy changes, we’ll update this page and its date. Questions go to <Mail />. See also our <Link to="/terms">terms of use</Link>.</p>
@@ -63,18 +63,18 @@ export function Privacy() {
 }
 
 export function Terms() {
-  useTitle('Terms of use | SOLDEX')
+  useTitle('Terms of use | SOLSENSE')
   return (
     <main className="legal">
       <h1>Terms of use</h1>
       <p className="legal-date">Last updated {UPDATED}</p>
-      <p>By using SOLDEX you agree to these terms. If you don’t agree, please don’t use it.</p>
+      <p>By using SOLSENSE you agree to these terms. If you don’t agree, please don’t use it.</p>
 
-      <h2>What SOLDEX is</h2>
-      <p>SOLDEX is a website that shows market data for coins on Solana and helps you trade them from your own wallet. It isn’t a bank, broker, exchange or investment adviser. We don’t hold your money or coins, and we don’t buy or sell on your behalf.</p>
+      <h2>What SOLSENSE is</h2>
+      <p>SOLSENSE is a website that shows market data for coins on Solana and helps you trade them from your own wallet. It isn’t a bank, broker, exchange or investment adviser. We don’t hold your money or coins, and we don’t buy or sell on your behalf.</p>
 
       <h2>Who can use it</h2>
-      <p>You must be 18 or over, and allowed to use services like this where you live. You may not use SOLDEX if you are subject to sanctions, or where trading these coins is against the law. Checking that is up to you.</p>
+      <p>You must be 18 or over, and allowed to use services like this where you live. You may not use SOLSENSE if you are subject to sanctions, or where trading these coins is against the law. Checking that is up to you.</p>
 
       <h2>The risks</h2>
       <ul>
@@ -83,26 +83,26 @@ export function Terms() {
         <li>Safety checks, holder counts and progress figures are automatic. They can be wrong, late or incomplete, and a coin that passes can still be a scam.</li>
         <li>Prices move quickly. You may get less than the quote, down to the minimum shown before you sign.</li>
       </ul>
-      <p>Nothing on SOLDEX is financial, legal or tax advice.</p>
+      <p>Nothing on SOLSENSE is financial, legal or tax advice.</p>
 
       <h2>Your wallet and your trades</h2>
       <p>You control your wallet and are responsible for keeping it safe. We can’t recover lost keys or coins. Read each request in your wallet before you approve it, because a trade can’t be cancelled or reversed once it’s on Solana.</p>
       <p>Trades run through Jupiter and other services we don’t control, and their terms apply too.</p>
 
       <h2>Fees</h2>
-      <p>Jupiter’s fee and Solana’s network costs apply to trades. The trading fee is listed under  SOLDEX doesn’t add its own fee today. If that changes, it will be included in the fee shown.</p>
+      <p>Jupiter’s fee and Solana’s network costs apply to trades. The trading fee is listed under  SOLSENSE doesn’t add its own fee today. If that changes, it will be included in the fee shown.</p>
 
       <h2>Market data</h2>
       <p>Data comes from DexScreener, GeckoTerminal, Jupiter and Solana. It may be delayed, wrong or unavailable. Some coins carry a “boosted” mark because someone paid DexScreener to promote them. That doesn’t affect their place in our lists.</p>
 
       <h2>Fair use</h2>
-      <p>Don’t break the law with SOLDEX, try to get into accounts or systems that aren’t yours, overload the site, or copy its data in bulk with automated tools. We may block access or close accounts that do.</p>
+      <p>Don’t break the law with SOLSENSE, try to get into accounts or systems that aren’t yours, overload the site, or copy its data in bulk with automated tools. We may block access or close accounts that do.</p>
 
       <h2>No guarantees</h2>
-      <p>SOLDEX is provided as it is. It may change, stop or contain mistakes. As far as the law allows, we aren’t responsible for trading losses, lost coins, or problems caused by wallets, other services or the Solana network. Nothing here limits rights the law doesn’t let us limit.</p>
+      <p>SOLSENSE is provided as it is. It may change, stop or contain mistakes. As far as the law allows, we aren’t responsible for trading losses, lost coins, or problems caused by wallets, other services or the Solana network. Nothing here limits rights the law doesn’t let us limit.</p>
 
       <h2>Changes and contact</h2>
-      <p>We may update these terms, and will change the date above when we do. Using SOLDEX after that means you accept the new terms. Questions go to <Mail />. Our <Link to="/privacy">privacy policy</Link> explains how we handle your data.</p>
+      <p>We may update these terms, and will change the date above when we do. Using SOLSENSE after that means you accept the new terms. Questions go to <Mail />. Our <Link to="/privacy">privacy policy</Link> explains how we handle your data.</p>
     </main>
   )
 }

@@ -1,11 +1,14 @@
-# SOLDEX: setup, launch and the move from Railway and Supabase
+# SOLSENSE: setup, launch and the move from Railway and Supabase
 
-SOLDEX is a live Solana coin screener. The page is in `src/soldex`, the backend is Convex functions in `convex`, and
+**Renamed on 2026-12-24:** SOLDEX became SOLSENSE, and its coin will be SENSE. Folders, commands, browser storage keys, the
+Convex project and this file keep the old name, so nobody loses a saved watchlist. The logo files are in `brand/`.
+
+SOLSENSE is a live Solana coin screener. The page is in `src/soldex`, the backend is Convex functions in `convex`, and
 sign-in is Clerk. It uses no Railway service and no Supabase project.
 
 | File | What |
 |---|---|
-| `convex/market.ts` | The board (one shared document, refreshed at most every 45 seconds while someone has SOLDEX open), coin pages, search, candles and trades |
+| `convex/market.ts` | The board (one shared document, refreshed at most every 45 seconds while someone has SOLSENSE open), coin pages, search, candles and trades |
 | `convex/lib/market.ts` | Reading market data and ranking coins; tested by `bun scripts/test-soldex.ts` |
 | `convex/launches.ts`, `convex/lib/launch.ts` | The launchpad lists (New, About to graduate, Graduated) and which launchpad each coin came from |
 | `convex/wallet.ts` | What a wallet holds, for the portfolio page |
@@ -20,10 +23,10 @@ Data comes from DexScreener's, GeckoTerminal's and Jupiter's public APIs, and fr
 ## Trading
 
 People buy and sell on each coin's page with their own wallet. Jupiter builds the trade, their wallet signs it, Jupiter
-sends it. SOLDEX never holds coins or keys. The visitor's browser talks to Jupiter directly, so each visitor has their own
+sends it. SOLSENSE never holds coins or keys. The visitor's browser talks to Jupiter directly, so each visitor has their own
 free allowance and no key is needed.
 
-Before the wallet is asked to sign, SOLDEX checks that:
+Before the wallet is asked to sign, SOLSENSE checks that:
 
 - the quote is for the coins, amount and wallet on screen, with a fee of at most 1% and a minimum within 15% of the price;
 - the transaction gives nobody permission over the wallet's coins;
@@ -31,7 +34,7 @@ Before the wallet is asked to sign, SOLDEX checks that:
 
 A price 15% or more off the market, or a coin whose creator can freeze or take coins, needs a tick first. 50% off is refused.
 
-**Fees:** SOLDEX takes none today. Jupiter keeps 0.1% (0.5% on coins under a day old). To earn 0.5% on trades, make a referral
+**Fees:** SOLSENSE takes none today. Jupiter keeps 0.1% (0.5% on coins under a day old). To earn 0.5% on trades, make a referral
 account at referral.jup.ag with token accounts for SOL and USDC, and set `VITE_JUP_REFERRAL_ACCOUNT` in Netlify. Jupiter
 keeps a fifth of it.
 
@@ -74,7 +77,7 @@ npx convex run settings:setOfficialToken '{\"mint\":\"TOKEN_ADDRESS\"}'
 ```
 
 The address then appears on the landing page, "Token" in the menu opens its page, and that page carries an "Official
-SOLDEX token" badge.
+SENSE token" badge.
 
 ## Launch
 
@@ -94,6 +97,9 @@ SOLDEX token" badge.
      | CNAME | `clk._domainkey` | `dkim1.3wov4odjid6f.clerk.services` |
      | CNAME | `clk2._domainkey` | `dkim2.3wov4odjid6f.clerk.services` |
      | TXT | `_dmarc` | `v=DMARC1; p=none;` |
+   - Sign-in uses `@clerk/react` (version 6). Clerk retired `@clerk/clerk-react` and refuses Solana sign-in from it.
+   - Clerk still asks a new Solana wallet for an email and password while the instance requires them at sign-up
+     (Clerk dashboard, User & authentication).
    - GitHub sign-in works (its app belongs to the `olomierik` GitHub account). Google's keys are in too, from the Google
      Cloud project `soldex-518706`, but only test users can use it until that app is published. Publishing needs the
      home page, privacy and terms links on Google's Branding page.
@@ -101,7 +107,7 @@ SOLDEX token" badge.
      contacts. Change them when that changes. They haven't been checked by a lawyer.
 4. **Netlify variables:** `CONVEX_DEPLOY_KEY` (secret, from the Convex production deployment) and
    `VITE_CLERK_PUBLISHABLE_KEY`.
-5. Merge to `main`. **Netlify then replaces the site now at arcsense.site with SOLDEX.**
+5. Merge to `main`. **Netlify then replaces the site now at arcsense.site with SOLSENSE.**
 
 ## Every old key, and where it goes
 
@@ -124,7 +130,7 @@ Environment Variables accepts several `NAME=value` lines pasted at once.
 | `ARCDEX_SESSION_SECRET`, `AUTH_SECRET`, `JWT_SECRET`, `PRIVY_APP_ID`, `VITE_PRIVY_APP_ID` | Clerk |
 | `WS_ALLOWED_ORIGINS`, `TRUST_PROXY`, `LOG_LEVEL`, `METRICS_TOKEN`, `ENGINE_ROLE`, `PORT`, `SITE_*`, `VITE_ARCDEX_WS_URL` | Convex runs the servers |
 
-### Only for features SOLDEX doesn't have
+### Only for features SOLSENSE doesn't have
 
 Copying a secret nothing reads only adds a place it can leak from. Move these if the feature is ever rebuilt.
 
@@ -141,7 +147,7 @@ Copying a secret nothing reads only adds a place it can leak from. Move these if
 ### Railway: stopped, being retired
 
 Checked 2026-12-24: the owner is leaving Railway. All three services (engine, Postgres, Redis) are stopped over an unpaid
-invoice; the Postgres and Redis volumes are still there. The engine has 15 variables, and SOLDEX reads none of them:
+invoice; the Postgres and Redis volumes are still there. The engine has 15 variables, and SOLSENSE reads none of them:
 `ADMIN_EVM_ADDRESSES`, `ARCDEX_SESSION_SECRET`, `BOT_LIVE_GRADES`, `BOT_LIVE_SIGNALS`, `BOT_PAPER_SIGNALS`,
 `BOT_WALLET_SECRET`, `CIRCLE_ONRAMP_API_KEY`, `DATABASE_URL`, `LOG_LEVEL`, `REDIS_URL`, `RESEND_API_KEY`,
 `SIGNALS_LAUNCHPAD_ONLY`, `SUPABASE_SECRET_KEY`, `TRUST_PROXY`, `WS_ALLOWED_ORIGINS`. `COINGECKO_API_KEY` isn't among them:
@@ -149,7 +155,7 @@ get it from CoinGecko's developer dashboard.
 
 **Bot and copy-trading wallets:** their private keys are in the Railway Postgres, encrypted with `BOT_WALLET_SECRET`. The
 owner confirmed on 2026-12-24 that all of them are empty (their word; not checked on-chain, because the addresses are in
-the stopped database). So neither has to be kept for SOLDEX, and the Railway project can be deleted. That is permanent: it
+the stopped database). So neither has to be kept for SOLSENSE, and the Railway project can be deleted. That is permanent: it
 also removes the old app's trade records, fee ledger, comments and analytics.
 
 **Supabase** is separate. Export whatever should be kept (profiles, posts, clans) before deleting it: none of it has been

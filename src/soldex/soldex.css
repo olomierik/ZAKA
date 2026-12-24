@@ -1,4 +1,4 @@
-/* SOLDEX: a night-blue terminal lit by one sun-yellow. Green and red are kept for prices only. */
+/* SOLSENSE: a night-blue terminal lit by one sun-yellow. Green and red are kept for prices only. */
 :root {
   --bg: #0b0d14; --panel: #11141d; --raise: #191d29; --line: #222838; --line-2: #343c52;
   --text: #edf0f7; --soft: #b3bacb; --mute: #8b93a7;
@@ -344,14 +344,15 @@ button:disabled { cursor: not-allowed; }
 @media (max-width: 720px) {
   .nav nav .nav-token { display: none; }
   .nav nav a { font-size: 13px; }
-  .nav { flex-wrap: wrap; height: auto; gap: 0 14px; padding-top: env(safe-area-inset-top); }
-  .brand { height: 52px; font-size: 16px; }
+  .nav { flex-wrap: wrap; height: auto; gap: 0 8px; padding-top: env(safe-area-inset-top); }
+  .brand { height: 52px; gap: 7px; font-size: 15px; }
   /* The links become a bar at the bottom, in reach of a thumb. */
   .nav nav { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; gap: 0; padding-bottom: env(safe-area-inset-bottom); background: var(--panel); border-top: 1px solid var(--line); }
   .nav nav a { flex: 1; padding: 15px 0; text-align: center; border-bottom: 0; border-top: 2px solid transparent; margin-top: -1px; }
   #root { padding-bottom: calc(54px + env(safe-area-inset-bottom)); }
   .nav .search { order: 9; flex: 1 0 100%; margin: 0 0 10px; }
   .account { min-height: 36px; margin-left: auto; }
+  .account .btn i, .account .btn.primary svg { display: none; }
   .map-head p { display: none; }
   .map-head { justify-content: flex-end; }
   .nav .btn { min-height: 34px; padding: 0 10px; font-size: 13px; }

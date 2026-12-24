@@ -11,7 +11,7 @@ import { useBoard, useTitle } from '../lib/hooks'
 import { FRAMES, NO_FILTERS, screen, type Frame } from '../lib/screen'
 
 export function Landing() {
-  useTitle('SOLDEX: live Solana coin screener')
+  useTitle('SOLSENSE: live Solana coin screener')
   const board = useBoard()
   const official = useQuery(api.settings.officialToken, {})
   const [frame, setFrame] = useState<Frame>('h24')
@@ -81,7 +81,7 @@ export function Landing() {
           <div><dt>New</dt><dd>Launched minutes ago, newest first</dd></div>
           <div><dt>About to graduate</dt><dd>More than halfway to a full pool, read from Solana</dd></div>
           <div><dt>Graduated</dt><dd>Trading in an open pool for less than 3 days</dd></div>
-          <div><dt>Your keys</dt><dd>Your wallet signs every trade. SOLDEX never holds your coins</dd></div>
+          <div><dt>Your keys</dt><dd>Your wallet signs every trade. SOLSENSE never holds your coins</dd></div>
         </dl>
       </section>
 
@@ -100,11 +100,11 @@ export function Landing() {
 
       <section className="official" id="token">
         <div>
-          <h2>The SOLDEX token</h2>
+          <h2>The SENSE token</h2>
           {official ? (
             <p>This is the only official address. Check it character by character before you buy.</p>
           ) : (
-            <p>The address isn’t published yet. When it is, it will appear here. Until then, any coin using the SOLDEX name is not ours.</p>
+            <p>The address isn’t published yet. When it is, it will appear here. Until then, any coin using the SENSE or SOLSENSE name is not ours.</p>
           )}
         </div>
         {official && <div className="official-actions"><Address value={official} full /><Link className="btn primary" to={`/token/${official}`}>View the token <ArrowRight size={16} /></Link></div>}

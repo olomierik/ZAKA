@@ -1,5 +1,5 @@
-// Convex and Clerk, wired together. SOLDEX works signed out; signing in keeps the watchlist on the account.
-import { ClerkProvider, SignInButton, useAuth, UserButton } from '@clerk/clerk-react'
+// Convex and Clerk, wired together. SOLSENSE works signed out; signing in keeps the watchlist on the account.
+import { ClerkProvider, SignInButton, useAuth, UserButton } from '@clerk/react'
 import { ConvexProvider, ConvexReactClient, useConvexAuth, useMutation, useQuery } from 'convex/react'
 import { ConvexProviderWithClerk } from 'convex/react-clerk'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -10,7 +10,7 @@ const CLERK_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefin
 // No "Leave site?" warning: open pages ask for a refresh every few seconds, and one in flight would set it off.
 const client = CONVEX_URL ? new ConvexReactClient(CONVEX_URL, { unsavedChangesWarning: false }) : null
 
-/** Clerk's windows in SOLDEX's colours (soldex.css). */
+/** Clerk's windows in SOLSENSE's colours (soldex.css). */
 const LOOK = {
   variables: {
     colorPrimary: '#ffc53d', colorTextOnPrimaryBackground: '#1d1500', colorBackground: '#191d29', colorText: '#edf0f7', colorTextSecondary: '#b3bacb',
@@ -76,7 +76,7 @@ export function Session({ children }: { children: ReactNode }) {
   if (!client) {
     return (
       <main className="setup">
-        <h1>SOLDEX isn’t connected yet</h1>
+        <h1>SOLSENSE isn’t connected yet</h1>
         <p>Set <code>VITE_CONVEX_URL</code> to the Convex deployment’s address and start the site again. The steps are in <code>docs/SOLDEX.md</code>.</p>
       </main>
     )

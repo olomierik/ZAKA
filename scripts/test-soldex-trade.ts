@@ -1,4 +1,4 @@
-// SOLDEX's trading checks and launchpad lists, offline: tampered quotes and transactions must be refused.
+// SOLSENSE's trading checks and launchpad lists, offline: tampered quotes and transactions must be refused.
 //   bun scripts/test-soldex-trade.ts
 import { Keypair, SystemProgram, TransactionInstruction, TransactionMessage, VersionedTransaction, PublicKey } from '@solana/web3.js'
 import { Buffer } from 'buffer'
@@ -46,7 +46,7 @@ refuses(() => checkOrder(answer({ transaction: null, errorCode: 1 }), ask, null)
 refuses(() => checkOrder({ error: 'Failed to find any route' }, ask, null), /Nobody is trading/, 'no route is said in words')
 check(checkOrder(answer({ taker: null, transaction: null }), { ...ask, taker: null }, null).transaction === null, 'a quote needs no wallet')
 const url = new URL(orderUrl({ ...ask, slippageBps: 300 }, OTHER))
-same(['amount', 'taker', 'slippageBps', 'referralAccount', 'referralFee'].map(k => url.searchParams.get(k)), ['10000000', taker, '300', OTHER, '50'], 'the request carries the trade, and the fee when SOLDEX has a referral account')
+same(['amount', 'taker', 'slippageBps', 'referralAccount', 'referralFee'].map(k => url.searchParams.get(k)), ['10000000', taker, '300', OTHER, '50'], 'the request carries the trade, and the fee when SOLSENSE has a referral account')
 check(!orderUrl(ask, null).includes('referral') && !orderUrl(ask, null).includes('slippage'), 'without one there’s no fee, and Auto leaves slippage to Jupiter')
 const answers = (status: number, body: unknown) => (async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })) as unknown as typeof fetch
 const thrown = async (p: Promise<unknown>) => { try { await p; return '' } catch (e) { return e instanceof SwapError ? e.message : `not a SwapError: ${e}` } }

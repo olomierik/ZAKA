@@ -4,12 +4,15 @@ import { percent, short, tone } from '../lib/format'
 import { useCopy } from '../lib/hooks'
 import { useWatchlist } from '../lib/session'
 
-/** The mark: a sun over a horizon of price bars. */
+/** The mark: an S made of a signal wave, with a sun in each curve. The same drawing as brand/solsense-mark.svg. */
 export function Mark({ size = 26 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-      <path d="M5 17a11 11 0 0 1 22 0Z" fill="var(--sun)" />
-      <path d="M5 20h22v2.4H5zM8 24.2h16v2.2H8zM12 28.2h8V30h-8z" fill="var(--sun)" />
+    <svg width={size} height={size} viewBox="116 116 792 792" fill="var(--sun)" aria-hidden>
+      <g transform="translate(512 512) rotate(-45) scale(-1.05 1.05)">
+        <path d="M-419 0A236 236 0 0 1 53 0A130 130 0 0 0 313 0H419A236 236 0 0 1 -53 0A130 130 0 0 0 -313 0Z" />
+        <circle cx="-183" r="72" />
+        <circle cx="183" r="72" />
+      </g>
     </svg>
   )
 }
