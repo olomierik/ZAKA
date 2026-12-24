@@ -1,0 +1,100 @@
+import { useQuery } from 'convex/react'
+import { ArrowRight } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { api } from '../../../convex/_generated/api'
+import { Address, Change, Icon, Pressure } from '../components/Bits'
+import { HeatMap } from '../components/HeatMap'
+import { Search } from '../components/Search'
+import { compact, price, usd } from '../lib/format'
+import { useBoard, useTitle } from '../lib/hooks'
+import { FRAMES, NO_FILTERS, screen, type Frame } from '../lib/screen'
+
+export function Landing() {
+  useTitle('SOLDEX: live Solana coin screener')
+  const board = useBoard()
+  const official = useQuery(api.settings.officialToken, {})
+  const [frame, setFrame] = useState<Frame>('h24')
+  const rows = useMemo(() => board?.rows ?? [], [board])
+  const top = useMemo(() => screen(rows, { key: 'heat', dir: 'desc' }, 'h1', NO_FILTERS).slice(0, 6), [rows])
+  const volume = rows.reduce((s, r) => s + r.volume.h24, 0)
+  const trades = rows.reduce((s, r) => s + r.buys.h24 + r.sells.h24, 0)
+
+  return (
+    <main className="landing">
+      <section className="hero">
+        <div className="hero-copy">
+          <h1>Watch Solana move.</h1>
+          <p>Live prices, volume and trades for the coins people are trading on Solana right now. Free, and no wallet needed to look.</p>
+          <Search hero />
+          <div className="hero-actions">
+            <Link className="btn primary" to="/screener">Open the screener <ArrowRight size={16} /></Link>
+            <Link className="btn" to="/screener?view=new">New pairs</Link>
+          </div>
+        </div>
+        <div className="hero-map">
+          <div className="map-head">
+            <p>Size is volume. Colour is price.</p>
+            <div className="seg" role="group" aria-label="Heat map period">
+              {FRAMES.map(f => <button key={f.id} aria-pressed={f.id === frame} onClick={() => setFrame(f.id)}>{f.label}</button>)}
+            </div>
+          </div>
+          {rows.length ? <HeatMap rows={rows} frame={frame} /> : <div className="heat heat-wait" role="status">Reading the market…</div>}
+        </div>
+      </section>
+
+      {rows.length > 0 && (
+        <dl className="tally">
+          <div><dt>Coins on the board</dt><dd>{rows.length}</dd></div>
+          <div><dt>Their volume, 24h</dt><dd>{usd(volume)}</dd></div>
+          <div><dt>Their trades, 24h</dt><dd>{compact(trades)}</dd></div>
+        </dl>
+      )}
+
+      <section className="split">
+        <div>
+          <h2>Ranked by trading, not by who paid</h2>
+          <p>Trending counts the last hour’s trades and volume, gives extra weight to the last five minutes, and adds a little for price. Coins that paid for promotion are labelled “Boosted” and get no lift.</p>
+          <Link className="link" to="/screener">See the full list</Link>
+        </div>
+        <ol className="mini">
+          {top.map(r => (
+            <li key={r.mint}>
+              <Link to={`/token/${r.mint}`}>
+                <Icon src={r.icon} symbol={r.symbol} />
+                <span className="coin-names"><span><b>{r.symbol}</b></span><small>{r.name}</small></span>
+                <span className="mini-trades"><small>{compact(r.buys.h1 + r.sells.h1)} trades, 1h</small><Pressure buys={r.buys.h1} sells={r.sells.h1} /></span>
+                <span className="mini-num"><b>{price(r.price)}</b><Change n={r.change.h1} /></span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="split keys">
+        <div>
+          <h2>Built for the keyboard</h2>
+          <p>Go from the list to a coin and back without reaching for the mouse.</p>
+        </div>
+        <dl>
+          <div><dt><kbd>/</kbd></dt><dd>Search any coin or address</dd></div>
+          <div><dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Move down and up the list</dd></div>
+          <div><dt><kbd>Enter</kbd></dt><dd>Open the coin</dd></div>
+          <div><dt><kbd>S</kbd></dt><dd>Add it to your watchlist</dd></div>
+        </dl>
+      </section>
+
+      <section className="official" id="token">
+        <div>
+          <h2>The SOLDEX token</h2>
+          {official ? (
+            <p>This is the only official address. Check it character by character before you buy.</p>
+          ) : (
+            <p>The address isn’t published yet. When it is, it will appear here. Until then, any coin using the SOLDEX name is not ours.</p>
+          )}
+        </div>
+        {official && <div className="official-actions"><Address value={official} full /><Link className="btn primary" to={`/token/${official}`}>View the token <ArrowRight size={16} /></Link></div>}
+      </section>
+    </main>
+  )
+}

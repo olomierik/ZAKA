@@ -25,7 +25,8 @@ check(directives.get('frame-ancestors')?.join(' ') === "'none'", "frame-ancestor
 check(directives.get('base-uri')?.join(' ') === "'self'", "base-uri 'self'")
 for (const h of ['Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy']) check(!!all[h], `${h} is set`)
 
-const pages = ['index.html', 'arcdex.html', ...(existsSync('dist') ? readdirSync('dist').filter(f => f.endsWith('.html')).map(f => `dist/${f}`) : [])]
+// arcdex.html, the old app's second page, is no longer built or served.
+const pages = ['index.html',...(existsSync('dist') ? readdirSync('dist').filter(f => f.endsWith('.html')).map(f => `dist/${f}`) : [])]
 for (const page of pages) {
   if (!existsSync(page)) continue
   const html = readFileSync(page, 'utf8')

@@ -1,5 +1,2 @@
 User-agent: *
 Allow: /
-Disallow: /deploy/
-
-Sitemap: https://arcsense.site/sitemap.xml

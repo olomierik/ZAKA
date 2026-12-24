@@ -1,16 +1,12 @@
 {
-  "name": "ARCDEX — multichain spot & futures",
-  "short_name": "ARCDEX",
-  "description": "The multichain decentralized exchange: spot and futures on Arc and Robinhood Chain, launchpad coins only, and a multichain USDC bridge.",
-  "id": "/app",
-  "start_url": "/app",
+  "name": "SOLDEX",
+  "short_name": "SOLDEX",
+  "description": "Live Solana coin screener.",
+  "id": "/screener",
+  "start_url": "/screener",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#0b0e11",
-  "theme_color": "#0b0e11",
-  "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
-  ]
+  "background_color": "#0b0d14",
+  "theme_color": "#0b0d14",
+  "icons": [{ "src": "/soldex.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

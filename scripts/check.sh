@@ -15,7 +15,7 @@ echo "== jupiter";          bun scripts/test-jupiter.ts
 echo "== buy risk";         bun scripts/test-buy-risk.tsx
 echo "== push alerts";      bun scripts/test-push.ts
 echo "== privy sign-in";    bun scripts/test-privy.tsx
-echo "== app shell";        bun scripts/test-app-shell.ts
+echo "== soldex";           bun scripts/test-soldex.ts
 echo "== social";           bun scripts/test-social.tsx
 echo "== wallet reconnect"; bun scripts/test-reconnect.tsx
 echo "== trade forms";      bun scripts/test-trade-details.tsx

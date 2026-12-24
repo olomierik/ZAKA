@@ -14,3 +14,4 @@ ZAKA/
 !.env.example
 .gstack/
 .vercel
+.convex/

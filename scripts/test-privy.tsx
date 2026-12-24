@@ -166,12 +166,9 @@ check(/showWalletUIs: false/.test(root) && !/showWalletUIs: true/.test(root), 'P
 check(/platform = connector\?\.id === 'privy'/.test(src('src/arcdex/components/WalletPrompt.tsx')) && /embedded \|\| platform \|\|/.test(src('src/arcdex/components/WalletPrompt.tsx')), 'no “another network” bar for Privy’s wallet: every Arc send switches it first, silently')
 check(/walletConnectCloudProjectId: WC_PROJECT_ID/.test(root) && /'wallet_connect'/.test(root) && /export const WC_PROJECT_ID/.test(src('src/arcdex/wagmi.ts')), 'Privy’s wallet list opens phone wallets through WalletConnect, with the same project id as wagmi')
 check(/"@privy-io\/react-auth": "\d+\.\d+\.\d+"/.test(src('package.json')), 'the SDK is pinned to an exact version')
-// Netlify's secret scan fails a deploy on values that look like secrets: the publishable keys inside Privy's SDK are
-// listed as public in netlify.toml, and the app id's variable is left out of the scan.
-const sdkKeys = [...new Set(files('node_modules/@privy-io/react-auth/dist/esm').filter(f => f.endsWith('.mjs')).flatMap(f => src(f).match(/pk_(?:live|test)_[0-9A-Za-z]{10,}/g) ?? []))].sort()
-const omitted = (src('netlify.toml').match(/SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "([^"]*)"/)?.[1] ?? '').split(',').filter(Boolean).sort()
-check(JSON.stringify(sdkKeys) === JSON.stringify(omitted), `netlify.toml lists exactly the publishable keys Privy's SDK ships (${sdkKeys.length})`)
-check(/SECRETS_SCAN_OMIT_KEYS = "[^"]*\bVITE_PRIVY_APP_ID\b/.test(src('netlify.toml')), 'the app id is left out of Netlify’s secret scan (it ships in the page by design)')
+// The site is SOLDEX, which signs in with Clerk (2026-12-24). It must not ship Privy's SDK: the keys inside it would fail
+// Netlify's secret scan, whose exceptions left netlify.toml with it.
+check(/src="\/src\/soldex\/main\.tsx"/.test(src('index.html')) && !files('src/soldex').some(f => /privy|\/arcdex\//i.test(src(f))), 'the site SOLDEX builds carries no Privy and no ARCDEX code')
 
 console.log(fails ? `\n${fails} failed` : '\nall passed')
 process.exit(fails ? 1 : 0)
