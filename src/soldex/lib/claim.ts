@@ -7,26 +7,45 @@ import { accounts, follow, rpc, simulate, TOKEN, TOKEN_2022 } from './chain'
 import type { Signer } from './swap'
 
 const BUDGET = 'ComputeBudget111111111111111111111111111111'
-/** Accounts in one transaction: about 40 bytes each, of the 1,232 a transaction may have. */
-export const PER_TX = 22
-/** Transactions a wallet is asked to approve together. They must all land within about a minute. */
-export const PER_ROUND = 5
+/**
+ * Accounts in one transaction. About 25 would fit, but Phantom warns about transactions near the size limit, and adds
+ * checks of its own to the ones it signs, so half the space is left free.
+ */
+export const PER_TX = 10
+/** Most transactions a wallet is asked to approve together. They must all land within about a minute. */
+const PER_ROUND = 5
+/** Instructions before the first claim: they set the fee and the limits. */
+const SETUP = 3
 const UNITS = 200_000
 const UNIT_PRICE = 20_000
+/** Account data a transaction may load. Phantom asks for this to be stated. Measured: 0.11 MB with the older token program, 1.38 MB with the newer. */
+const loads = (claims: Claim[]) => (claims.some(c => c.token2022) ? 2_500_000 : 400_000)
 /** Network fees for one transaction, in lamports. */
 export const FEE = 5_000 + Math.ceil((UNITS * UNIT_PRICE) / 1e6)
 
 export class ClaimError extends Error {}
 
 export const total = (claims: Claim[]) => claims.reduce((s, c) => s + c.lamports, 0)
-/** What reaches the wallet once network fees are paid. */
-export const afterFees = (claims: Claim[]) => Math.max(0, total(claims) - Math.ceil(claims.length / PER_TX) * FEE)
 
 export function split<T>(list: T[], size: number): T[][] {
   const out: T[][] = []
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size))
   return out
 }
+
+/**
+ * The claims as approvals, each a list of transactions. Closing empty accounts comes first, apart from taking surpluses:
+ * that instruction is newer, and a wallet that doesn't know it shouldn't hold up the rest. The first approval is a
+ * single transaction, so people see a small one work before a larger batch.
+ */
+export function rounds(claims: Claim[]): Claim[][][] {
+  const [closes, spares] = (['close', 'spare'] as const).map(how => split(claims.filter(c => c.how === how), PER_TX))
+  const [first, ...more] = closes.length ? closes : spares
+  if (!first) return []
+  return [[first], ...split(more, PER_ROUND), ...(closes.length ? split(spares, PER_ROUND) : [])]
+}
+/** What reaches the wallet once network fees are paid. */
+export const afterFees = (claims: Claim[]) => Math.max(0, total(claims) - rounds(claims).flat().length * FEE)
 
 export async function build(claims: Claim[], owner: string, blockhash: string): Promise<VersionedTransaction> {
   const { PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } = await import('@solana/web3.js')
@@ -44,7 +63,7 @@ export async function build(claims: Claim[], owner: string, blockhash: string): 
     data: Buffer.from([c.how === 'close' ? 9 : 38]),
     keys: [{ pubkey: new PublicKey(c.account), isSigner: false, isWritable: true }, { pubkey: me, isSigner: false, isWritable: true }, { pubkey: me, isSigner: true, isWritable: false }],
   }))
-  return new VersionedTransaction(new TransactionMessage({ payerKey: me, recentBlockhash: blockhash, instructions: [budget(2, 4, UNITS), budget(3, 8, UNIT_PRICE), ...list] }).compileToV0Message())
+  return new VersionedTransaction(new TransactionMessage({ payerKey: me, recentBlockhash: blockhash, instructions: [budget(2, 4, UNITS), budget(3, 8, UNIT_PRICE), budget(4, 4, loads(claims)), ...list] }).compileToV0Message())
 }
 
 export type Ready = { tx: VersionedTransaction; claims: Claim[] }
@@ -66,10 +85,10 @@ export async function prepare(claims: Claim[], owner: string, blockhash: string,
       if (gained < total(left) - FEE) throw new ClaimError('Solana would return less than expected, so nothing was sent. Check the wallet again.')
       return { tx, claims: left }
     }
-    // The first two instructions set the fee, so the failing one names the account two places back.
+    // The failing instruction names its account, counted after the setup ones.
     const at = (err as { InstructionError?: [number, unknown] }).InstructionError?.[0]
-    if (at === undefined || at < 2) throw new ClaimError(/insufficient|AccountNotFound|InvalidAccountForFee/i.test(JSON.stringify(err)) ? 'This wallet needs a little SOL first, about 0.00001, to pay the network fee.' : 'Solana turned this down, so nothing was sent. Try again in a moment.')
-    left = left.filter((_, i) => i !== at - 2)
+    if (at === undefined || at < SETUP) throw new ClaimError(/insufficient|AccountNotFound|InvalidAccountForFee/i.test(JSON.stringify(err)) ? 'This wallet needs a little SOL first, about 0.00001, to pay the network fee.' : 'Solana turned this down, so nothing was sent. Try again in a moment.')
+    left = left.filter((_, i) => i !== at - SETUP)
   }
   return null
 }
@@ -83,11 +102,11 @@ export type Result = { lamports: number; signatures: string[]; /** Sent, but Sol
  */
 export async function claim(wallet: Signer, claims: Claim[], onStep: (p: Progress) => void): Promise<Result & { ended?: unknown }> {
   const [{ Buffer }, { base58 }, { VersionedTransaction }] = await Promise.all([import('buffer'), import('../../../api/_solCore'), import('@solana/web3.js')])
-  const rounds = split(split(claims, PER_TX), PER_ROUND)
+  const all = rounds(claims)
   const out: Result = { lamports: 0, signatures: [], unsure: [], failed: 0 }
   try {
-    for (const [i, round] of rounds.entries()) {
-      const say = (step: Progress['step']) => onStep({ step, done: i, of: rounds.length })
+    for (const [i, round] of all.entries()) {
+      const say = (step: Progress['step']) => onStep({ step, done: i, of: all.length })
       say('checking')
       const { value } = await rpc<{ value: { blockhash: string; lastValidBlockHeight: number } }>('getLatestBlockhash', [{ commitment: 'confirmed' }])
       const ready = (await Promise.all(round.map(batch => prepare(batch, wallet.address, value.blockhash)))).filter(r => r !== null)

@@ -46,7 +46,11 @@ land and move the header price and the chart's newest candles.
   fees or a private balance.
 - **Before signing:** each transaction is tried out on Solana, and the wallet must gain the SOL promised. An account
   Solana won't let go is dropped and the rest tried again. The SOL can only go to the wallet itself.
-- 22 accounts fit in a transaction, and up to 5 transactions are approved together. A check returns the 1,000 largest.
+- A transaction takes 10 accounts, and up to 5 are approved together. The first approval is a single transaction, and
+  closing accounts is never mixed with taking surpluses. A check returns the 1,000 largest.
+- **Phantom warned that the first claim was unsafe (2026-12-24)** and it was not signed. Claims then filled about 1,100 of
+  a transaction's 1,232 bytes; Phantom's docs say not to come near the limit and to state the data limit, so both changed.
+  If it still warns, the site's owner sends Phantom's review form (docs.phantom.com, "Domain and transaction warnings").
 - **It needs `HELIUS_API_KEY` in Convex.** The free nodes refused 17 of 25 lookups on 2026-12-24. The portfolio and
   Withdraw use the same lookup.
 - SOLSENSE takes no fee. The share picture is drawn in the browser (`lib/shareCard.ts`).

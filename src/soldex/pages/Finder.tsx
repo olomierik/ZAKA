@@ -7,7 +7,7 @@ import { api } from '../../../convex/_generated/api'
 import type { Found } from '../../../convex/lib/claim'
 import { isAddress, SOL_MINT } from '../../../convex/lib/market'
 import { openAccount, refused, signInBy, useAccount } from '../lib/account'
-import { afterFees, claim, ClaimError, PER_ROUND, PER_TX, type Progress, type Result } from '../lib/claim'
+import { afterFees, claim, ClaimError, rounds, type Progress, type Result } from '../lib/claim'
 import { detailFirst } from '../lib/direct'
 import { compact, short, usd } from '../lib/format'
 import { usePoll, useTitle } from '../lib/hooks'
@@ -49,7 +49,7 @@ export function Finder() {
   const found = checked?.found
   const gets = found ? afterFees(found.claims) : 0
   const money = (lamports: number) => (price > 0 ? usd((lamports / 1e9) * price) : null)
-  const rounds = found ? Math.ceil(found.claims.length / PER_TX / PER_ROUND) : 0
+  const approvals = found ? rounds(found.claims).length : 0
 
   const go = async () => {
     if (!wallet || !found || !checked) return
@@ -96,7 +96,7 @@ export function Finder() {
               <>
                 <button className="btn primary wide" disabled={!!progress} onClick={go}>{progress ? { checking: 'Checking with Solana…', signing: 'Waiting for your wallet…', sending: 'Sending to Solana…' }[progress.step] + (progress.of > 1 ? ` (${progress.done + 1} of ${progress.of})` : '') : `Claim ${sol(gets)} SOL`}</button>
                 {found.empty.count + found.spare.count > found.claims.length && <p className="fine">That’s the first {found.claims.length.toLocaleString('en-US')}, the largest. Check again afterwards for the rest.</p>}
-                {rounds > 1 && !progress && <p className="fine">This wallet has a lot to claim, so your wallet will ask you to approve {rounds} times.</p>}
+                {approvals > 1 && !progress && <p className="fine">Your wallet will ask you to approve {approvals} times. The first is a small one.</p>}
               </>
             ) : mine ? <p className="fine">To claim, connect the wallet {short(checked.address)}. You’re using {short(mine)}.</p>
               : <button className="btn primary wide" onClick={() => signInBy({ by: 'wallet' })}>Connect this wallet to claim</button>}

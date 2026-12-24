@@ -5,7 +5,7 @@ import { Buffer } from 'buffer'
 import { PROGRAMS, WSOL } from '../api/_solCore'
 import { claimOf, find, MOST, needed, type Claim, type RawAccount } from '../convex/lib/claim'
 import { TOKEN, TOKEN_2022 } from '../src/soldex/lib/chain'
-import { afterFees, build, ClaimError, FEE, PER_TX, prepare, split, total } from '../src/soldex/lib/claim'
+import { afterFees, build, ClaimError, FEE, PER_TX, prepare, rounds, split, total } from '../src/soldex/lib/claim'
 import { shapeOf } from '../src/soldex/lib/swap'
 
 let fails = 0
@@ -54,28 +54,31 @@ same([many.claims.length, many.empty.count], [MOST, MOST + 5], 'a huge wallet cl
 console.log('the transactions')
 const claims: Claim[] = Array.from({ length: PER_TX }, (_, i) => ({ account: Keypair.generate().publicKey.toBase58(), mint: coin.toBase58(), token2022: i % 2 === 1, how: i % 3 ? 'close' : 'spare', lamports: 1_000_000 + i }))
 const tx = await build(claims, owner, BLOCK)
-check(tx.serialize().length <= 1232, `a full one fits (${tx.serialize().length} of 1,232 bytes)`)
+check(tx.serialize().length <= 700, `a full one leaves room for the wallet’s own checks (${tx.serialize().length} of 1,232 bytes)`)
 const s = await shapeOf(tx)
 same([s.feePayer, s.signers], [owner, [owner]], 'the wallet is the only signer')
-check(s.instructions.slice(2).every((ix, i) => ix.accounts.length === 3 && ix.accounts[0] === claims[i].account && ix.accounts[1] === owner && ix.accounts[2] === owner), 'every one pays the wallet itself, and nobody else')
-same(s.instructions.slice(2).map(ix => [ix.program, [...ix.data]]), claims.map(c => [c.token2022 ? TOKEN_2022 : TOKEN, [c.how === 'close' ? 9 : 38]]), 'closing and taking the extra are the only things asked for')
-check(s.instructions.slice(0, 2).every(ix => ix.program.startsWith('ComputeBudget')) && s.instructions.length === PER_TX + 2, 'besides setting the network fee')
-same([split([1, 2, 3, 4, 5], 2), afterFees(claims), afterFees([{ ...claims[0], lamports: 10 }])], [[[1, 2], [3, 4], [5]], total(claims) - FEE, 0], 'shares and fees')
+check(s.instructions.slice(3).every((ix, i) => ix.accounts.length === 3 && ix.accounts[0] === claims[i].account && ix.accounts[1] === owner && ix.accounts[2] === owner), 'every one pays the wallet itself, and nobody else')
+same(s.instructions.slice(3).map(ix => [ix.program, [...ix.data]]), claims.map(c => [c.token2022 ? TOKEN_2022 : TOKEN, [c.how === 'close' ? 9 : 38]]), 'closing and taking the extra are the only things asked for')
+check(s.instructions.slice(0, 3).every(ix => ix.program.startsWith('ComputeBudget')) && s.instructions.length === PER_TX + 3, 'besides setting the network fee and limits')
+const lots = (close: number, spare: number): Claim[] => Array.from({ length: close + spare }, (_, i) => ({ ...claims[0], account: String(i), how: i < close ? 'close' : 'spare' }))
+same([rounds(lots(95, 15)), rounds(lots(0, 25)), rounds([])].map(r => r.map(x => x.map(t => `${t[0].how} ${t.length}`))), [[['close 10'], Array(5).fill('close 10'), ['close 10', 'close 10', 'close 10', 'close 5'], ['spare 10', 'spare 5']], [['spare 10'], ['spare 10', 'spare 5']], []], 'one small approval first, and the two kinds never together')
+check(rounds(lots(95, 15)).flat().every(t => new Set(t.map(c => c.how)).size === 1) && rounds(lots(95, 15)).flat(2).length === 110, 'and nothing is left out')
+same([split([1, 2, 3, 4, 5], 2), afterFees(claims), afterFees([{ ...claims[0], lamports: 10 }])], [[[1, 2], [3, 4], [5]], total(claims) - 2 * FEE, 0], 'shares and fees')
 
 console.log('trying them out first')
 const three = claims.slice(0, 3)
 const run = (script: { err: unknown; short?: number }[]) => {
   const sizes: number[] = []
   let i = 0
-  return { sizes, run: async (t: VersionedTransaction) => { const n = t.message.compiledInstructions.length - 2; sizes.push(n); const step = script[Math.min(i++, script.length - 1)]; const left = three.filter(c => t.message.staticAccountKeys.some(k => k.toBase58() === c.account)); return { err: step.err, gained: total(left) - FEE - (step.short ?? 0) } } }
+  return { sizes, run: async (t: VersionedTransaction) => { const n = t.message.compiledInstructions.length - 3; sizes.push(n); const step = script[Math.min(i++, script.length - 1)]; const left = three.filter(c => t.message.staticAccountKeys.some(k => k.toBase58() === c.account)); return { err: step.err, gained: total(left) - FEE - (step.short ?? 0) } } }
 }
 const thrown = async (x: Promise<unknown>) => { try { await x; return '' } catch (e) { return e instanceof ClaimError ? e.message : `not a ClaimError: ${e}` } }
 const good = run([{ err: null }])
 same((await prepare(three, owner, BLOCK, good.run))?.claims.length, 3, 'a trial that returns the SOL passes')
-const bad = run([{ err: { InstructionError: [3, { Custom: 11 }] } }, { err: null }])
+const bad = run([{ err: { InstructionError: [4, { Custom: 11 }] } }, { err: null }])
 const kept = await prepare(three, owner, BLOCK, bad.run)
 same([kept?.claims.map(c => c.account), bad.sizes], [[three[0].account, three[2].account], [3, 2]], 'an account Solana won’t let go is left out, and the rest tried again')
-same(await prepare(three, owner, BLOCK, run([{ err: { InstructionError: [2, 'x'] } }]).run), null, 'none left: nothing to sign')
+same(await prepare(three, owner, BLOCK, run([{ err: { InstructionError: [3, 'x'] } }]).run), null, 'none left: nothing to sign')
 check(/less than expected/.test(await thrown(prepare(three, owner, BLOCK, run([{ err: null, short: 1 }]).run))), 'one lamport short is stopped')
 check(/little SOL first/.test(await thrown(prepare(three, owner, BLOCK, run([{ err: 'InsufficientFundsForFee' }]).run))) && /turned this down/.test(await thrown(prepare(three, owner, BLOCK, run([{ err: 'BlockhashNotFound' }]).run))), 'an empty wallet and other refusals are said in words')
 
