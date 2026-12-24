@@ -1,17 +1,20 @@
 import { useQuery } from 'convex/react'
 import { ArrowRight } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import { Address, Change, Icon, Pressure } from '../components/Bits'
 import { HeatMap } from '../components/HeatMap'
 import { Search } from '../components/Search'
+import { greet } from '../lib/account'
 import { compact, price, usd } from '../lib/format'
 import { useBoard, useTitle } from '../lib/hooks'
 import { FRAMES, NO_FILTERS, screen, type Frame } from '../lib/screen'
 
 export function Landing() {
   useTitle('SOLSENSE: live Solana coin screener')
+  // Sign-in opens by itself for someone who arrives here.
+  useEffect(greet, [])
   const board = useBoard()
   const official = useQuery(api.settings.officialToken, {})
   const [frame, setFrame] = useState<Frame>('h24')
@@ -25,7 +28,7 @@ export function Landing() {
       <section className="hero">
         <div className="hero-copy">
           <h1>Watch Solana move.</h1>
-          <p>Live prices for the coins people are trading on Solana right now, from every major launchpad. Buy and sell them here with your own wallet.</p>
+          <p>Live prices for the coins people are trading on Solana right now, from every major launchpad. Buy and sell them here with your own wallet, or sign in with your email and get one.</p>
           <Search hero />
           <div className="hero-actions">
             <Link className="btn primary" to="/screener">Open the screener <ArrowRight size={16} /></Link>

@@ -1,5 +1,9 @@
-// Who may sign in: people with a session from SOLSENSE's Clerk app. CLERK_FRONTEND_API_URL is set on each Convex
-// deployment (Clerk dashboard > Integrations > Convex shows it).
+// Who may sign in: people with a session from SOLSENSE's app at Privy. The app id is public (src/soldex/lib/account.ts
+// has the same one). Convex checks each session's signature against Privy's published keys, and that it is for this app.
+import type { AuthConfig } from 'convex/server'
+
+const APP = 'cmvac094l010r0gjyoqr36ooe'
+
 export default {
-  providers: [{ domain: process.env.CLERK_FRONTEND_API_URL!, applicationID: 'convex' }],
-}
+  providers: [{ type: 'customJwt', applicationID: APP, issuer: 'privy.io', jwks: `https://auth.privy.io/api/v1/apps/${APP}/jwks.json`, algorithm: 'ES256' }],
+} satisfies AuthConfig

@@ -1,4 +1,4 @@
-// A signed-in person's watchlist. The person is always read from their Clerk session, never from an argument.
+// A signed-in person's watchlist. The person is always read from their Privy sign-in, never from an argument.
 import { v } from 'convex/values'
 import { mutation, query, type MutationCtx } from './_generated/server'
 import { isAddress } from './lib/market'

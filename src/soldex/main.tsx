@@ -1,13 +1,13 @@
 import { useQuery } from 'convex/react'
-import { lazy, StrictMode, Suspense, useEffect } from 'react'
+import { Component, lazy, StrictMode, Suspense, useEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { api } from '../../convex/_generated/api'
 import { Mark } from './components/Bits'
 import { Search } from './components/Search'
-import { WalletButton, WalletWindow } from './components/Wallet'
-import { Account, Session } from './lib/session'
-import { WalletProvider } from './lib/wallet'
+import { AccountButton, AccountWindow } from './components/Wallet'
+import { setAccount } from './lib/account'
+import { Session } from './lib/session'
 import { Launchpads } from './pages/Launchpads'
 import { Landing } from './pages/Landing'
 import { Privacy, Terms } from './pages/Legal'
@@ -18,6 +18,16 @@ import './soldex.css'
 const Token = lazy(() => import('./pages/Token').then(m => ({ default: m.Token })))
 const Portfolio = lazy(() => import('./pages/Portfolio').then(m => ({ default: m.Portfolio })))
 const TokenWait = () => <main className="coin coin-wait" role="status" aria-label="Loading coin"><span /><span /></main>
+
+// Privy (sign-in and wallets) loads beside the page. If it can't, everything but signing in and trading still works.
+const noPrivy = (e: unknown) => { console.error('Privy didn’t load', e); setAccount({ failed: true }) }
+const PrivyRoot = lazy(() => import('./lib/PrivyRoot'))
+class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(e: Error) { noPrivy(e) }
+  render() { return this.state.failed ? null : this.props.children }
+}
 
 function Shell() {
   const { pathname, hash } = useLocation()
@@ -39,7 +49,7 @@ function Shell() {
           {official && <Link className="nav-token" to={`/token/${official}`}>Token</Link>}
         </nav>
         {pathname !== '/' && <Search />}
-        <div className="account"><WalletButton /><Account /></div>
+        <div className="account"><AccountButton /></div>
       </header>
       <Routes>
         <Route path="/" element={<Landing />} />
@@ -52,7 +62,7 @@ function Shell() {
         <Route path="/terms" element={<Terms />} />
         <Route path="*" element={<main className="empty"><h1>There’s no page here</h1><Link className="btn primary" to="/screener">Open the screener</Link></main>} />
       </Routes>
-      <WalletWindow />
+      <AccountWindow />
       <footer className="foot">
         <p>Market data from DexScreener, GeckoTerminal and Jupiter. Trades run through Jupiter and are signed in your own wallet; SOLSENSE never holds your coins. New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
         <nav aria-label="Legal"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></nav>
@@ -62,5 +72,5 @@ function Shell() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode><BrowserRouter><Session><WalletProvider><Shell /></WalletProvider></Session></BrowserRouter></StrictMode>,
+  <StrictMode><BrowserRouter><Session><Shell /><Quiet><Suspense fallback={null}><PrivyRoot /></Suspense></Quiet></Session></BrowserRouter></StrictMode>,
 )

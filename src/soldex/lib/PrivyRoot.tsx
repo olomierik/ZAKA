@@ -1,0 +1,93 @@
+// Privy itself, in its own file: main.tsx loads it beside the page. It draws only Privy's own windows (sign-in, wallet
+// approvals, key export) and keeps lib/account.ts up to date.
+import { PrivyProvider, useConnectWallet, useLinkAccount, useLogin, useLogout, usePrivy, type PrivyClientConfig } from '@privy-io/react-auth'
+import { defaultSolanaRpcsPlugin, toSolanaWalletConnectors, useExportWallet, useSignTransaction, useWallets } from '@privy-io/react-auth/solana'
+import { useEffect, useMemo, useRef } from 'react'
+import { PRIVY_APP_ID, setAccount, setActions, type Held } from './account'
+import { client } from './session'
+
+const CONFIG: PrivyClientConfig = {
+  appearance: {
+    theme: '#191d29',
+    accentColor: '#ffc53d',
+    logo: `${location.origin}/solsense-mark.png`,
+    landingHeader: 'Sign in to SOLSENSE',
+    loginMessage: 'New to Solana? Use your email and we’ll make you a wallet.',
+    walletChainType: 'solana-only',
+    walletList: ['detected_solana_wallets', 'phantom', 'solflare', 'backpack', 'okx_wallet', 'jupiter'],
+  },
+  legal: { termsAndConditionsUrl: `${location.origin}/terms`, privacyPolicyUrl: `${location.origin}/privacy` },
+  // Someone who brings a wallet keeps using it; anyone else gets one. SOLSENSE checks and simulates each trade before
+  // it asks for a signature (lib/swap.ts).
+  embeddedWallets: { ethereum: { createOnLogin: 'off' }, solana: { createOnLogin: 'users-without-wallets' }, showWalletUIs: false },
+  externalWallets: { solana: { connectors: toSolanaWalletConnectors({ shouldAutoConnect: true }) } },
+  plugins: [defaultSolanaRpcsPlugin()],
+}
+
+export default function PrivyRoot() {
+  return <PrivyProvider appId={PRIVY_APP_ID} config={CONFIG}><Bridge /></PrivyProvider>
+}
+
+function Bridge() {
+  const { ready, authenticated, user, getAccessToken } = usePrivy()
+  const { login } = useLogin({
+    // A session restored on load isn't a fresh sign-in.
+    onComplete: ({ wasAlreadyAuthenticated }) => { if (!wasAlreadyAuthenticated) setAccount({ signedInAt: Date.now() }) },
+    onError: e => console.warn('sign-in stopped', e),
+  })
+  const { logout } = useLogout()
+  const { linkWallet } = useLinkAccount({ onError: e => console.warn('wallet not added', e) })
+  const { connectWallet } = useConnectWallet()
+  const { wallets } = useWallets()
+  const { exportWallet } = useExportWallet()
+  const { signTransaction } = useSignTransaction()
+
+  // Only wallets that belong to this account: another one open in the browser never trades by itself.
+  const mine = useMemo(() => {
+    const linked = new Map((user?.linkedAccounts ?? []).flatMap(a => (a.type === 'wallet' && a.chainType === 'solana' ? [[a.address, a.walletClientType === 'privy'] as const] : [])))
+    return authenticated ? wallets.filter(w => linked.has(w.address)).map(w => ({ w, made: linked.get(w.address)! })) : []
+  }, [authenticated, user, wallets])
+
+  // Privy hands out new functions and wallet objects as it redraws; a trade in progress always uses the latest.
+  const latest = useRef({ mine, signTransaction })
+  latest.current = { mine, signTransaction }
+  const key = mine.map(m => `${m.w.address}:${m.made}`).join()
+  const held = useMemo<Held[]>(() => latest.current.mine.map(({ w, made }) => ({
+    address: w.address, made,
+    name: made ? 'SOLSENSE wallet' : w.standardWallet.name,
+    icon: made ? '/solsense.svg' : w.standardWallet.icon,
+    sign: async tx => {
+      const wallet = latest.current.mine.find(m => m.w.address === w.address)?.w
+      if (!wallet) throw new Error('This wallet is no longer connected')
+      return (await latest.current.signTransaction({ transaction: tx, wallet, chain: 'solana:mainnet' })).signedTransaction
+    },
+  })), [key])
+
+  useEffect(() => {
+    setAccount({ ready, signedIn: ready && authenticated, email: user?.email?.address ?? user?.google?.email ?? '', wallets: held, ...(authenticated ? {} : { signedInAt: 0 }) })
+  }, [ready, authenticated, user, held])
+
+  const does = useRef({ login, logout, linkWallet, connectWallet, exportWallet })
+  does.current = { login, logout, linkWallet, connectWallet, exportWallet }
+  useEffect(() => {
+    setActions({
+      login: () => does.current.login(),
+      logout: () => does.current.logout(),
+      linkWallet: () => does.current.linkWallet({ walletChainType: 'solana-only' }),
+      connectWallet: () => does.current.connectWallet({ walletChainType: 'solana-only' }),
+      exportKey: address => does.current.exportWallet({ address }),
+    })
+    return () => setActions(null)
+  }, [])
+
+  // Convex checks Privy's token itself (convex/auth.config.ts), so the watchlist belongs to whoever is signed in here.
+  const token = useRef(getAccessToken)
+  token.current = getAccessToken
+  useEffect(() => {
+    if (!ready || !client) return
+    if (!authenticated) { client.clearAuth(); setAccount({ synced: false }); return }
+    client.setAuth(() => token.current(), synced => setAccount({ synced }))
+  }, [ready, authenticated, user?.id])
+
+  return null
+}

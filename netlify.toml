@@ -1,7 +1,6 @@
 # SOLSENSE on Netlify: the app's files only. Data, sign-in checks and watchlists are Convex functions (convex/), which the
-# build deploys first. The build needs two variables in Netlify's site settings (docs/SOLDEX.md):
-#   CONVEX_DEPLOY_KEY            secret; from the Convex dashboard, for the production deployment
-#   VITE_CLERK_PUBLISHABLE_KEY   public; Clerk's publishable key
+# build deploys first. The build needs one variable in Netlify's site settings (docs/SOLDEX.md): CONVEX_DEPLOY_KEY,
+# secret, from the Convex dashboard, for the production deployment.
 # Convex gives the build its own address (VITE_CONVEX_URL). Without the deploy key the build fails, and Netlify keeps the
 # last published site.
 
@@ -14,6 +13,12 @@
 
 [build.environment]
   BUN_VERSION = "1.3.14"
+  # Privy's code makes the build need 1.5-2 GB of memory. Without this it runs out and the deploy fails.
+  NODE_OPTIONS = "--max-old-space-size=4096"
+  # Netlify stops a deploy that ships a value it takes for a secret. These are public: Privy's app id, and the two Stripe
+  # publishable keys inside Privy's code. scripts/test-privy.tsx fails if a new Privy version ships different ones.
+  SECRETS_SCAN_OMIT_KEYS = "VITE_PRIVY_APP_ID"
+  SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "pk_live_hirbpu0cVcLHrjktC9l7fbc9ctjv0SL,pk_test_fqWjXZMSFwloh7orvJsRfjiUHXJqFzI"
 
 # arcdex.online and www.arcdex.online open the same page on arcsense.site, the primary domain (owner, 2026-10-04).
 [[redirects]]
@@ -57,14 +62,13 @@
   to = "/index.html"
   status = 200
 
-# Security headers. script-src: this site's own files, Clerk's sign-in (clerk.arcsense.site in production, its
-# own host in development; another domain needs its own clerk.<domain> here) and its two bot checks, Cloudflare Turnstile
-# and *.protect.clerk.com (sign-ups stop without it; connect-src's https: covers its other ports). The HTML has no
+# Security headers. script-src: this site's own files and Cloudflare Turnstile, Privy's bot check. frame-src: that, Privy
+# (auth.privy.io holds the wallets it makes; nothing signs without it) and WalletConnect, for phone wallets. The HTML has no
 # inline scripts (scripts/check-csp.ts). No one may frame the site.
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' https://clerk.arcsense.site https://*.clerk.accounts.dev https://challenges.cloudflare.com https://*.protect.clerk.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; frame-src 'self' https://challenges.cloudflare.com https://*.protect.clerk.com https://clerk.arcsense.site https://*.clerk.accounts.dev; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; frame-src 'self' https://auth.privy.io https://challenges.cloudflare.com https://verify.walletconnect.com https://verify.walletconnect.org; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"

@@ -15,32 +15,34 @@ export function Privacy() {
     <main className="legal">
       <h1>Privacy policy</h1>
       <p className="legal-date">Last updated {UPDATED}</p>
-      <p>SOLSENSE shows live prices for coins on Solana and lets you trade them from your own wallet. You can use it without an account. This page says what we collect, why, and who else is involved.</p>
+      <p>SOLSENSE shows live prices for coins on Solana and lets you trade them from your own wallet. You can look around without an account; trading needs you to sign in. This page says what we collect, why, and who else is involved.</p>
 
       <h2>In short</h2>
       <ul>
         <li>We don’t sell your data, show ads or run tracking or analytics tools.</li>
         <li>We never see or hold your wallet’s keys or your coins.</li>
-        <li>If you sign in, we keep your account details and your watchlist.</li>
+        <li>If you sign in, your account details, your wallet’s public address and your watchlist are kept.</li>
       </ul>
 
       <h2>If you sign in</h2>
-      <p>Sign-in is run for us by <Out to="https://clerk.com/legal/privacy">Clerk</Out>. It keeps your email address if you give one, your sign-in history, and details of the device and connection you signed in from. If you sign in with Google or GitHub, it also receives your name, email address and profile picture from them. If you sign in with a wallet, it receives that wallet’s address.</p>
-      <p>We use these details only to create your account, sign you in and keep it secure. That includes anything received from Google: we don’t use it for advertising, sell it, or pass it to anyone except the services that run SOLSENSE.</p>
+      <p>Sign-in and wallets are run for us by <Out to="https://www.privy.io/privacy-policy">Privy</Out>. It keeps your email address if you give one, the public address of each wallet you connect, your sign-in history, and details of the device and connection you signed in from.</p>
+      <p>If you sign in by email and don’t have a wallet, Privy makes one for you and protects its key. We never receive that key. You can export it from your account window; anyone who has it can take your coins.</p>
+      <p>We use these details only to create your account, sign you in, let you trade and keep your account secure. We don’t use them for advertising, sell them, or pass them to anyone except the services that run SOLSENSE.</p>
       <p>The coins you star are saved to your account in our database, which is hosted by <Out to="https://www.convex.dev/legal/privacy">Convex</Out>.</p>
 
-      <h2>If you connect a wallet</h2>
-      <p>Your wallet shares its public address with the page. We use it to show your balances, prepare trades and check them before you sign. To do that, the address is sent to Jupiter, which builds and sends trades, and to Solana network nodes, which report balances. Our server keeps a temporary copy of what an address holds, so the page loads faster, and normally clears it within a few hours. We don’t link the address to your account.</p>
+      <h2>Your wallet and your trades</h2>
+      <p>Your wallet shares its public address with the page. We use it to show your balances, prepare trades and check them before you sign. To do that, the address is sent to Jupiter, which builds and sends trades, and to Solana network nodes, which report balances. Our server keeps a temporary copy of what an address holds, so the page loads faster, and normally clears it within a few hours. Privy links the address to your account; our own database doesn’t.</p>
       <p>Trades are recorded on Solana, which is public and permanent. We can’t change or remove them.</p>
 
       <h2>What stays in your browser</h2>
-      <p>Your watchlist before you sign in, and the name of the wallet you used last, are kept in your browser’s storage. Clearing this site’s data removes them. Clerk uses cookies to keep you signed in and to stop bots.</p>
+      <p>Your watchlist before you sign in, the address of the wallet you picked last, and whether you were signed in, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
 
       <h2>Services your browser contacts</h2>
       <p>Like any website, these services can see your IP address and basic browser details when your browser contacts them:</p>
       <ul>
         <li><b>Netlify</b> hosts the site, and <b>Convex</b> runs our server and database.</li>
-        <li><b>Clerk</b> runs sign-in, with its own and <b>Cloudflare</b>’s checks for bots.</li>
+        <li><b>Privy</b> runs sign-in and wallets, and may use <b>Cloudflare</b>’s check for bots. Your browser contacts it when any page opens, signed in or not.</li>
+        <li><b>WalletConnect</b> links phone wallets to the page.</li>
         <li><b>Jupiter</b> gives trade quotes and coin safety details, and sends trades.</li>
         <li><b>PublicNode</b> gives access to the Solana network.</li>
         <li><b>GeckoTerminal</b> gives charts and trades when our server can’t.</li>
@@ -50,7 +52,7 @@ export function Privacy() {
       <p>These companies follow their own privacy policies and may handle data in other countries, including the United States.</p>
 
       <h2>How long we keep it, and your choices</h2>
-      <p>We keep your account and watchlist until you ask us to delete them. Removing a star deletes it from your account straight away. To see, correct or delete what we hold, write to <Mail /> from the email address on your account. If you sign in with only a wallet, tell us its address, and we’ll ask you to prove it’s yours. Deleting your sign-in account doesn’t remove your saved watchlist by itself, so tell us if you want both gone.</p>
+      <p>We keep your account and watchlist until you ask us to delete them. Removing a star deletes it from your account straight away. To see, correct or delete what we hold, write to <Mail /> from the email address on your account. If you sign in with only a wallet, tell us its address, and we’ll ask you to prove it’s yours. Deleting your sign-in account doesn’t remove your saved watchlist by itself, so tell us if you want both gone. If Privy made your wallet, export its key and move your coins first.</p>
       <p>Depending on where you live, you may have other rights over your data, including the right to complain to your data protection authority.</p>
 
       <h2>Children</h2>
@@ -86,11 +88,11 @@ export function Terms() {
       <p>Nothing on SOLSENSE is financial, legal or tax advice.</p>
 
       <h2>Your wallet and your trades</h2>
-      <p>You control your wallet and are responsible for keeping it safe. We can’t recover lost keys or coins. Read each request in your wallet before you approve it, because a trade can’t be cancelled or reversed once it’s on Solana.</p>
+      <p>You control your wallet and are responsible for keeping it safe. We can’t recover lost keys or coins. If Privy made your wallet when you signed in, Privy’s terms cover how its key is protected, and your trades may be signed as soon as you press Buy or Sell, with no second question. Check each trade first, because it can’t be cancelled or reversed once it’s on Solana.</p>
       <p>Trades run through Jupiter and other services we don’t control, and their terms apply too.</p>
 
       <h2>Fees</h2>
-      <p>Jupiter’s fee and Solana’s network costs apply to trades. The trading fee is listed under  SOLSENSE doesn’t add its own fee today. If that changes, it will be included in the fee shown.</p>
+      <p>Jupiter’s fee and Solana’s network costs apply to trades. The trading fee is shown with each quote before you trade. SOLSENSE doesn’t add its own fee today. If that changes, it will be included in the fee shown.</p>
 
       <h2>Market data</h2>
       <p>Data comes from DexScreener, GeckoTerminal, Jupiter and Solana. It may be delayed, wrong or unavailable. Some coins carry a “boosted” mark because someone paid DexScreener to promote them. That doesn’t affect their place in our lists.</p>

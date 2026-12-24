@@ -7,7 +7,7 @@ import { CoinTable, TableWait } from '../components/CoinTable'
 import { age } from '../lib/format'
 import { useBoard, useNow, usePoll, useTitle } from '../lib/hooks'
 import { FRAMES, launchpadsOf, NO_FILTERS, screen, VIEWS, viewSort, type Filters, type Frame, type Sort, type View } from '../lib/screen'
-import { canSignIn, useWatchlist } from '../lib/session'
+import { useWatchlist } from '../lib/session'
 
 export function Freshness({ at }: { at?: number }) {
   const now = useNow(1_000)
@@ -113,7 +113,7 @@ export function Watchlist() {
       <div className="toolbar">
         <h1>Watchlist</h1>
         <FramePicker frame={frame} onPick={setFrame} />
-        <span className="fresh">{synced ? 'Saved to your account' : canSignIn ? 'Saved in this browser. Sign in to keep it everywhere.' : 'Saved in this browser'}</span>
+        <span className="fresh">{synced ? 'Saved to your account' : 'Saved in this browser. Sign in to keep it everywhere.'}</span>
       </div>
       {!mints.length ? (
         <div className="empty"><h2>Star a coin to follow it here</h2><p>Use the star beside any coin, or press S on a selected row.</p><Link className="btn primary" to="/screener">Find coins</Link></div>

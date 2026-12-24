@@ -4,7 +4,7 @@
 Convex project and this file keep the old name, so nobody loses a saved watchlist. The logo files are in `brand/`.
 
 SOLSENSE is a live Solana coin screener. The page is in `src/soldex`, the backend is Convex functions in `convex`, and
-sign-in is Clerk. It uses no Railway service and no Supabase project.
+sign-in and wallets are Privy. It uses no Railway service and no Supabase project.
 
 | File | What |
 |---|---|
@@ -13,10 +13,10 @@ sign-in is Clerk. It uses no Railway service and no Supabase project.
 | `convex/launches.ts`, `convex/lib/launch.ts` | The launchpad lists (New, About to graduate, Graduated) and which launchpad each coin came from |
 | `convex/wallet.ts` | What a wallet holds, for the portfolio page |
 | `src/soldex/lib/swap.ts` | Trading: quotes, the checks before signing, and sending |
-| `src/soldex/lib/wallet.tsx` | Connecting any Wallet Standard wallet (Phantom, Solflare, Backpack, …) |
+| `src/soldex/lib/account.ts`, `src/soldex/lib/PrivyRoot.tsx` | Who is signed in and which wallet trades; Privy's code, loaded beside the page |
 | `convex/watchlist.ts` | Signed-in people's watchlists |
 | `convex/settings.ts` | The official token's address |
-| `convex/auth.config.ts` | Which Clerk app may sign people in |
+| `convex/auth.config.ts` | Which Privy app may sign people in |
 
 Data comes from DexScreener's, GeckoTerminal's and Jupiter's public APIs, and from Solana itself.
 
@@ -66,7 +66,22 @@ npx convex dev
 bun run dev
 ```
 
-`.env.local` holds `VITE_CONVEX_URL` (written by Convex) and `VITE_CLERK_PUBLISHABLE_KEY`.
+`.env.local` holds `VITE_CONVEX_URL` (written by Convex). Use `localhost`, not `127.0.0.1`: Privy allows only that name.
+
+## Sign-in and wallets (Privy)
+
+Since 2026-12-24, Privy does both: one **Sign in** button, by email or with a Solana wallet. It opens by itself once for
+someone who arrives on the landing page, and never on other pages.
+
+- **A wallet for people without one:** signing in by email makes a Solana wallet. Privy keeps its key; SOLSENSE never sees
+  it. Trades from it are meant to need no pop-up, but the Privy app's own setting can still ask. There is no withdraw form: to move coins out,
+  people export the key (within five minutes of signing in) and use another wallet app.
+- **Settings are in Privy's dashboard,** app `cmvac094l010r0gjyoqr36ooe` (made for ARCDEX): sign-in methods, allowed
+  sites and the app's name. Solana wallet sign-in must be on there, or Privy refuses every wallet with a 403. A new domain
+  must be added to its allowed sites.
+- **Convex** accepts Privy's sessions through `convex/auth.config.ts`. Watchlists saved under Clerk accounts don't carry over.
+- **Netlify:** the build needs more memory, and two public keys inside Privy's code are listed as not secret
+  (`netlify.toml`). `bun scripts/test-privy.tsx` fails if a Privy update changes them.
 
 ## The official token
 
@@ -83,11 +98,11 @@ SENSE token" badge.
 
 1. **Convex:** done on 2026-12-24. The project is `soldex` in the `godvil-consult` team, with the backend on its
    development deployment, `intent-puffin-826`. The production deployment is empty until the first launch.
-2. **Convex variables,** on the production deployment (development already has the first): `CLERK_FRONTEND_API_URL` (required: deploys fail without it) and
-   `COINGECKO_API_KEY` (optional).
-3. **Clerk:** the production instance for `arcsense.site` was made on 2026-12-24, with its Convex integration on, and
-   `netlify.toml` allows its sign-in address, `https://clerk.arcsense.site`. Its DNS is done too:
-   - These records are in Netlify's DNS for arcsense.site, and Clerk verified them on 2026-12-24. Keep them:
+2. **Convex variables,** on the production deployment: `COINGECKO_API_KEY` (optional). `CLERK_FRONTEND_API_URL` is no
+   longer read.
+3. **Clerk, no longer used:** it did sign-in for part of 2026-12-24, before Privy. Its app still exists, and so do its DNS
+   records; both can go once Privy has run live for a while. For going back:
+   - These records are in Netlify's DNS for arcsense.site:
 
      | Type | Name | Value |
      |---|---|---|
@@ -97,18 +112,13 @@ SENSE token" badge.
      | CNAME | `clk._domainkey` | `dkim1.3wov4odjid6f.clerk.services` |
      | CNAME | `clk2._domainkey` | `dkim2.3wov4odjid6f.clerk.services` |
      | TXT | `_dmarc` | `v=DMARC1; p=none;` |
-   - Sign-in uses `@clerk/react` (version 6). Clerk retired `@clerk/clerk-react` and refuses Solana sign-in from it.
-   - Email and password are optional at sign-up (Clerk dashboard, User & authentication, both instances), so a Solana
-     wallet is enough by itself. Someone who only has a wallet and loses it can't get back into the account.
-   - Clerk's bot checks load from `*.protect.clerk.com` and Cloudflare. `netlify.toml` must allow both, or sign-ups stop.
-   - GitHub sign-in works (its app belongs to the `olomierik` GitHub account). Google's keys are in too, from the Google
-     Cloud project `soldex-518706`. That app is published, so anyone can use it. Google shows the name SOLSENSE only
-     once it verifies the branding: it confirmed that arcsense.site is ours on 2026-12-24 (the `google-site-verification`
-     TXT record in Netlify's DNS, keep it) and asks for a day's wait before the check is run again.
+   - Its GitHub app belongs to the `olomierik` GitHub account. Its Google keys are from the Google Cloud project
+     `soldex-518706`, whose app is published; Google confirmed that arcsense.site is ours on 2026-12-24 (the
+     `google-site-verification` TXT record in Netlify's DNS).
    - `/privacy` and `/terms` (`src/soldex/pages/Legal.tsx`) describe what the code stores and which services it
      contacts. Change them when that changes. They haven't been checked by a lawyer.
-4. **Netlify variables:** `CONVEX_DEPLOY_KEY` (secret, from the Convex production deployment) and
-   `VITE_CLERK_PUBLISHABLE_KEY`.
+4. **Netlify variables:** `CONVEX_DEPLOY_KEY` (secret, from the Convex production deployment). `VITE_CLERK_PUBLISHABLE_KEY`
+   is no longer read.
 5. Merge to `main`. **Netlify then replaces the site now at arcsense.site with SOLSENSE.**
 
 ## Every old key, and where it goes
@@ -129,7 +139,7 @@ Environment Variables accepts several `NAME=value` lines pasted at once.
 |---|---|
 | `DATABASE_URL`, `REDIS_URL`, `REDIS_PUBSUB` | Convex's own database and live updates |
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `VITE_SUPABASE_*` | Convex |
-| `ARCDEX_SESSION_SECRET`, `AUTH_SECRET`, `JWT_SECRET`, `PRIVY_APP_ID`, `VITE_PRIVY_APP_ID` | Clerk |
+| `ARCDEX_SESSION_SECRET`, `AUTH_SECRET`, `JWT_SECRET`, `PRIVY_APP_ID`, `VITE_PRIVY_APP_ID` | Privy; its public app id is in the code |
 | `WS_ALLOWED_ORIGINS`, `TRUST_PROXY`, `LOG_LEVEL`, `METRICS_TOKEN`, `ENGINE_ROLE`, `PORT`, `SITE_*`, `VITE_ARCDEX_WS_URL` | Convex runs the servers |
 
 ### Only for features SOLSENSE doesn't have

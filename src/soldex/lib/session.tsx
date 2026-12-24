@@ -1,22 +1,12 @@
-// Convex and Clerk, wired together. SOLSENSE works signed out; signing in keeps the watchlist on the account.
-import { ClerkProvider, SignInButton, useAuth, UserButton } from '@clerk/react'
-import { ConvexProvider, ConvexReactClient, useConvexAuth, useMutation, useQuery } from 'convex/react'
-import { ConvexProviderWithClerk } from 'convex/react-clerk'
+// Convex and the watchlist. SOLSENSE works signed out; signing in (lib/account.ts) keeps the watchlist on the account.
+import { ConvexProvider, ConvexReactClient, useMutation, useQuery } from 'convex/react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../../../convex/_generated/api'
+import { useAccount } from './account'
 
 const CONVEX_URL = import.meta.env.VITE_CONVEX_URL as string | undefined
-const CLERK_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined
 // No "Leave site?" warning: open pages ask for a refresh every few seconds, and one in flight would set it off.
-const client = CONVEX_URL ? new ConvexReactClient(CONVEX_URL, { unsavedChangesWarning: false }) : null
-
-/** Clerk's windows in SOLSENSE's colours (soldex.css). */
-const LOOK = {
-  variables: {
-    colorPrimary: '#ffc53d', colorTextOnPrimaryBackground: '#1d1500', colorBackground: '#191d29', colorText: '#edf0f7', colorTextSecondary: '#b3bacb',
-    colorInputBackground: '#11141d', colorInputText: '#edf0f7', colorNeutral: '#edf0f7', borderRadius: '6px', fontFamily: 'Archivo, system-ui, sans-serif',
-  },
-}
+export const client = CONVEX_URL ? new ConvexReactClient(CONVEX_URL, { unsavedChangesWarning: false }) : null
 
 type Watch = { mints: string[]; has: (mint: string) => boolean; toggle: (mint: string) => void; synced: boolean }
 const WatchContext = createContext<Watch>({ mints: [], has: () => false, toggle: () => {}, synced: false })
@@ -35,7 +25,9 @@ function writeLocal(mints: string[]) {
   try { localStorage.setItem(STORE, JSON.stringify(mints)) } catch { /* private mode: kept until the page closes */ }
 }
 
-function WatchProvider({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
+/** The account's watchlist once Convex has accepted the sign-in; until then, this browser's. */
+function WatchProvider({ children }: { children: ReactNode }) {
+  const { synced: signedIn } = useAccount()
   const [local, setLocal] = useState(readLocal)
   const saved = useQuery(api.watchlist.list, signedIn ? {} : 'skip')
   const importLocal = useMutation(api.watchlist.importLocal)
@@ -67,11 +59,6 @@ function WatchProvider({ signedIn, children }: { signedIn: boolean; children: Re
   return <WatchContext.Provider value={value}>{children}</WatchContext.Provider>
 }
 
-function SignedWatch({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useConvexAuth()
-  return <WatchProvider signedIn={isAuthenticated}>{children}</WatchProvider>
-}
-
 export function Session({ children }: { children: ReactNode }) {
   if (!client) {
     return (
@@ -81,21 +68,5 @@ export function Session({ children }: { children: ReactNode }) {
       </main>
     )
   }
-  if (!CLERK_KEY) return <ConvexProvider client={client}><WatchProvider signedIn={false}>{children}</WatchProvider></ConvexProvider>
-  return (
-    <ClerkProvider publishableKey={CLERK_KEY} afterSignOutUrl="/" appearance={LOOK}>
-      <ConvexProviderWithClerk client={client} useAuth={useAuth}>
-        <SignedWatch>{children}</SignedWatch>
-      </ConvexProviderWithClerk>
-    </ClerkProvider>
-  )
+  return <ConvexProvider client={client}><WatchProvider>{children}</WatchProvider></ConvexProvider>
 }
-
-function ClerkAccount() {
-  const { isLoaded, isSignedIn } = useAuth()
-  if (!isLoaded) return <span className="account-wait" aria-hidden />
-  return isSignedIn ? <UserButton /> : <SignInButton mode="modal"><button className="btn">Sign in</button></SignInButton>
-}
-/** The account corner. Without a Clerk key there is nothing to sign in to, so nothing is shown. */
-export const Account = () => (CLERK_KEY ? <ClerkAccount /> : null)
-export const canSignIn = !!CLERK_KEY

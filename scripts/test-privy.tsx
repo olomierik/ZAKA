@@ -152,7 +152,7 @@ console.log('the source')
 const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const { readdirSync, statSync } = await import('node:fs')
 const files = (d: string): string[] => readdirSync(new URL(`../${d}`, import.meta.url)).flatMap(f => statSync(new URL(`../${d}/${f}`, import.meta.url)).isDirectory() ? files(`${d}/${f}`) : [`${d}/${f}`])
-const importers = files('src').filter(f => /\.tsx?$/.test(f) && /from '@privy-io\/react-auth|import\('[^']*PrivyRoot'\)|from '[^']*PrivyRoot'/.test(src(f)))
+const importers = files('src/arcdex').filter(f => /\.tsx?$/.test(f) && /from '@privy-io\/react-auth|import\('[^']*PrivyRoot'\)|from '[^']*PrivyRoot'/.test(src(f)))
 check(importers.length === 2 && importers.includes('src/arcdex/privy/PrivyRoot.tsx') && importers.includes('src/arcdex/privy/PrivyHost.tsx'), `Privy's SDK is imported by PrivyRoot only, and PrivyRoot by its host only (${importers.join(', ')})`)
 check(/lazy\(\(\) => import\('\.\/PrivyRoot'\)\)/.test(src('src/arcdex/privy/PrivyHost.tsx')), '…lazily, so no other page carries it')
 check(!/console\.(log|info|debug)/.test(files('src/arcdex/privy').map(src).join('\n')), 'nothing in the Privy code logs')
@@ -166,9 +166,38 @@ check(/showWalletUIs: false/.test(root) && !/showWalletUIs: true/.test(root), 'P
 check(/platform = connector\?\.id === 'privy'/.test(src('src/arcdex/components/WalletPrompt.tsx')) && /embedded \|\| platform \|\|/.test(src('src/arcdex/components/WalletPrompt.tsx')), 'no “another network” bar for Privy’s wallet: every Arc send switches it first, silently')
 check(/walletConnectCloudProjectId: WC_PROJECT_ID/.test(root) && /'wallet_connect'/.test(root) && /export const WC_PROJECT_ID/.test(src('src/arcdex/wagmi.ts')), 'Privy’s wallet list opens phone wallets through WalletConnect, with the same project id as wagmi')
 check(/"@privy-io\/react-auth": "\d+\.\d+\.\d+"/.test(src('package.json')), 'the SDK is pinned to an exact version')
-// The site is SOLSENSE, which signs in with Clerk (2026-12-24). It must not ship Privy's SDK: the keys inside it would fail
-// Netlify's secret scan, whose exceptions left netlify.toml with it.
-check(/src="\/src\/soldex\/main\.tsx"/.test(src('index.html')) && !files('src/soldex').some(f => /privy|\/arcdex\//i.test(src(f))), 'the site SOLSENSE builds carries no Privy and no ARCDEX code')
+
+console.log('SOLSENSE') // the site this repository builds; it signs in with Privy (2026-12-24)
+check(/src="\/src\/soldex\/main\.tsx"/.test(src('index.html')) && !files('src/soldex').some(f => /\/arcdex\//i.test(src(f))), 'it carries no ARCDEX code')
+const sdkUsers = files('src/soldex').filter(f => /from '@privy-io\//.test(src(f)))
+check(sdkUsers.join() === 'src/soldex/lib/PrivyRoot.tsx' && /lazy\(\(\) => import\('\.\/lib\/PrivyRoot'\)/.test(src('src/soldex/main.tsx')), `Privy's SDK is only in PrivyRoot, which loads beside the page (${sdkUsers.join(', ')})`)
+// Netlify's secret scan stops a deploy that ships a key it doesn't know to be public.
+const sdk = new URL('../node_modules/@privy-io/react-auth/dist/', import.meta.url)
+const shipped = new Set((readdirSync(sdk, { recursive: true }) as string[]).filter(f => /\.(mjs|js|cjs)$/.test(f)).flatMap(f => readFileSync(new URL(f.replace(/\\/g, '/'), sdk), 'utf8').match(/pk_(?:live|test)_[A-Za-z0-9]{20,}/g) ?? []))
+const allowed = src('netlify.toml').match(/SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "([^"]*)"/)?.[1].split(',') ?? []
+check(shipped.size > 0 && [...shipped].every(k => allowed.includes(k)) && allowed.every(k => k.startsWith('pk_')), `Netlify knows the ${shipped.size} publishable keys inside Privy's SDK are public`)
+const appId = /PRIVY_APP_ID = '([a-z0-9]+)'/.exec(src('src/soldex/lib/account.ts'))?.[1]
+check(!!appId && src('convex/auth.config.ts').includes(`const APP = '${appId}'`), 'the page and Convex use the same Privy app')
+
+const A = await import('../src/soldex/lib/account')
+const held = (address: string, made: boolean) => ({ address, made, name: '', icon: '', sign: async (tx: Uint8Array) => tx })
+const [own, made] = [held('own', false), held('made', true)]
+check(A.activeWallet([made, own], '') === own, 'someone who brought a wallet trades with it, not the one Privy made')
+check(A.activeWallet([made, own], 'made') === made && A.activeWallet([made], 'gone') === made && A.activeWallet([], 'gone') === null, 'a picked wallet wins while it is connected')
+let opened = 0
+const acts = { login: () => { opened++ }, logout: async () => {}, exportKey: async () => {}, connectWallet: () => {}, linkWallet: () => {} }
+A.signIn()
+check(opened === 0 && A.accountState().asked, 'sign-in asked for while Privy loads waits for it')
+A.setActions(acts)
+check(opened === 0, '…until Privy knows whether someone is signed in')
+A.setAccount({ ready: true })
+check(opened === 1 && !A.accountState().asked, '…then opens once')
+A.setAccount({ signedIn: true, wallets: [made] }); A.signIn()
+check(opened === 1, 'signed in: it doesn’t open again')
+check(await A.exportKey('made', () => { throw new Error('opened') }).then(() => false, e => /sign out and in again/.test(e.message)), 'a key export needs a recent sign-in')
+A.setAccount({ signedInAt: Date.now() - A.EXPORT_FRESH_MS + 1_000 })
+check(A.canExport() && !A.canExport(Date.now() + 2_000), '…from the last five minutes')
+check(A.refused(new Error('User rejected the request.')) && A.refused(new Error('exited_auth_flow')) && !A.refused(new Error('Unexpected error')), 'closing a wallet window is told apart from a fault')
 
 console.log(fails ? `\n${fails} failed` : '\nall passed')
 process.exit(fails ? 1 : 0)

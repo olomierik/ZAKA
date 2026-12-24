@@ -4,10 +4,10 @@ import { Link } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import { SOL_MINT, type Row } from '../../../convex/lib/market'
 import { Address, Change, Icon } from '../components/Bits'
+import { openAccount, signIn, useAccount } from '../lib/account'
 import { rpc } from '../lib/chain'
 import { compact, price } from '../lib/format'
 import { usePoll, useTitle } from '../lib/hooks'
-import { useWallet } from '../lib/wallet'
 
 const money = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 /** Coins priced per visit, largest wallets included. */
@@ -15,8 +15,8 @@ const MOST = 150
 
 export function Portfolio() {
   useTitle('Portfolio | SOLSENSE')
-  const { signer, choose } = useWallet()
-  const address = signer?.address ?? ''
+  const { wallet, signedIn } = useAccount()
+  const address = wallet?.address ?? ''
   const holdings = useAction(api.wallet.holdings)
   const prices = useAction(api.market.tokens)
   const { data, error, retry } = usePoll(`portfolio:${address}`, async () => {
@@ -35,7 +35,7 @@ export function Portfolio() {
   }, [data])
 
   if (!address) {
-    return <main className="empty"><h1>See what your wallet holds</h1><p>Connect a wallet to see its coins at live prices, and sell any of them from here.</p><button className="btn primary" onClick={() => choose(true)}>Connect a wallet</button></main>
+    return <main className="empty"><h1>See what your wallet holds</h1><p>{signedIn ? 'Connect your wallet' : 'Sign in'} to see your coins at live prices, and sell any of them from here.</p><button className="btn primary" onClick={() => (signedIn ? openAccount(true) : signIn())}>{signedIn ? 'Connect your wallet' : 'Sign in'}</button></main>
   }
   if (!data) {
     return error ? <main className="empty"><h1>Your coins didn’t load</h1><p>Solana’s node didn’t answer.</p><button className="btn primary" onClick={retry}>Try again</button></main>

@@ -3,14 +3,14 @@ import { ArrowDown, ExternalLink } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { SOL_MINT, type Detail } from '../../../convex/lib/market'
 import { balances, type Mint } from '../lib/chain'
+import { openAccount, refused, signIn, useAccount } from '../lib/account'
 import { compact, price, usd } from '../lib/format'
 import { fromUnits, getOrder, swap, SwapError, toUnits, type Order, type Step } from '../lib/swap'
-import { refused, useWallet } from '../lib/wallet'
 
 /** SOL kept back by Max, for this trade's network fees and the next one's. */
 const KEEP = 10_000_000n
 const SLIPPAGE: { bps: number | null; label: string }[] = [{ bps: null, label: 'Auto' }, { bps: 100, label: '1%' }, { bps: 300, label: '3%' }, { bps: 1000, label: '10%' }]
-const STEPS: Record<Step, string> = { checking: 'Checking the trade…', signing: 'Approve it in your wallet…', sending: 'Sending to Solana…' }
+const STEPS: Record<Step, string> = { checking: 'Checking the trade…', signing: 'Waiting for your wallet…', sending: 'Sending to Solana…' }
 
 /** How far a quote is from the coin's market price, as a fraction: above 0 is worse for the trader, below 0 better. */
 export function gapOf(o: Order, side: 'buy' | 'sell', coinPrice: number, decimals: number): number {
@@ -31,7 +31,7 @@ export function dangers(m: Mint | undefined): string[] {
 }
 
 export function Trade({ t, mint, initial }: { t: Detail; mint: Mint | undefined; initial: 'buy' | 'sell' }) {
-  const { signer, choose } = useWallet()
+  const { wallet: signer, signedIn, asked } = useAccount()
   const [side, setSide] = useState(initial)
   const [text, setText] = useState('')
   const [slippage, setSlippage] = useState<number | null>(null)
@@ -142,7 +142,7 @@ export function Trade({ t, mint, initial }: { t: Detail; mint: Mint | undefined;
           {!blocked && <label><input type="checkbox" checked={accepted === terms} onChange={e => setAccepted(e.target.checked ? terms : '')} /> I understand and want to trade anyway</label>}
         </div>
       )}
-      {!signer ? <button className="btn primary wide" onClick={() => choose(true)}>Connect a wallet to trade</button>
+      {!signer ? <button className="btn primary wide" disabled={asked} onClick={() => (signedIn ? openAccount(true) : signIn())}>{asked ? 'Opening sign-in…' : signedIn ? 'Connect your wallet to trade' : 'Sign in to trade'}</button>
         : <button className={'btn wide ' + (buying ? 'go-buy' : 'go-sell')} disabled={action !== ''} onClick={go}>{action || `${buying ? 'Buy' : 'Sell'} ${t.symbol}`}</button>}
       <div role="status">
         {done && <p className={done.ok ? 'success' : 'problem'}>{done.text} {done.ok && <a className="link" href={`https://solscan.io/tx/${done.signature}`} target="_blank" rel="noopener noreferrer">See it on Solscan <ExternalLink size={12} /></a>}</p>}
