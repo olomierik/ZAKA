@@ -125,6 +125,15 @@ console.log('a whole claim, on a stand-in network')
   const second = await claim(signer(0), left, () => {})
   same([first.fee, second.fee], [list.slice(0, 24), list.slice(24)].map(x => rounds(x).flat().reduce((n, t) => n + share(t, owner), 0)), 'and says what SOLSENSE kept')
   same([asked, second.gone.length, second.failed, second.ended ?? null, holds.size, seenTx.length], [3, 18, 0, null, 0, 5], 'pressing Claim again takes everything that was left')
+  // Two taps on Claim, before the first has begun.
+  const more = lots(20, 0).map((c, i) => ({ ...c, account: Keypair.generate().publicKey.toBase58(), lamports: 2_000_000 + i }))
+  for (const c of more) holds.set(c.account, c)
+  asked = 0
+  const [one, two] = await Promise.all([claim(signer(0), more, () => {}), claim(signer(0), more, () => {})])
+  same([asked, one.gone.length, two.gone.length, two.ended instanceof ClaimError], [2, 20, 0, true], 'two taps make one claim, and nothing is asked for twice')
+  asked = 0
+  await claim(signer(0), more, () => {})
+  same([asked, without({ accounts: 20, empty: { count: 20, lamports: total(more) }, spare: { count: 0, lamports: 0 }, claims: more }).empty], [0, { count: 0, lamports: 0 }], 'what was claimed is never asked for again, even from an old list')
   globalThis.fetch = real
 }
 

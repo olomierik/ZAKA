@@ -28,8 +28,8 @@ export function Finder() {
   // Smaller requests, for a wallet that refused the usual ones.
   const [small, setSmall] = useState(false), [stuck, setStuck] = useState(false)
   const latest = useRef('')
-  // Claimed since the page opened.
-  const gone = useRef(new Set<string>())
+  // Set at once: the button only goes grey on the next redraw, and a second tap can come before it.
+  const busy = useRef(false)
 
   const check = useCallback(async (raw: string) => {
     const address = raw.trim()
@@ -39,7 +39,7 @@ export function Finder() {
     setChecked({ address })
     try {
       const found = await look({ address })
-      if (latest.current === address) setChecked(found ? { address, found: without(found, gone.current) } : { address, error: 'That isn’t a Solana address.' })
+      if (latest.current === address) setChecked(found ? { address, found: without(found) } : { address, error: 'That isn’t a Solana address.' })
     } catch (e) {
       console.warn('wallet not checked', e)
       if (latest.current === address) setChecked({ address, error: 'Solana didn’t answer for this wallet. Wait a moment, then try again.' })
@@ -56,13 +56,15 @@ export function Finder() {
   const approvals = found ? rounds(found.claims, !!wallet?.signAll, small).length : 0
 
   const go = async () => {
-    if (!wallet || !found || !checked) return
+    if (!wallet || !found || !checked || busy.current) return
+    busy.current = true
+    setProgress({ step: 'checking', done: 0, of: approvals, lamports: 0 })
     const before = result
     setResult(null)
     setStuck(false)
     const { ended, ...r } = await claim(wallet, found.claims, setProgress, small)
-    r.gone.forEach(a => gone.current.add(a))
-    setChecked({ address: checked.address, found: without(found, gone.current) })
+    busy.current = false
+    setChecked({ address: checked.address, found: without(found) })
     if (ended) console.warn('claim stopped', ended)
     const note = ended ? (refused(ended) ? (r.lamports ? 'You stopped there. The rest is still yours to claim, below.' : 'You turned it down in your wallet. Nothing was claimed.') : ended instanceof ClaimError ? ended.message : 'Your wallet or Solana stopped it before it finished. You can claim the rest below.')
       : r.failed ? 'Part of it didn’t go through. You can claim the rest below.' : undefined
@@ -70,7 +72,7 @@ export function Finder() {
     setProgress(null)
     setResult({ ...r, note, lamports: r.lamports + (before?.lamports ?? 0), fee: r.fee + (before?.fee ?? 0), signatures: [...r.signatures, ...(before?.signatures ?? [])] })
     // What's left, once Solana's nodes have caught up.
-    if (r.signatures.length) setTimeout(() => { look({ address: checked.address }).then(f => { if (f && latest.current === checked.address) setChecked({ address: checked.address, found: without(f, gone.current) }) }, () => {}) }, 7_000)
+    if (r.signatures.length) setTimeout(() => { look({ address: checked.address }).then(f => { if (f && latest.current === checked.address) setChecked({ address: checked.address, found: without(f) }) }, () => {}) }, 7_000)
   }
 
   return (
@@ -104,7 +106,7 @@ export function Finder() {
             </dl>
             {mine === checked.address ? (
               <>
-                <button className="btn primary wide" disabled={!!progress} onClick={go}>{progress ? { checking: 'Checking with Solana…', signing: 'Approve in your wallet…', sending: 'Finishing on Solana…' }[progress.step] + (progress.of > 1 && progress.step !== 'sending' ? ` (${progress.done + 1} of ${progress.of})` : '') : `Claim ${sol(gets)} SOL`}</button>
+                <button className="btn primary wide" disabled={!!progress} onClick={go}>{progress ? { checking: 'Checking with Solana…', signing: 'Approve in your wallet…', sending: 'Arriving in your wallet…' }[progress.step] + (progress.of > 1 ? ` (${progress.done + 1} of ${progress.of})` : '') : `Claim ${sol(gets)} SOL`}</button>
                 {progress && progress.of > 1 && <p className="fine">{progress.lamports > 0 ? `${sol(progress.lamports)} SOL is back in your wallet so far. ` : ''}To stop, turn down the next request. What you’ve approved stays claimed.</p>}
                 {found.empty.count + found.spare.count > found.claims.length && <p className="fine">That’s the first {found.claims.length.toLocaleString('en-US')}, the largest. Check again afterwards for the rest.</p>}
                 {approvals > 1 && !progress && <p className="fine">{wallet?.signAll ? 'This takes a minute or two. Keep this page open.' : `Your wallet will ask you to approve ${approvals} times, one after another, about ${sol(gets / approvals)} SOL each. You can stop whenever you like.`}</p>}

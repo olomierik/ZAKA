@@ -56,8 +56,16 @@ export function rounds(claims: Claim[], together = false, small = false): Claim[
   const size = small ? PER_SMALL_TX : PER_TX
   return (['close', 'spare'] as const).flatMap(how => split(split(claims.filter(c => c.how === how), size[how]).filter(t => net(t, '') > 0), together ? PER_ROUND : 1))
 }
-/** What's left to claim without these accounts. Solana's nodes can go on listing a claimed account for some seconds. */
-export function without(f: Found, gone: Set<string>): Found {
+const STORE = 'solsense:claimed'
+/**
+ * Accounts already signed for in this tab, reloads included. Solana's nodes can go on listing a claimed account for some
+ * seconds, and a second request for it can only fail, which a wallet shows as a risky, blocked transaction.
+ */
+export const spent = new Set<string>((() => { try { return JSON.parse(sessionStorage.getItem(STORE) ?? '[]') as string[] } catch { return [] } })())
+const keep = () => { try { sessionStorage.setItem(STORE, JSON.stringify([...spent].slice(-2_000))) } catch { /* private browsing: this page still remembers */ } }
+
+/** What's left to claim without these accounts. */
+export function without(f: Found, gone = spent): Found {
   const out = f.claims.filter(c => gone.has(c.account))
   const less = (how: Claim['how'], was: Found['empty']) => {
     const list = out.filter(c => c.how === how)
@@ -143,14 +151,30 @@ async function ready(round: Claim[][], owner: string) {
 }
 
 /**
- * Claims round by round. The next one is asked for while the last is still on its way to Solana, since no account is in
- * two of them. Stops at the first refusal; what was already approved still arrives. `ended` is why it stopped early.
+ * Claims round by round, one claim at a time. Two running together (a double tap was enough) ask for everything twice,
+ * and the second of each pair has nothing left to claim: Phantom blocked those as risky on 2026-12-24.
  */
+let running = false
 export async function claim(wallet: Signer, claims: Claim[], onStep: (p: Progress) => void, small = false): Promise<Result & { ended?: unknown }> {
+  const busy = () => ({ lamports: 0, fee: 0, signatures: [], unsure: [], failed: 0, gone: [], ended: new ClaimError('A claim is already running. Finish that one first.') })
+  if (running) return busy()
+  running = true
+  try {
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+    if (!locks) return await claimAll(wallet, claims, onStep, small)
+    // Other tabs of this browser too.
+    return await locks.request(`claim:${wallet.address}`, { ifAvailable: true }, async lock => (lock ? await claimAll(wallet, claims, onStep, small) : busy()))
+  } finally { running = false }
+}
+
+/**
+ * Each request waits for the last one to arrive, so a wallet always previews it against where things stand. Stops at the
+ * first refusal or failure; `ended` is why it stopped early.
+ */
+async function claimAll(wallet: Signer, claims: Claim[], onStep: (p: Progress) => void, small = false): Promise<Result & { ended?: unknown }> {
   const [{ Buffer }, { base58 }, { VersionedTransaction }] = await Promise.all([import('buffer'), import('../../../api/_solCore'), import('@solana/web3.js')])
-  const all = rounds(claims, !!wallet.signAll, small)
+  const all = rounds(claims.filter(c => !spent.has(c.account)), !!wallet.signAll, small)
   const out: Result = { lamports: 0, fee: 0, signatures: [], unsure: [], failed: 0, gone: [] }
-  const sent: Promise<void>[] = []
   let now: Omit<Progress, 'lamports'> = { step: 'checking', done: 0, of: all.length }, ended: unknown
   const say = (step: Progress['step'], done: number) => { now = { step, done, of: all.length }; onStep({ ...now, lamports: out.lamports }) }
   try {
@@ -161,18 +185,20 @@ export async function claim(wallet: Signer, claims: Claim[], onStep: (p: Progres
       say('signing', i)
       const raw = list.map(r => r.tx.serialize())
       const signed = wallet.signAll ? await wallet.signAll(raw) : [await wallet.sign(raw[0])]
-      sent.push(...signed.map(async (bytes, n) => {
+      for (const c of list.flatMap(r => r.claims)) spent.add(c.account)
+      keep()
+      say('sending', i)
+      await Promise.all(signed.map(async (bytes, n) => {
         const signature = base58(VersionedTransaction.deserialize(bytes).signatures[0])
         const end = await follow(Buffer.from(bytes).toString('base64'), signature, until)
         if (end === 'landed') { out.lamports += net(list[n].claims, wallet.address); out.fee += share(list[n].claims, wallet.address); out.signatures.push(signature) }
         else if (end === 'unknown') out.unsure.push(signature)
-        else { out.failed++; return }
+        else { out.failed++; for (const c of list[n].claims) spent.delete(c.account); keep(); return }
         out.gone.push(...list[n].claims.map(c => c.account))
         onStep({ ...now, lamports: out.lamports })
       }))
+      if (out.failed || out.unsure.length) break
     }
   } catch (e) { ended = e }
-  if (sent.length) say('sending', all.length)
-  await Promise.all(sent)
   return { ...out, ended }
 }

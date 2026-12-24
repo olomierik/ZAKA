@@ -55,6 +55,9 @@ land and move the header price and the chart's newest candles.
   a transaction's 1,232 bytes; Phantom's docs say not to come near the limit and to state the data limit, so both changed.
   Then single transactions landed (Phantom adds a check per account, 618 bytes became 880), but its approvals of 5 at once
   never did, so those are gone. If it still warns, the site's owner sends Phantom's review form (docs.phantom.com, "Domain and transaction warnings").
+- **One claim at a time.** A second tap used to start a second claim beside the first, so every request came twice and
+  Phantom blocked the used-up one (2026-12-24). Now one runs per wallet and browser, each request waits for the last to
+  arrive, and an account signed for is never offered again.
 - **When a wallet refuses:** the page offers smaller requests (4 accounts, or 3 surpluses). No setting can stop a wallet
   from blocking a site it doesn't trust; that takes the wallet maker's own review.
 - **It needs `HELIUS_API_KEY` in Convex.** The free nodes refused 17 of 25 lookups on 2026-12-24. The portfolio and
