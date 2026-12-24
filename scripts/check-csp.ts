@@ -23,6 +23,9 @@ check(!scriptSrc.includes("'unsafe-inline'") && !scriptSrc.includes("'unsafe-eva
 check(directives.get('object-src')?.join(' ') === "'none'", "object-src 'none'")
 check(directives.get('frame-ancestors')?.join(' ') === "'none'", "frame-ancestors 'none'")
 check(directives.get('base-uri')?.join(' ') === "'self'", "base-uri 'self'")
+// Clerk's bot checks: a sign-up waits for them, so a blocked one stops it (clerk.com/docs/guides/secure/best-practices/csp-headers).
+for (const d of ['script-src', 'frame-src']) for (const h of ['https://challenges.cloudflare.com', 'https://*.protect.clerk.com']) check(!!directives.get(d)?.includes(h), `${d} allows ${h}`)
+check(!!directives.get('connect-src')?.includes('https:'), 'connect-src allows https on any port')
 for (const h of ['Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy']) check(!!all[h], `${h} is set`)
 
 // arcdex.html, the old app's second page, is no longer built or served.

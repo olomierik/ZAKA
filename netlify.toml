@@ -58,12 +58,13 @@
   status = 200
 
 # Security headers. script-src: this site's own files, Clerk's sign-in (clerk.arcsense.site in production, its
-# own host in development; another domain needs its own clerk.<domain> here) and Cloudflare Turnstile, the bot check Clerk shows. The HTML has no
+# own host in development; another domain needs its own clerk.<domain> here) and its two bot checks, Cloudflare Turnstile
+# and *.protect.clerk.com (sign-ups stop without it; connect-src's https: covers its other ports). The HTML has no
 # inline scripts (scripts/check-csp.ts). No one may frame the site.
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' https://clerk.arcsense.site https://*.clerk.accounts.dev https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; frame-src 'self' https://challenges.cloudflare.com https://clerk.arcsense.site https://*.clerk.accounts.dev; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://clerk.arcsense.site https://*.clerk.accounts.dev https://challenges.cloudflare.com https://*.protect.clerk.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; frame-src 'self' https://challenges.cloudflare.com https://*.protect.clerk.com https://clerk.arcsense.site https://*.clerk.accounts.dev; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
     X-Content-Type-Options = "nosniff"
     X-Frame-Options = "DENY"

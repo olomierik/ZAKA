@@ -98,11 +98,13 @@ SENSE token" badge.
      | CNAME | `clk2._domainkey` | `dkim2.3wov4odjid6f.clerk.services` |
      | TXT | `_dmarc` | `v=DMARC1; p=none;` |
    - Sign-in uses `@clerk/react` (version 6). Clerk retired `@clerk/clerk-react` and refuses Solana sign-in from it.
-   - Clerk still asks a new Solana wallet for an email and password while the instance requires them at sign-up
-     (Clerk dashboard, User & authentication).
+   - Email and password are optional at sign-up (Clerk dashboard, User & authentication, both instances), so a Solana
+     wallet is enough by itself. Someone who only has a wallet and loses it can't get back into the account.
+   - Clerk's bot checks load from `*.protect.clerk.com` and Cloudflare. `netlify.toml` must allow both, or sign-ups stop.
    - GitHub sign-in works (its app belongs to the `olomierik` GitHub account). Google's keys are in too, from the Google
-     Cloud project `soldex-518706`, but only test users can use it until that app is published. Publishing needs the
-     home page, privacy and terms links on Google's Branding page.
+     Cloud project `soldex-518706`. That app is published, so anyone can use it. Google shows the name SOLSENSE only
+     once it verifies the branding: it confirmed that arcsense.site is ours on 2026-12-24 (the `google-site-verification`
+     TXT record in Netlify's DNS, keep it) and asks for a day's wait before the check is run again.
    - `/privacy` and `/terms` (`src/soldex/pages/Legal.tsx`) describe what the code stores and which services it
      contacts. Change them when that changes. They haven't been checked by a lawyer.
 4. **Netlify variables:** `CONVEX_DEPLOY_KEY` (secret, from the Convex production deployment) and

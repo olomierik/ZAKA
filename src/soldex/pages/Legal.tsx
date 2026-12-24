@@ -25,7 +25,7 @@ export function Privacy() {
       </ul>
 
       <h2>If you sign in</h2>
-      <p>Sign-in is run for us by <Out to="https://clerk.com/legal/privacy">Clerk</Out>. It keeps your email address, your sign-in history, and details of the device and connection you signed in from. If you sign in with Google or GitHub, it also receives your name, email address and profile picture from them. If you sign in with a wallet, it receives that wallet’s address.</p>
+      <p>Sign-in is run for us by <Out to="https://clerk.com/legal/privacy">Clerk</Out>. It keeps your email address if you give one, your sign-in history, and details of the device and connection you signed in from. If you sign in with Google or GitHub, it also receives your name, email address and profile picture from them. If you sign in with a wallet, it receives that wallet’s address.</p>
       <p>We use these details only to create your account, sign you in and keep it secure. That includes anything received from Google: we don’t use it for advertising, sell it, or pass it to anyone except the services that run SOLSENSE.</p>
       <p>The coins you star are saved to your account in our database, which is hosted by <Out to="https://www.convex.dev/legal/privacy">Convex</Out>.</p>
 
@@ -40,7 +40,7 @@ export function Privacy() {
       <p>Like any website, these services can see your IP address and basic browser details when your browser contacts them:</p>
       <ul>
         <li><b>Netlify</b> hosts the site, and <b>Convex</b> runs our server and database.</li>
-        <li><b>Clerk</b> runs sign-in, with <b>Cloudflare</b>’s check for bots.</li>
+        <li><b>Clerk</b> runs sign-in, with its own and <b>Cloudflare</b>’s checks for bots.</li>
         <li><b>Jupiter</b> gives trade quotes and coin safety details, and sends trades.</li>
         <li><b>PublicNode</b> gives access to the Solana network.</li>
         <li><b>GeckoTerminal</b> gives charts and trades when our server can’t.</li>
@@ -50,7 +50,7 @@ export function Privacy() {
       <p>These companies follow their own privacy policies and may handle data in other countries, including the United States.</p>
 
       <h2>How long we keep it, and your choices</h2>
-      <p>We keep your account and watchlist until you ask us to delete them. Removing a star deletes it from your account straight away. To see, correct or delete what we hold, write to <Mail /> from the email address on your account. Deleting your sign-in account doesn’t remove your saved watchlist by itself, so tell us if you want both gone.</p>
+      <p>We keep your account and watchlist until you ask us to delete them. Removing a star deletes it from your account straight away. To see, correct or delete what we hold, write to <Mail /> from the email address on your account. If you sign in with only a wallet, tell us its address, and we’ll ask you to prove it’s yours. Deleting your sign-in account doesn’t remove your saved watchlist by itself, so tell us if you want both gone.</p>
       <p>Depending on where you live, you may have other rights over your data, including the right to complain to your data protection authority.</p>
 
       <h2>Children</h2>
