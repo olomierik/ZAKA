@@ -82,8 +82,23 @@ SOLDEX token" badge.
    development deployment, `intent-puffin-826`. The production deployment is empty until the first launch.
 2. **Convex variables,** on the production deployment (development already has the first): `CLERK_FRONTEND_API_URL` (required: deploys fail without it) and
    `COINGECKO_API_KEY` (optional).
-3. **Clerk:** a production instance on the site's own domain, with its Convex integration turned on. Its sign-in script
-   comes from `https://clerk.<domain>`: add that to `script-src` and `frame-src` in `netlify.toml`.
+3. **Clerk:** the production instance for `arcsense.site` was made on 2026-12-24, with its Convex integration on, and
+   `netlify.toml` allows its sign-in address, `https://clerk.arcsense.site`. Its DNS is done too:
+   - These records are in Netlify's DNS for arcsense.site, and Clerk verified them on 2026-12-24. Keep them:
+
+     | Type | Name | Value |
+     |---|---|---|
+     | CNAME | `clerk` | `frontend-api.clerk.services` |
+     | CNAME | `accounts` | `accounts.clerk.services` |
+     | CNAME | `clkmail` | `mail.3wov4odjid6f.clerk.services` |
+     | CNAME | `clk._domainkey` | `dkim1.3wov4odjid6f.clerk.services` |
+     | CNAME | `clk2._domainkey` | `dkim2.3wov4odjid6f.clerk.services` |
+     | TXT | `_dmarc` | `v=DMARC1; p=none;` |
+   - GitHub sign-in works (its app belongs to the `olomierik` GitHub account). Google's keys are in too, from the Google
+     Cloud project `soldex-518706`, but only test users can use it until that app is published. Publishing needs the
+     home page, privacy and terms links on Google's Branding page.
+   - `/privacy` and `/terms` (`src/soldex/pages/Legal.tsx`) describe what the code stores and which services it
+     contacts. Change them when that changes. They haven't been checked by a lawyer.
 4. **Netlify variables:** `CONVEX_DEPLOY_KEY` (secret, from the Convex production deployment) and
    `VITE_CLERK_PUBLISHABLE_KEY`.
 5. Merge to `main`. **Netlify then replaces the site now at arcsense.site with SOLDEX.**
@@ -123,16 +138,22 @@ Copying a secret nothing reads only adds a place it can leak from. Move these if
 | Bots, copy trading, signals, practice, prediction pool, Arc futures | `BOT_*`, `AUTOTRADE_PAUSED`, `COPY`, `TIERS_*`, `SIG_*`, `SIGNALS_LAUNCHPAD_ONLY`, `PRACTICE`, `PREDICT_POOL*`, `UPDOWN`, `PERPS*`, `TRENCH*` |
 | Other chains | `ARC_*`, `VITE_ARC*`, `ACROSS_*`, `ALCHEMY_API_KEY`, `VITE_HL_*`, `VITE_STARKNET_*` |
 
-### Do not switch Railway off yet
+### Railway: stopped, being retired
 
-`BOT_WALLET_SECRET` encrypts the private keys of people's bot and copy-trading wallets, which are stored in the database
-at `DATABASE_URL`. **If either one is lost, any money left in those wallets can't be recovered.** Before turning off
-Railway or Supabase:
+Checked 2026-12-24: the owner is leaving Railway. All three services (engine, Postgres, Redis) are stopped over an unpaid
+invoice; the Postgres and Redis volumes are still there. The engine has 15 variables, and SOLDEX reads none of them:
+`ADMIN_EVM_ADDRESSES`, `ARCDEX_SESSION_SECRET`, `BOT_LIVE_GRADES`, `BOT_LIVE_SIGNALS`, `BOT_PAPER_SIGNALS`,
+`BOT_WALLET_SECRET`, `CIRCLE_ONRAMP_API_KEY`, `DATABASE_URL`, `LOG_LEVEL`, `REDIS_URL`, `RESEND_API_KEY`,
+`SIGNALS_LAUNCHPAD_ONLY`, `SUPABASE_SECRET_KEY`, `TRUST_PROXY`, `WS_ALLOWED_ORIGINS`. `COINGECKO_API_KEY` isn't among them:
+get it from CoinGecko's developer dashboard.
 
-1. Keep a safe copy of `BOT_WALLET_SECRET`, `BOT_PRIVATE_KEY` and a full export of the database.
-2. Let people withdraw, and check that every bot and copy wallet is empty.
-3. Export whatever should be kept from Supabase (profiles, posts, clans). None of it has been copied into Convex.
+**Bot and copy-trading wallets:** their private keys are in the Railway Postgres, encrypted with `BOT_WALLET_SECRET`. The
+owner confirmed on 2026-12-24 that all of them are empty (their word; not checked on-chain, because the addresses are in
+the stopped database). So neither has to be kept for SOLDEX, and the Railway project can be deleted. That is permanent: it
+also removes the old app's trade records, fee ledger, comments and analytics.
 
+**Supabase** is separate. Export whatever should be kept (profiles, posts, clans) before deleting it: none of it has been
+copied into Convex.
 ## Not carried over from ARCDEX
 
 Futures, predictions, the bridge, bots, copy trading, clans, the feed, alerts, other chains and

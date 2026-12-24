@@ -1,0 +1,108 @@
+// The privacy policy and terms. They describe what the code does: when a page stores something new or asks another
+// service for something, change them with it, and move the date.
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { useTitle } from '../lib/hooks'
+
+const UPDATED = '24 December 2026'
+const CONTACT = 'godvilconsult@gmail.com'
+const Mail = () => <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
+const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>
+
+export function Privacy() {
+  useTitle('Privacy policy | SOLDEX')
+  return (
+    <main className="legal">
+      <h1>Privacy policy</h1>
+      <p className="legal-date">Last updated {UPDATED}</p>
+      <p>SOLDEX shows live prices for coins on Solana and lets you trade them from your own wallet. You can use it without an account. This page says what we collect, why, and who else is involved.</p>
+
+      <h2>In short</h2>
+      <ul>
+        <li>We don’t sell your data, show ads or run tracking or analytics tools.</li>
+        <li>We never see or hold your wallet’s keys or your coins.</li>
+        <li>If you sign in, we keep your account details and your watchlist.</li>
+      </ul>
+
+      <h2>If you sign in</h2>
+      <p>Sign-in is run for us by <Out to="https://clerk.com/legal/privacy">Clerk</Out>. It keeps your email address, your sign-in history, and details of the device and connection you signed in from. If you sign in with Google or GitHub, it also receives your name, email address and profile picture from them. If you sign in with a wallet, it receives that wallet’s address.</p>
+      <p>We use these details only to create your account, sign you in and keep it secure. That includes anything received from Google: we don’t use it for advertising, sell it, or pass it to anyone except the services that run SOLDEX.</p>
+      <p>The coins you star are saved to your account in our database, which is hosted by <Out to="https://www.convex.dev/legal/privacy">Convex</Out>.</p>
+
+      <h2>If you connect a wallet</h2>
+      <p>Your wallet shares its public address with the page. We use it to show your balances, prepare trades and check them before you sign. To do that, the address is sent to Jupiter, which builds and sends trades, and to Solana network nodes, which report balances. Our server keeps a temporary copy of what an address holds, so the page loads faster, and normally clears it within a few hours. We don’t link the address to your account.</p>
+      <p>Trades are recorded on Solana, which is public and permanent. We can’t change or remove them.</p>
+
+      <h2>What stays in your browser</h2>
+      <p>Your watchlist before you sign in, and the name of the wallet you used last, are kept in your browser’s storage. Clearing this site’s data removes them. Clerk uses cookies to keep you signed in and to stop bots.</p>
+
+      <h2>Services your browser contacts</h2>
+      <p>Like any website, these services can see your IP address and basic browser details when your browser contacts them:</p>
+      <ul>
+        <li><b>Netlify</b> hosts the site, and <b>Convex</b> runs our server and database.</li>
+        <li><b>Clerk</b> runs sign-in, with <b>Cloudflare</b>’s check for bots.</li>
+        <li><b>Jupiter</b> gives trade quotes and coin safety details, and sends trades.</li>
+        <li><b>PublicNode</b> gives access to the Solana network.</li>
+        <li><b>GeckoTerminal</b> gives charts and trades when our server can’t.</li>
+        <li><b>Google Fonts</b> supplies the lettering.</li>
+        <li><b>Image hosts</b> chosen by each coin’s creator supply the coin’s picture.</li>
+      </ul>
+      <p>These companies follow their own privacy policies and may handle data in other countries, including the United States.</p>
+
+      <h2>How long we keep it, and your choices</h2>
+      <p>We keep your account and watchlist until you ask us to delete them. Removing a star deletes it from your account straight away. To see, correct or delete what we hold, write to <Mail /> from the email address on your account. Deleting your sign-in account doesn’t remove your saved watchlist by itself, so tell us if you want both gone.</p>
+      <p>Depending on where you live, you may have other rights over your data, including the right to complain to your data protection authority.</p>
+
+      <h2>Children</h2>
+      <p>SOLDEX is for people aged 18 and over. We don’t knowingly collect details from anyone younger.</p>
+
+      <h2>Changes and contact</h2>
+      <p>If this policy changes, we’ll update this page and its date. Questions go to <Mail />. See also our <Link to="/terms">terms of use</Link>.</p>
+    </main>
+  )
+}
+
+export function Terms() {
+  useTitle('Terms of use | SOLDEX')
+  return (
+    <main className="legal">
+      <h1>Terms of use</h1>
+      <p className="legal-date">Last updated {UPDATED}</p>
+      <p>By using SOLDEX you agree to these terms. If you don’t agree, please don’t use it.</p>
+
+      <h2>What SOLDEX is</h2>
+      <p>SOLDEX is a website that shows market data for coins on Solana and helps you trade them from your own wallet. It isn’t a bank, broker, exchange or investment adviser. We don’t hold your money or coins, and we don’t buy or sell on your behalf.</p>
+
+      <h2>Who can use it</h2>
+      <p>You must be 18 or over, and allowed to use services like this where you live. You may not use SOLDEX if you are subject to sanctions, or where trading these coins is against the law. Checking that is up to you.</p>
+
+      <h2>The risks</h2>
+      <ul>
+        <li>Most new coins lose most or all of their value, often within hours. Only trade what you can afford to lose.</li>
+        <li>Anyone can create a coin. Being listed here doesn’t mean we have checked, approved or recommended it.</li>
+        <li>Safety checks, holder counts and progress figures are automatic. They can be wrong, late or incomplete, and a coin that passes can still be a scam.</li>
+        <li>Prices move quickly. You may get less than the quote, down to the minimum shown before you sign.</li>
+      </ul>
+      <p>Nothing on SOLDEX is financial, legal or tax advice.</p>
+
+      <h2>Your wallet and your trades</h2>
+      <p>You control your wallet and are responsible for keeping it safe. We can’t recover lost keys or coins. Read each request in your wallet before you approve it, because a trade can’t be cancelled or reversed once it’s on Solana.</p>
+      <p>Trades run through Jupiter and other services we don’t control, and their terms apply too.</p>
+
+      <h2>Fees</h2>
+      <p>Jupiter’s fee and Solana’s network costs apply to trades. The trading fee is listed under  SOLDEX doesn’t add its own fee today. If that changes, it will be included in the fee shown.</p>
+
+      <h2>Market data</h2>
+      <p>Data comes from DexScreener, GeckoTerminal, Jupiter and Solana. It may be delayed, wrong or unavailable. Some coins carry a “boosted” mark because someone paid DexScreener to promote them. That doesn’t affect their place in our lists.</p>
+
+      <h2>Fair use</h2>
+      <p>Don’t break the law with SOLDEX, try to get into accounts or systems that aren’t yours, overload the site, or copy its data in bulk with automated tools. We may block access or close accounts that do.</p>
+
+      <h2>No guarantees</h2>
+      <p>SOLDEX is provided as it is. It may change, stop or contain mistakes. As far as the law allows, we aren’t responsible for trading losses, lost coins, or problems caused by wallets, other services or the Solana network. Nothing here limits rights the law doesn’t let us limit.</p>
+
+      <h2>Changes and contact</h2>
+      <p>We may update these terms, and will change the date above when we do. Using SOLDEX after that means you accept the new terms. Questions go to <Mail />. Our <Link to="/privacy">privacy policy</Link> explains how we handle your data.</p>
+    </main>
+  )
+}

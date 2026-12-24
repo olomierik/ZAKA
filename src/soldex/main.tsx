@@ -10,6 +10,7 @@ import { Account, Session } from './lib/session'
 import { WalletProvider } from './lib/wallet'
 import { Launchpads } from './pages/Launchpads'
 import { Landing } from './pages/Landing'
+import { Privacy, Terms } from './pages/Legal'
 import { Screener, Watchlist } from './pages/Screener'
 import './soldex.css'
 
@@ -47,11 +48,14 @@ function Shell() {
         <Route path="/portfolio" element={<Suspense fallback={<TokenWait />}><Portfolio /></Suspense>} />
         <Route path="/watchlist" element={<Watchlist />} />
         <Route path="/token/:mint" element={<Suspense fallback={<TokenWait />}><Token /></Suspense>} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
         <Route path="*" element={<main className="empty"><h1>There’s no page here</h1><Link className="btn primary" to="/screener">Open the screener</Link></main>} />
       </Routes>
       <WalletWindow />
       <footer className="foot">
         <p>Market data from DexScreener, GeckoTerminal and Jupiter. Trades run through Jupiter and are signed in your own wallet; SOLDEX never holds your coins. New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
+        <nav aria-label="Legal"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></nav>
       </footer>
     </>
   )
