@@ -1,6 +1,6 @@
 // The account corner, the first sign-in window and the account window. Privy does the signing in itself, wallet approvals
 // and key export, in its own windows.
-import { KeyRound, LogOut, Mail, Plus, UserRound, Wallet, X } from 'lucide-react'
+import { ArrowUpRight, KeyRound, LogOut, Mail, Plus, UserRound, Wallet, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { addWallet, exportKey, openAccount, pickWallet, reconnect, refused, signIn, signInBy, signOut, stopSigning, useAccount } from '../lib/account'
@@ -100,6 +100,7 @@ export function AccountWindow() {
                 )}
                 <p>{wallet.made ? 'To start trading, send SOL to your wallet’s address on the Solana network:' : `Trading with ${wallet.name}:`}</p>
                 <Address value={wallet.address} full />
+                <Link className="btn primary wide" to="/withdraw" onClick={() => openAccount(false)}><ArrowUpRight size={16} /> Withdraw</Link>
                 {wallet.made && (
                   <>
                     <button className="btn wide" onClick={() => takeKey(wallet.address)}><KeyRound size={15} /> Export private key</button>

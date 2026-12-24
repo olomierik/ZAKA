@@ -393,3 +393,19 @@ button:disabled { cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Live trades */
+.live-dot { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; color: var(--up); font-size: 12px; font-weight: 600; vertical-align: 1px; }
+.live-dot i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+/* Withdraw */
+.withdraw { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 16px; max-width: 500px; margin: 0 auto; padding: 32px var(--pad) 56px; }
+.withdraw .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 0; border: 0; }
+.withdraw h1 { font-size: 26px; outline: 0; }
+.withdraw form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; color: var(--mute); font-size: 13px; }
+.field select, .field input { width: 100%; height: 46px; padding: 0 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r); font: inherit; font-size: 15px; }
+.field select:focus-visible, .field input:focus-visible { outline: 0; border-color: var(--sun); }
+.to-address { display: grid; gap: 6px; color: var(--mute); font-size: 13px; }
+.to-address code { padding: 12px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r); color: var(--text); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; user-select: all; }
+ul.terms { color: var(--soft); }

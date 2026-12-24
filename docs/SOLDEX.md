@@ -20,6 +20,35 @@ sign-in and wallets are Privy. It uses no Railway service and no Supabase projec
 
 Data comes from DexScreener's, GeckoTerminal's and Jupiter's public APIs, and from Solana itself.
 
+## Live trades
+
+A coin page reads its pool's trades straight from Solana, in the visitor's browser, through PublicNode's free RPC
+(`src/soldex/lib/live.ts`, with the reader in `api/_solSwaps.ts`). New trades show a few seconds after they
+land and move the header price and the chart's newest candles.
+
+- **GeckoTerminal** still gives older trades and chart history, which an RPC can't practically provide. If it doesn't
+  answer, the live trades make the chart by themselves.
+- Pools priced in SOL or USDC are read. Others (ZEC, USDT…) stay on GeckoTerminal, and so does a pool whose trades
+  disagree with the coin's market price by 2 times or more.
+- Reads ask for transaction version 1: most Solana transactions use it now, and asking for 0 returns an error for each.
+- A faster RPC (Alchemy, Helius) would replace the address in `lib/chain.ts` and `api/_solCore.ts`, and its host must be
+  allowed in `netlify.toml`.
+
+## Withdrawing
+
+`/withdraw` sends SOL or a coin to any Solana wallet (`pages/Withdraw.tsx`, `lib/withdraw.ts`). It's linked from the account
+window and the portfolio.
+
+- **Before signing:** the address must be a wallet (not a coin, a pool or a program), the whole address is shown for
+  review, and a trial run on Solana must take exactly the amount and deliver it.
+- **Wallets Privy made** sign without a pop-up, so they need a sign-in from the last 15 minutes. Other wallets approve
+  each transfer themselves.
+- **Sending:** the same signed bytes are sent again until Solana confirms, so a transfer can't happen twice.
+- **SOLSENSE takes no fee.** The network costs about 0.00002 SOL, and about 0.0008 SOL more when the other wallet has
+  never held that coin.
+- Tests: `bun run test:soldex`. On 2026-12-24 transfers of SOL, BONK, WIF and a Token-2022 coin were tried out on mainnet
+  from real holders' addresses without sending. A real withdrawal hasn't been made yet.
+
 ## Trading
 
 People buy and sell on each coin's page with their own wallet. Jupiter builds the trade, their wallet signs it, Jupiter
@@ -74,8 +103,8 @@ Since 2026-12-24, Privy does both: one **Sign in** button, by email or with a So
 someone who arrives on the landing page, and never on other pages.
 
 - **A wallet for people without one:** signing in by email makes a Solana wallet. Privy keeps its key; SOLSENSE never sees
-  it. Trades from it are meant to need no pop-up, but the Privy app's own setting can still ask. There is no withdraw form: to move coins out,
-  people export the key (within five minutes of signing in) and use another wallet app.
+  it. Trades from it are meant to need no pop-up, but the Privy app's own setting can still ask. To move coins out, people
+  use Withdraw, or export the key (within five minutes of signing in).
 - **Settings are in Privy's dashboard,** app SOLSENSE, `cmy1c5s7k011v0hjyoz2px0nf`, in the owner's `privex` team (made on 2026-12-24;
   ARCDEX's app was under another Privy login): sign-in methods, allowed
   sites and the app's name. Solana wallet sign-in must be on there, or Privy refuses every wallet with a 403. A new domain
@@ -135,7 +164,7 @@ Environment Variables accepts several `NAME=value` lines pasted at once.
 | Key | Why |
 |---|---|
 | `JUPITER_API_KEY` | Optional: launchpad names and new coins get Jupiter's own rate limit (it was a Netlify secret) |
-| `COINGECKO_API_KEY` | Charts and trades get their own rate limit. **Set it before launch:** the free limit is a handful of calls a minute, and Convex's cloud shares its address with other apps, so it was refused on the first try (2026-12-24). Visitors' browsers then ask GeckoTerminal themselves, which softens it but doesn't replace the key |
+| `COINGECKO_API_KEY` | Charts and trades get their own rate limit. Optional since live trades come from Solana: it only makes chart history more reliable. The free limit is a handful of calls a minute, and Convex's cloud shares its address with other apps, so it was refused on the first try (2026-12-24). Visitors' browsers then ask GeckoTerminal themselves, which softens it but doesn't replace the key |
 
 ### Replaced: nothing to move
 

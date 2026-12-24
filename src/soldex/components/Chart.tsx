@@ -1,22 +1,32 @@
 import { useAction } from 'convex/react'
 import { CandlestickSeries, createChart, HistogramSeries, type IChartApi, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
-import type { Timeframe } from '../../../convex/lib/market'
+import type { Timeframe, Trade } from '../../../convex/lib/market'
 import { candlesOr } from '../lib/direct'
 import { price } from '../lib/format'
 import { usePoll } from '../lib/hooks'
+import { liveCandles } from '../lib/live'
 
 const FRAMES: Timeframe[] = ['1m', '5m', '15m', '1h', '4h', '1d']
 const UP = '#2fd08a', DOWN = '#ff5a6a'
 
-/** `live` is the page's own price: between candle loads it moves the last candle, so chart and header agree. */
-export function Chart({ pair, mint, createdAt, live }: { pair: string; mint: string; createdAt: number; live: number }) {
+/** History comes from GeckoTerminal, and `trades`, read from Solana, bring it up to now. Without them `live`, the page's
+ *  own price, moves the last candle, so chart and header agree. */
+export function Chart({ pair, mint, createdAt, live, trades }: { pair: string; mint: string; createdAt: number; live: number; trades: Trade[] }) {
   // A coin from today has too few hourly candles to read, so it opens on a finer frame.
   const [frame, setFrame] = useState<Timeframe>(() => (Date.now() - createdAt < 6 * 3_600_000 ? '1m' : Date.now() - createdAt < 4 * 86_400_000 ? '15m' : '1h'))
   const load = useAction(api.market.candles)
   const key = `${pair}:${frame}`
-  const { data, error, retry } = usePoll(key, () => (pair ? candlesOr(load({ pair, mint, timeframe: frame }), pair, mint, frame) : Promise.resolve([])), 60_000)
+  const { data: history, error, retry } = usePoll(key, () => (pair ? candlesOr(load({ pair, mint, timeframe: frame }), pair, mint, frame) : Promise.resolve([])), 60_000)
+  // No history: a pool too new for GeckoTerminal, or GeckoTerminal not answering. The live trades then make the chart.
+  const bare = !history?.length && trades.length > 0 && (!!history || error)
+  const data = useMemo(() => {
+    if (!history && !bare) return undefined
+    if (trades.length) return liveCandles(history ?? [], trades, frame)
+    const last = history?.[history.length - 1]
+    return last && live > 0 ? [...history!.slice(0, -1), { ...last, high: Math.max(last.high, live), low: Math.min(last.low, live), close: live }] : history
+  }, [history, bare, trades, live, frame])
   const box = useRef<HTMLDivElement>(null)
   const chart = useRef<{ api: IChartApi; candles: ISeriesApi<'Candlestick'>; volume: ISeriesApi<'Histogram'>; key: string } | null>(null)
 
@@ -48,12 +58,6 @@ export function Chart({ pair, mint, createdAt, live }: { pair: string; mint: str
     // Fitted once for each frame, so a refresh doesn't undo the reader's own zoom.
     if (data?.length && c.key !== key) { c.api.timeScale().fitContent(); c.key = key }
   }, [data, key])
-
-  useEffect(() => {
-    const last = data?.[data.length - 1]
-    if (!last || live <= 0) return
-    chart.current?.candles.update({ time: last.time as UTCTimestamp, open: last.open, high: Math.max(last.high, live), low: Math.min(last.low, live), close: live })
-  }, [data, live])
 
   return (
     <section className="panel chart-panel" aria-label="Price chart">

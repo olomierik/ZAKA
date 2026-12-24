@@ -44,7 +44,7 @@ export function Privacy() {
         <li><b>Privy</b> runs sign-in and wallets, and may use <b>Cloudflare</b>’s check for bots. Your browser contacts it when any page opens, signed in or not.</li>
         <li><b>WalletConnect</b> links phone wallets to the page.</li>
         <li><b>Jupiter</b> gives trade quotes and coin safety details, and sends trades.</li>
-        <li><b>PublicNode</b> gives access to the Solana network.</li>
+        <li><b>PublicNode</b> gives access to the Solana network: live trades, balances, and sending your withdrawals.</li>
         <li><b>DexScreener</b> gives a coin’s price when you open its page.</li>
         <li><b>GeckoTerminal</b> gives charts and trades when our server can’t, or is slow to.</li>
         <li><b>Image hosts</b> chosen by each coin’s creator supply the coin’s picture.</li>
@@ -52,7 +52,7 @@ export function Privacy() {
       <p>These companies follow their own privacy policies and may handle data in other countries, including the United States.</p>
 
       <h2>How long we keep it, and your choices</h2>
-      <p>We keep your account and watchlist until you ask us to delete them. Removing a star deletes it from your account straight away. To see, correct or delete what we hold, write to <Mail /> from the email address on your account. If you sign in with only a wallet, tell us its address, and we’ll ask you to prove it’s yours. Deleting your sign-in account doesn’t remove your saved watchlist by itself, so tell us if you want both gone. If Privy made your wallet, export its key and move your coins first.</p>
+      <p>We keep your account and watchlist until you ask us to delete them. Removing a star deletes it from your account straight away. To see, correct or delete what we hold, write to <Mail /> from the email address on your account. If you sign in with only a wallet, tell us its address, and we’ll ask you to prove it’s yours. Deleting your sign-in account doesn’t remove your saved watchlist by itself, so tell us if you want both gone. If Privy made your wallet, withdraw your coins or export its key first.</p>
       <p>Depending on where you live, you may have other rights over your data, including the right to complain to your data protection authority.</p>
 
       <h2>Children</h2>

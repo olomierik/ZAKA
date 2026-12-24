@@ -2,6 +2,7 @@
 //   bun scripts/test-soldex.ts
 import { bestPairs, heat, httpsUrl, isAddress, listable, SOL_MINT, toCandles, toDetail, toRow, toTrades, type Row } from '../convex/lib/market'
 import { age, compact, percent, price, usd } from '../src/soldex/lib/format'
+import { agrees, liveCandles, mergeTrades, poolOf, toDollars, type Swap } from '../src/soldex/lib/live'
 import { NO_FILTERS, screen, viewSort } from '../src/soldex/lib/screen'
 import { treemap } from '../src/soldex/lib/treemap'
 
@@ -77,6 +78,32 @@ same([price(0.00099999), price(0.001), price(0.0000100001)], ['$0.00100', '$0.00
 same([compact(999_960), compact(1_650_136), compact(12_808), compact(999), compact(0)], ['1.00M', '1.65M', '12.8K', '999', '0'], 'compact numbers')
 same([percent(297), percent(-3.187), percent(0), percent(1_880), percent(5_160_000)], ['+297%', '−3.19%', '0.00%', '+1,880%', '>99,999%'], 'percentages')
 same([usd(0), age(0), age(now - 90_000, now), age(now - 86_400_000 * 3, now)], ['–', '–', '1m', '3d'], 'unknowns and ages')
+
+console.log('live trades from Solana')
+{
+  const at = Date.parse('2026-12-24T12:00:30Z')
+  const s = (i: number, price: number, over: Partial<Swap> = {}): Swap => ({ id: 's' + i, txHash: 's' + i, time: at - i * 1000, kind: 'buy', tokenAmount: 10, quoteAmount: price * 10, price, maker: 'w' + i, ...over })
+  const calm = Array.from({ length: 11 }, (_, i) => s(i, 0.01 + i * 0.0001))
+  const usdTrades = toDollars([...calm].reverse(), 60)
+  same([usdTrades.length, usdTrades[0].id, usdTrades[0].usd.toFixed(2), usdTrades[0].price.toFixed(2)], [11, 's0', '6.00', '0.60'], 'swaps in SOL become dollar trades, newest first')
+  same(toDollars(calm.map((x, i) => (i === 5 ? { ...x, price: 0.06 } : x)), 60).map(t => t.id).includes('s5'), false, 'one trade at six times the price around it is left out')
+  same(toDollars(calm.map((x, i) => (i < 5 ? { ...x, price: 0.03 } : x)), 60).length, 11, 'a real jump, which the next trades follow, stays')
+  same(toDollars(calm, 0), [], 'without a SOL price there are no dollar trades')
+  check(agrees(usdTrades, 0.62) && !agrees(usdTrades, 0.1) && !agrees([], 1), 'a pool whose price is far from the coin’s isn’t used')
+  same([poolOf({ pair: POOL, mint: MINT, quote: 'SOL' })?.quoteMint, poolOf({ pair: POOL, mint: MINT, quote: 'ZEC' }), poolOf({ pair: '', mint: MINT, quote: 'SOL' })], [SOL_MINT, null, null], 'only pools priced in SOL or USDC are read')
+  const older = [{ ...usdTrades[3], id: 'gecko' }, { ...usdTrades[3], id: 'old', tx: 'old', at: at - 90_000 }]
+  same(mergeTrades(usdTrades, older).map(t => t.id).slice(-2), ['s10', 'old'], 'a trade both sources have shows once, with older ones underneath')
+
+  const minute = Math.floor(at / 60_000) * 60
+  const history = [{ time: minute - 60, open: 0.5, high: 0.55, low: 0.5, close: 0.55, volume: 100 }]
+  const t = (sec: number, price: number) => ({ ...usdTrades[0], id: 't' + sec, tx: 't' + sec, at: (minute + sec) * 1000, price, usd: 5 })
+  same(liveCandles(history, [t(20, 0.7), t(5, 0.6), t(-10, 0.58), t(-90, 9)], '1m'), [
+    { time: minute - 60, open: 0.5, high: 0.58, low: 0.5, close: 0.58, volume: 100 },
+    { time: minute, open: 0.58, high: 0.7, low: 0.58, close: 0.7, volume: 10 },
+  ], 'the last candle moves, a new one opens where it closed, and trades from before it change nothing')
+  same(liveCandles([], [t(5, 0.6), t(61, 0.4)], '1m').map(c => [c.time - minute, c.open, c.close, c.volume]), [[0, 0.6, 0.6, 5], [60, 0.6, 0.4, 5]], 'without history the trades make the chart')
+  check(history[0].close === 0.55, 'and the loaded history isn’t changed')
+}
 
 console.log(fails ? `\n${fails} failed` : '\nall passed')
 process.exit(fails ? 1 : 0)

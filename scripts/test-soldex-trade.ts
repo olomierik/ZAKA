@@ -143,6 +143,67 @@ const gecko = { data: [{ attributes: { address: OTHER, name: 'ABC / SOL', base_t
 same(geckoRows(gecko, 'letsbonk-fun').map(r => [r.mint, r.name, r.quote, r.volume.h1, r.marketCap, r.dex]), [[COIN, 'Abc Coin', 'SOL', 12, 99, 'letsbonk-fun']], 'a LetsBonk curve from GeckoTerminal')
 check(toLaunch(geckoRows(gecko, 'letsbonk-fun')[0], undefined, undefined, Date.parse('2026-12-24T02:00:00Z'))?.launchpad === 'LetsBonk' && Object.keys(CURVE_DEXES).length > 5, 'and it’s listed under LetsBonk')
 
+console.log('withdrawals')
+{
+  const { addressProblem, amountProblem, build, deliver, FEE, FRESH_MS, judge, MAX_COST, maxSol, signedInLately, WithdrawError } = await import('../src/soldex/lib/withdraw')
+  const to = thief.publicKey.toBase58(), FLOOR = 890_880n
+  const solPlan = { from: taker, to, mint: SOL_MINT, amount: 1_000_000_000n, decimals: 9, program: '' }
+  const coinPlan = { from: taker, to, mint: COIN, amount: 500n, decimals: 6, program: TOKEN }
+  const TOKEN22 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', SYS = '11111111111111111111111111111111'
+
+  const s = await shapeOf(await build(solPlan, OTHER))
+  same([s.signers, s.instructions.map(i => i.program.slice(0, 7))], [[taker], ['Compute', 'Compute', '1111111']], 'a SOL transfer: one signer, Solana’s own programs only')
+  same([s.instructions[2].accounts, Buffer.from(s.instructions[2].data).readUInt32LE(0), Buffer.from(s.instructions[2].data).readBigUInt64LE(4) === solPlan.amount], [[taker, to], 2, true], 'it moves the amount to the address, and nothing else')
+  const c = await shapeOf(await build(coinPlan, OTHER))
+  const [mine] = await tokenAccounts(taker, COIN), [theirs] = await tokenAccounts(to, COIN)
+  same([c.instructions[2].accounts, [...c.instructions[2].data]], [[taker, theirs, to, COIN, SYS, TOKEN], [1]], 'a coin transfer opens the coin’s account for the address, if there is none')
+  same([c.instructions[3].program, c.instructions[3].accounts, [...c.instructions[3].data]], [TOKEN, [mine, COIN, theirs, taker], [12, 244, 1, 0, 0, 0, 0, 0, 0, 6]], 'then moves exactly the amount into it')
+  const c22 = await shapeOf(await build({ ...coinPlan, program: TOKEN22 }, OTHER))
+  same([c22.instructions[3].program, c22.instructions[3].accounts[0]], [TOKEN22, (await tokenAccounts(taker, COIN))[1]], 'a newer coin goes through its own token program')
+
+  check(addressProblem(to, taker, true, null) === null && addressProblem(to, taker, true, { owner: SYS }) === null, 'a wallet, used or new, is fine')
+  check(/own address/.test(addressProblem(taker, taker, true, null) ?? '') && /coin’s address/.test(addressProblem(COIN, taker, true, { owner: TOKEN }) ?? '') && /coin’s address/.test(addressProblem(mine, taker, false, { owner: TOKEN22 }) ?? ''), 'the same wallet, a coin or a coin account is refused')
+  check(/program/.test(addressProblem(mine, taker, false, null) ?? '') && /program/.test(addressProblem(to, taker, true, { owner: OTHER }) ?? ''), 'an address no key can own, or a program’s, is refused')
+
+  const sol = 2_000_000_000n
+  check(amountProblem({ mint: SOL_MINT, amount: maxSol(sol) }, sol, 0n, true, FLOOR) === null && maxSol(sol) === sol - FEE && maxSol(FEE) === 0n, 'Max sends everything but the network fee')
+  check(/that much SOL/.test(amountProblem({ mint: SOL_MINT, amount: sol + 1n }, sol, 0n, false, FLOOR) ?? '') && /network fee/.test(amountProblem({ mint: SOL_MINT, amount: sol }, sol, 0n, false, FLOOR) ?? ''), 'more SOL than there is, or none left for the fee, is refused')
+  check(/stay behind.*0\.0009 SOL/.test(amountProblem({ mint: SOL_MINT, amount: maxSol(sol) - 5n }, sol, 0n, false, FLOOR) ?? '') && /new.*0\.0009 SOL/.test(amountProblem({ mint: SOL_MINT, amount: 1000n }, sol, 0n, true, FLOOR) ?? ''), 'balances Solana wouldn’t allow are explained')
+  check(/that much/.test(amountProblem({ mint: COIN, amount: 6n }, sol, 5n, false, FLOOR) ?? '') && /little SOL/.test(amountProblem({ mint: COIN, amount: 5n }, 0n, 5n, false, FLOOR) ?? '') && amountProblem({ mint: COIN, amount: 5n }, sol, 5n, false, FLOOR) === null && /amount/.test(amountProblem({ mint: COIN, amount: 0n }, sol, 5n, false, FLOOR) ?? ''), 'coins: too many, no SOL for the fee, none, and all of them')
+
+  const L = (n: bigint) => ({ lamports: Number(n), data: ['', 'base64'] as [string, string] })
+  const K = (n: bigint) => { const b = Buffer.alloc(165); b.writeBigUInt64LE(n, 64); return { lamports: 2_039_280, data: [b.toString('base64'), 'base64'] as [string, string] } }
+  const said = (r: { problem: string } | { gets: bigint }) => ('problem' in r ? r.problem : r.gets)
+  const A = solPlan.amount
+  same(String(said(judge(solPlan, [L(sol), null], [L(sol - A - FEE), L(A)], null, []))), String(A), 'a trial that takes the amount and delivers it passes')
+  check(/cost more/.test(String(said(judge(solPlan, [L(sol), null], [L(sol - A - FEE - 1n), L(A)], null, [])))) && /full amount/.test(String(said(judge(solPlan, [L(sol), null], [L(sol - A - FEE), L(A - 1n)], null, [])))), 'one unit too expensive, or one short at the other end, is stopped')
+  same(String(said(judge(coinPlan, [L(sol), null, K(900n), null], [L(sol - 2_059_280n), null, K(400n), K(500n)], null, []))), '500', 'a coin trial passes, with the new account’s rent')
+  same(String(said(judge(coinPlan, [L(sol), null, K(900n), K(7n)], [L(sol - FEE), null, K(400n), K(497n)], null, []))), '490', 'a coin that charges for transfers shows what really arrives')
+  check([[L(sol), null, K(399n), K(500n)], [L(sol - MAX_COST - 1n), null, K(400n), K(500n)], [L(sol), null, K(400n), null]].every(after => 'problem' in judge(coinPlan, [L(sol), null, K(900n), null], after, null, [])), 'taking more, costing too much or not arriving is stopped')
+  check(/frozen/.test(String(said(judge(coinPlan, [], [], { InstructionError: [3, { Custom: 17 }] }, ['Program log: Error: Account is frozen'])))) && /network fees/.test(String(said(judge(solPlan, [], [], { InsufficientFundsForRent: { account_index: 0 } }, [])))), 'failures are said in words')
+
+  const now = 1_800_000_000_000
+  check(signedInLately(now, now - FRESH_MS) && !signedInLately(now, now - FRESH_MS - 1) && !signedInLately(now, 0) && !signedInLately(now, now + 1), 'a wallet Privy made needs a sign-in from the last 15 minutes')
+
+  // Following a sent transfer: always the same bytes, and "didn't move" only once it can't land any more.
+  const chain = (statuses: unknown[], height = 0) => {
+    const sent: string[] = []
+    let i = 0
+    const ask = (async (method: string, params: unknown[]) => {
+      if (method === 'sendTransaction') { sent.push(params[0] as string); if (sent.length === 2) throw new Error('busy'); return 'sig' }
+      if (method === 'getBlockHeight') return height
+      return { value: [statuses[Math.min(i++, statuses.length - 1)]] }
+    }) as never
+    return { sent, ask }
+  }
+  const run = async (c: ReturnType<typeof chain>) => { try { await deliver('BYTES', 'sig', 100, c.ask, async () => {}); return 'landed' } catch (e) { return e instanceof WithdrawError ? e.message : String(e) } }
+  const slow = chain([null, null, { err: null, confirmationStatus: 'processed' }, { err: null, confirmationStatus: 'confirmed' }])
+  check((await run(slow)) === 'landed' && slow.sent.length === 4 && slow.sent.every(x => x === 'BYTES'), 'it’s sent again as the same signed bytes until confirmed')
+  check(/turned the transfer down/.test(await run(chain([{ err: { InstructionError: [2, 'x'] }, confirmationStatus: 'confirmed' }]))), 'a failure on Solana is said')
+  check(/didn’t move/.test(await run(chain([null], 101))), 'past its last block and never seen: nothing moved')
+  check(/may still go through/.test(await run(chain([null], 100))), 'before that, it never claims so')
+}
+
 void ({} as Detail)
 console.log(fails ? `\n${fails} failed` : '\nall passed')
 process.exit(fails ? 1 : 0)

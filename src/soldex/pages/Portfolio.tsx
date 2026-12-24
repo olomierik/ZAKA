@@ -48,6 +48,7 @@ export function Portfolio() {
       <header className="coin-head">
         <div className="coin-title"><h1>Portfolio</h1><p><Address value={address} /></p></div>
         <div className="coin-price"><b>{money(total)}</b><span><small>{data.sol.toFixed(4)} SOL in the wallet</small></span></div>
+        <Link className="btn" to="/withdraw">Withdraw</Link>
       </header>
       {error && <p className="warn" role="status">Live updates are paused; the numbers may be a little old.</p>}
       {coins.length ? (
