@@ -61,7 +61,7 @@ const make = (mint: string, over: Partial<Row>): Row => ({ ...row, mint, created
 const rows = [make('a', { liquidity: 5_000, createdAt: 0 }), make('b', { liquidity: 90_000, createdAt: now - 60_000 }), make('c', { liquidity: 20_000 })]
 same(screen(rows, { key: 'liquidity', dir: 'desc' }, 'h24', NO_FILTERS, now).map(r => r.mint), ['b', 'c', 'a'], 'sorts by a column')
 same(screen(rows, { key: 'age', dir: 'asc' }, 'h24', NO_FILTERS, now).map(r => r.mint), ['b', 'c', 'a'], 'an unknown age is last in New pairs')
-same(screen(rows, { key: 'age', dir: 'asc' }, 'h24', { liquidity: 10_000, volume: 0, maxAgeHours: 0.5 }, now).map(r => r.mint), ['b'], 'filters apply together')
+same(screen(rows, { key: 'age', dir: 'asc' }, 'h24', { ...NO_FILTERS, liquidity: 10_000, maxAgeHours: 0.5 }, now).map(r => r.mint), ['b'], 'filters apply together')
 same(viewSort('gainers', 'h1'), { key: 'h1', dir: 'desc' }, 'Gainers follows the period')
 
 console.log('heat map')

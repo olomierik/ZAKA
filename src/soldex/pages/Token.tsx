@@ -1,22 +1,23 @@
 import { useAction, useQuery } from 'convex/react'
 import { BadgeCheck, ExternalLink } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
-import { SOL_MINT, type Detail } from '../../../convex/lib/market'
+import type { Detail } from '../../../convex/lib/market'
 import { Address, Change, Icon, Pressure, StarButton } from '../components/Bits'
 import { Chart } from '../components/Chart'
+import { CurveBar, Safety } from '../components/Safety'
+import { Trade } from '../components/Trade'
+import { readMint } from '../lib/chain'
 import { tradesOr } from '../lib/direct'
 import { age, compact, dexName, price, short, usd } from '../lib/format'
 import { useFlash, useNow, usePoll, useTitle } from '../lib/hooks'
 import { FRAMES, type Frame } from '../lib/screen'
 
-const jupiter = (mint: string) => `https://jup.ag/swap?sell=${SOL_MINT}&buy=${mint}`
-
 function Trades({ t }: { t: Detail }) {
   const load = useAction(api.market.trades)
   const now = useNow(2_000)
-  const { data, error, retry } = usePoll(t.pair, () => tradesOr(load({ pair: t.pair, mint: t.mint }), t.pair, t.mint), 30_000)
+  const { data, error, retry } = usePoll(`trades:${t.pair}`, () => (t.pair ? tradesOr(load({ pair: t.pair, mint: t.mint }), t.pair, t.mint) : Promise.resolve([])), 30_000)
   return (
     <section className="panel trades" aria-labelledby="trades-h">
       <h2 id="trades-h">Latest trades</h2>
@@ -65,10 +66,13 @@ function Activity({ t }: { t: Detail }) {
 
 function Coin({ t, stale }: { t: Detail; stale: boolean }) {
   const official = useQuery(api.settings.officialToken, {}) === t.mint
+  const [params] = useSearchParams()
+  // A mint's rules rarely change, so once every few minutes is enough.
+  const mint = usePoll(`mint:${t.mint}`, () => readMint(t.mint), 300_000)
   const flash = useFlash(t.price)
   const now = useNow()
   useTitle(`${t.symbol} ${price(t.price)} | SOLDEX`)
-  const thin = t.liquidity < 10_000
+  const thin = t.liquidity > 0 && t.liquidity < 10_000
   const young = t.createdAt > 0 && now - t.createdAt < 86_400_000
   return (
     <main className="coin">
@@ -76,7 +80,7 @@ function Coin({ t, stale }: { t: Detail; stale: boolean }) {
         <Icon src={t.icon} symbol={t.symbol} size={48} />
         <div className="coin-title">
           <h1>{t.name} {official && <span className="official-badge"><BadgeCheck size={15} /> Official SOLDEX token</span>}</h1>
-          <p>{t.symbol}/{t.quote} on {dexName(t.dex)} <Address value={t.mint} /></p>
+          <p>{t.symbol}/{t.quote}{t.dex && ` on ${dexName(t.dex)}`} <Address value={t.mint} /></p>
         </div>
         <div className="coin-price"><b className={'price ' + flash}>{price(t.price)}</b><span><Change n={t.change.h24} /> <small>24h</small></span></div>
         <StarButton mint={t.mint} name={t.name} />
@@ -88,22 +92,22 @@ function Coin({ t, stale }: { t: Detail; stale: boolean }) {
           <Trades t={t} />
         </div>
         <aside>
-          <section className="panel buy">
-            <a className="btn primary wide" href={jupiter(t.mint)} target="_blank" rel="noopener noreferrer">Trade {t.symbol} on Jupiter <ExternalLink size={15} /></a>
-            {(thin || young) && (
-              <ul className="risks">
-                {thin && <li>Thin liquidity: {usd(t.liquidity)}. A small trade can move the price a lot.</li>}
-                {young && <li>This pool opened {age(t.createdAt, now)} ago.</li>}
-              </ul>
-            )}
-          </section>
+          <CurveBar t={t} />
+          <Trade t={t} mint={mint.data} initial={params.get('side') === 'sell' ? 'sell' : 'buy'} />
+          {(thin || young) && (
+            <ul className="risks panel">
+              {thin && <li>Thin liquidity: {usd(t.liquidity)}. A small trade can move the price a lot.</li>}
+              {young && <li>This pool opened {age(t.createdAt, now)} ago.</li>}
+            </ul>
+          )}
+          <Safety t={t} mint={mint.data} mintError={mint.error} />
           <Activity t={t} />
           <section className="panel" aria-label="Key figures">
             <dl className="facts">
               <div><dt>Market cap</dt><dd>{usd(t.marketCap)}</dd></div>
               <div><dt>Liquidity</dt><dd>{usd(t.liquidity)}</dd></div>
               <div><dt>Pool age</dt><dd>{age(t.createdAt, now)}</dd></div>
-              <div><dt>Pool</dt><dd><Address value={t.pair} /></dd></div>
+              {t.pair && <div><dt>Pool</dt><dd><Address value={t.pair} /></dd></div>}
             </dl>
             {t.links.length > 0 && <ul className="links">{t.links.map(l => <li key={l.url}><a href={l.url} target="_blank" rel="noopener noreferrer nofollow">{l.label}</a></li>)}</ul>}
           </section>

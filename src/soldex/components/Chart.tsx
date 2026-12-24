@@ -16,7 +16,7 @@ export function Chart({ pair, mint, createdAt, live }: { pair: string; mint: str
   const [frame, setFrame] = useState<Timeframe>(() => (Date.now() - createdAt < 6 * 3_600_000 ? '1m' : Date.now() - createdAt < 4 * 86_400_000 ? '15m' : '1h'))
   const load = useAction(api.market.candles)
   const key = `${pair}:${frame}`
-  const { data, error, retry } = usePoll(key, () => candlesOr(load({ pair, mint, timeframe: frame }), pair, mint, frame), 60_000)
+  const { data, error, retry } = usePoll(key, () => (pair ? candlesOr(load({ pair, mint, timeframe: frame }), pair, mint, frame) : Promise.resolve([])), 60_000)
   const box = useRef<HTMLDivElement>(null)
   const chart = useRef<{ api: IChartApi; candles: ISeriesApi<'Candlestick'>; volume: ISeriesApi<'Histogram'>; key: string } | null>(null)
 
@@ -26,7 +26,7 @@ export function Chart({ pair, mint, createdAt, live }: { pair: string; mint: str
       layout: { background: { color: 'transparent' }, textColor: '#8b93a7', fontFamily: 'Archivo, system-ui, sans-serif', fontSize: 11 },
       grid: { vertLines: { color: '#171b26' }, horzLines: { color: '#171b26' } },
       rightPriceScale: { borderColor: '#222838' },
-      timeScale: { borderColor: '#222838', timeVisible: true, secondsVisible: false },
+      timeScale: { borderColor: '#222838', timeVisible: true, secondsVisible: false, maxBarSpacing: 16 },
       crosshair: { vertLine: { color: '#59627a', labelBackgroundColor: '#2a3144' }, horzLine: { color: '#59627a', labelBackgroundColor: '#2a3144' } },
     })
     const candles = c.addSeries(CandlestickSeries, {
@@ -64,7 +64,7 @@ export function Chart({ pair, mint, createdAt, live }: { pair: string; mint: str
         <div ref={box} className="chart" />
         {!data && !error && <p className="chart-note" role="status">Loading candles…</p>}
         {!data && error && <p className="chart-note">The chart data didn’t arrive. <button className="link" onClick={retry}>Try again</button></p>}
-        {data && !data.length && <p className="chart-note">No candles for this pool at {frame} yet.</p>}
+        {data && !data.length && <p className="chart-note">{pair ? `No candles for this pool at ${frame} yet.` : 'This coin just launched. Its chart starts in a minute or two.'}</p>}
       </div>
     </section>
   )

@@ -17,11 +17,18 @@ export const VIEWS = {
 } as const satisfies Record<string, { label: string; sort: Sort }>
 export type View = keyof typeof VIEWS
 
-export type Filters = { liquidity: number; volume: number; maxAgeHours: number }
-export const NO_FILTERS: Filters = { liquidity: 0, volume: 0, maxAgeHours: 0 }
+export type Filters = { liquidity: number; volume: number; maxAgeHours: number; launchpad: string }
+export const NO_FILTERS: Filters = { liquidity: 0, volume: 0, maxAgeHours: 0, launchpad: '' }
 
 /** Gainers and New follow the timeframe where that makes sense: gainers rank by the frame's own change. */
 export const viewSort = (view: View, frame: Frame): Sort => (view === 'gainers' ? { key: frame, dir: 'desc' } : VIEWS[view].sort)
+
+/** The launchpads these coins came from, the one with most coins first. */
+export function launchpadsOf(rows: { launchpad?: string }[]): string[] {
+  const count = new Map<string, number>()
+  for (const r of rows) if (r.launchpad) count.set(r.launchpad, (count.get(r.launchpad) ?? 0) + 1)
+  return [...count].sort((a, b) => b[1] - a[1]).map(([name]) => name)
+}
 
 function valueOf(r: Row, key: SortKey, frame: Frame, now: number): number {
   switch (key) {
@@ -40,6 +47,7 @@ function valueOf(r: Row, key: SortKey, frame: Frame, now: number): number {
 export function screen(rows: Row[], sort: Sort, frame: Frame, f: Filters, now = Date.now()): Row[] {
   const sign = sort.dir === 'desc' ? -1 : 1
   return rows
+    .filter(r => !f.launchpad || r.launchpad === f.launchpad)
     .filter(r => r.liquidity >= f.liquidity && r.volume[frame] >= f.volume && (!f.maxAgeHours || (r.createdAt > 0 && now - r.createdAt <= f.maxAgeHours * 3_600_000)))
     .map(r => ({ r, v: valueOf(r, sort.key, frame, now) }))
     .sort((a, b) => sign * (a.v - b.v) || b.r.volume.h24 - a.r.volume.h24)

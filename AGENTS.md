@@ -1,3 +1,5 @@
+**The site is now SOLDEX** (2026-12-24): a Solana screener with launchpad lists and in-app trading, in `src/soldex` and `convex`. Read [docs/SOLDEX.md](docs/SOLDEX.md) first. Everything below describes ARCDEX and ZAKA, whose code is still here but isn't built into the site.
+
 # ZAKA + ARCDEX
 
 > Built with Arc Studio - money-powered apps in minutes

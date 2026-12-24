@@ -9,9 +9,12 @@
  */
 
 import type * as crons from "../crons.js";
+import type * as launches from "../launches.js";
+import type * as lib_launch from "../lib/launch.js";
 import type * as lib_market from "../lib/market.js";
 import type * as market from "../market.js";
 import type * as settings from "../settings.js";
+import type * as wallet from "../wallet.js";
 import type * as watchlist from "../watchlist.js";
 
 import type {
@@ -22,9 +25,12 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   crons: typeof crons;
+  launches: typeof launches;
+  "lib/launch": typeof lib_launch;
   "lib/market": typeof lib_market;
   market: typeof market;
   settings: typeof settings;
+  wallet: typeof wallet;
   watchlist: typeof watchlist;
 }>;
 

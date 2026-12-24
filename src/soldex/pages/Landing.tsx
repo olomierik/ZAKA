@@ -25,11 +25,11 @@ export function Landing() {
       <section className="hero">
         <div className="hero-copy">
           <h1>Watch Solana move.</h1>
-          <p>Live prices, volume and trades for the coins people are trading on Solana right now. Free, and no wallet needed to look.</p>
+          <p>Live prices for the coins people are trading on Solana right now, from every major launchpad. Buy and sell them here with your own wallet.</p>
           <Search hero />
           <div className="hero-actions">
             <Link className="btn primary" to="/screener">Open the screener <ArrowRight size={16} /></Link>
-            <Link className="btn" to="/screener?view=new">New pairs</Link>
+            <Link className="btn" to="/launchpads">New launches</Link>
           </div>
         </div>
         <div className="hero-map">
@@ -69,6 +69,20 @@ export function Landing() {
             </li>
           ))}
         </ol>
+      </section>
+
+      <section className="split keys">
+        <div>
+          <h2>From launch to open market</h2>
+          <p>Follow coins from Pump.fun, Meteora, LaunchLab, LetsBonk, Bags and more, from their first minute to the day they graduate.</p>
+          <Link className="link" to="/launchpads">See the launchpads</Link>
+        </div>
+        <dl>
+          <div><dt>New</dt><dd>Launched minutes ago, newest first</dd></div>
+          <div><dt>About to graduate</dt><dd>More than halfway to a full pool, read from Solana</dd></div>
+          <div><dt>Graduated</dt><dd>Trading in an open pool for less than 3 days</dd></div>
+          <div><dt>Your keys</dt><dd>Your wallet signs every trade. SOLDEX never holds your coins</dd></div>
+        </dl>
       </section>
 
       <section className="split keys">

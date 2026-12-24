@@ -48,7 +48,7 @@ jobs:
       - name: Privy sign-in
         run: bun scripts/test-privy.tsx
       - name: SOLDEX (market data, screener, formatting)
-        run: bun scripts/test-soldex.ts
+        run: bun run test:soldex
       - name: Social layer (independent PnL check, comments as text, bans, flag)
         run: bun scripts/test-social.tsx
       - name: Wallet reconnect on load

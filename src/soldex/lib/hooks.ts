@@ -5,7 +5,16 @@ import { api } from '../../../convex/_generated/api'
 /** The live board. While this page is on screen it asks for refreshes; the server decides when one is due. */
 export function useBoard() {
   const board = useQuery(api.market.board, {})
-  const touch = useMutation(api.market.touch)
+  useTouch(useMutation(api.market.touch))
+  return board
+}
+/** The launchpad lists, kept live the same way. */
+export function useLaunches() {
+  const board = useQuery(api.launches.board, {})
+  useTouch(useMutation(api.launches.touch))
+  return board
+}
+function useTouch(touch: (args: Record<string, never>) => Promise<unknown>) {
   useEffect(() => {
     const ask = () => { if (!document.hidden) touch({}).catch(e => console.warn('refresh not started', e)) }
     ask()
@@ -13,7 +22,6 @@ export function useBoard() {
     document.addEventListener('visibilitychange', ask)
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', ask) }
   }, [touch])
-  return board
 }
 
 /** The time, ticking, for ages and "updated 12s ago". */

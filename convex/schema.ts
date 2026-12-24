@@ -3,7 +3,7 @@ import { v } from 'convex/values'
 
 export const windows = v.object({ m5: v.number(), h1: v.number(), h6: v.number(), h24: v.number() })
 
-export const row = v.object({
+const rowFields = {
   mint: v.string(),
   pair: v.string(),
   dex: v.string(),
@@ -20,11 +20,27 @@ export const row = v.object({
   marketCap: v.number(),
   createdAt: v.number(),
   boosts: v.number(),
+}
+export const row = v.object({ ...rowFields, launchpad: v.optional(v.string()) })
+export const launchRow = v.object({
+  ...rowFields,
+  launchpad: v.string(),
+  stage: v.union(v.literal('new'), v.literal('final'), v.literal('graduated')),
+  progress: v.optional(v.number()),
+  graduatedAt: v.optional(v.number()),
+  holders: v.optional(v.number()),
 })
+/** Where a coin came from. `launchpad` is empty for a coin from none. */
+export const origin = v.object({ mint: v.string(), launchpad: v.string(), graduatedAt: v.number(), holders: v.number(), icon: v.optional(v.string()) })
 
 export default defineSchema({
   // The whole screener is one document, so every visitor shares one cached read of it.
   boards: defineTable({ key: v.string(), rows: v.array(row), updatedAt: v.number() }).index('by_key', ['key']),
+  // The three launchpad lists, one document.
+  launches: defineTable({ rows: v.array(launchRow), updatedAt: v.number() }),
+  origins: defineTable({ mint: v.string(), launchpad: v.string(), graduatedAt: v.number(), holders: v.number(), icon: v.optional(v.string()), at: v.number() })
+    .index('by_mint', ['mint'])
+    .index('by_at', ['at']),
   // When a refresh last started, and how many upstream calls this minute has used. Kept out of `boards` so that taking
   // a lease doesn't re-send the board to everyone.
   leases: defineTable({ key: v.string(), at: v.number(), count: v.number() }).index('by_key', ['key']),

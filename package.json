@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "convex": "convex dev",
-    "test:soldex": "bun scripts/test-soldex.ts",
+    "test:soldex": "bun scripts/test-soldex.ts && bun scripts/test-soldex-trade.ts",
     "build": "vite build",
     "server": "bun run server/index.ts",
     "start": "bun run server/index.ts & vite",
@@ -45,6 +45,7 @@
     "@tanstack/react-query": "^5.103.2",
     "@types/qrcode": "^1.5.6",
     "@types/react-router-dom": "^5.3.3",
+    "@wallet-standard/app": "1.1.1",
     "@web3icons/react": "^4.0.0",
     "clsx": "^2.1.1",
     "convex": "^1.52.0",

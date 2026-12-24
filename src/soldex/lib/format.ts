@@ -53,5 +53,6 @@ export const short = (address: string) => address.slice(0, 4) + '…' + address.
 
 const DEXES: Record<string, string> = {
   pumpswap: 'PumpSwap', pumpfun: 'Pump.fun', raydium: 'Raydium', meteora: 'Meteora', meteoradbc: 'Meteora DBC', orca: 'Orca', launchlab: 'LaunchLab',
+  'raydium-launchlab': 'LaunchLab', 'letsbonk-fun': 'LetsBonk', stonkfun: 'StonkFun', 'boop-fun': 'Boop', bags: 'Bags',
 }
 export const dexName = (id: string) => DEXES[id] ?? id.charAt(0).toUpperCase() + id.slice(1)

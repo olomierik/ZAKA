@@ -33,7 +33,7 @@ const CoinRow = memo(function CoinRow({ r, rank, frame, now, active, onOpen }: R
           <Icon src={r.icon} symbol={r.symbol} />
           <span className="coin-names">
             <span><b>{r.symbol}</b><i>/{r.quote}</i>{r.boosts > 0 && <em title="Someone paid DexScreener to promote this coin. It doesn’t change its rank here.">Boosted</em>}</span>
-            <small>{r.name} <span className="dex">{dexName(r.dex)}</span></small>
+            <small>{r.name} <span className="dex">{r.launchpad && r.launchpad !== dexName(r.dex) ? `${r.launchpad} · ` : ''}{dexName(r.dex)}</span></small>
           </span>
         </Link>
       </th>

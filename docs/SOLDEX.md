@@ -7,12 +7,49 @@ sign-in is Clerk. It uses no Railway service and no Supabase project.
 |---|---|
 | `convex/market.ts` | The board (one shared document, refreshed at most every 45 seconds while someone has SOLDEX open), coin pages, search, candles and trades |
 | `convex/lib/market.ts` | Reading market data and ranking coins; tested by `bun scripts/test-soldex.ts` |
+| `convex/launches.ts`, `convex/lib/launch.ts` | The launchpad lists (New, About to graduate, Graduated) and which launchpad each coin came from |
+| `convex/wallet.ts` | What a wallet holds, for the portfolio page |
+| `src/soldex/lib/swap.ts` | Trading: quotes, the checks before signing, and sending |
+| `src/soldex/lib/wallet.tsx` | Connecting any Wallet Standard wallet (Phantom, Solflare, Backpack, …) |
 | `convex/watchlist.ts` | Signed-in people's watchlists |
 | `convex/settings.ts` | The official token's address |
 | `convex/auth.config.ts` | Which Clerk app may sign people in |
 
-Data comes from DexScreener's and GeckoTerminal's public APIs. "Trade on Jupiter" opens Jupiter; SOLDEX never touches a
-wallet and takes no fee.
+Data comes from DexScreener's, GeckoTerminal's and Jupiter's public APIs, and from Solana itself.
+
+## Trading
+
+People buy and sell on each coin's page with their own wallet. Jupiter builds the trade, their wallet signs it, Jupiter
+sends it. SOLDEX never holds coins or keys. The visitor's browser talks to Jupiter directly, so each visitor has their own
+free allowance and no key is needed.
+
+Before the wallet is asked to sign, SOLDEX checks that:
+
+- the quote is for the coins, amount and wallet on screen, with a fee of at most 1% and a minimum within 15% of the price;
+- the transaction gives nobody permission over the wallet's coins;
+- a trial run on Solana takes no more than the amount (plus 0.01 SOL for fees) and delivers at least the minimum.
+
+A price 15% or more off the market, or a coin whose creator can freeze or take coins, needs a tick first. 50% off is refused.
+
+**Fees:** SOLDEX takes none today. Jupiter keeps 0.1% (0.5% on coins under a day old). To earn 0.5% on trades, make a referral
+account at referral.jup.ag with token accounts for SOL and USDC, and set `VITE_JUP_REFERRAL_ACCOUNT` in Netlify. Jupiter
+keeps a fifth of it.
+
+**Tests:** `bun scripts/test-soldex-trade.ts` (offline: tampered quotes and transactions refused) and
+`bun scripts/check-soldex-trade.ts` (live: real buys and sells up to the signature, which the script always refuses).
+
+## Launchpads
+
+| Launchpad | Coins on their curve come from | Progress to graduating |
+|---|---|---|
+| Pump.fun, Meteora, Bags | DexScreener, every 30 seconds | read from the curve on Solana (Pump.fun, Meteora) |
+| LaunchLab, LetsBonk | GeckoTerminal, one launchpad per refresh | read from the curve on Solana |
+| StonkFun, Moonshot, Heaven, Boop, Moonit | GeckoTerminal, one launchpad per refresh | not read |
+| Any of them, seconds after launch | Jupiter's list of newest coins | once DexScreener has the pool |
+
+Graduates come from the same sources and Jupiter's trending lists. "About to graduate" means at least 50% of the way, $2K of
+market cap and $100 traded in the last hour. The lists are refreshed only while someone has the Launchpads page open.
+GeckoTerminal refuses Convex often, so its launchpads fill in slowly until `COINGECKO_API_KEY` is set.
 
 ## Run it on this computer
 
@@ -60,6 +97,7 @@ Environment Variables accepts several `NAME=value` lines pasted at once.
 
 | Key | Why |
 |---|---|
+| `JUPITER_API_KEY` | Optional: launchpad names and new coins get Jupiter's own rate limit (it was a Netlify secret) |
 | `COINGECKO_API_KEY` | Charts and trades get their own rate limit. **Set it before launch:** the free limit is a handful of calls a minute, and Convex's cloud shares its address with other apps, so it was refused on the first try (2026-12-24). Visitors' browsers then ask GeckoTerminal themselves, which softens it but doesn't replace the key |
 
 ### Replaced: nothing to move
@@ -78,7 +116,7 @@ Copying a secret nothing reads only adds a place it can leak from. Move these if
 | Feature | Keys |
 |---|---|
 | Card deposits | `MOONPAY_*`, `CIRCLE_*`, `ENTITY_SECRET`, `ONRAMP_*` |
-| Fees on Solana swaps | `JUP_REFERRAL_ACCOUNT`, `VITE_JUP_REFERRAL_ACCOUNT`, `JUPITER_API_KEY` |
+| The old fee ledger | `JUP_REFERRAL_ACCOUNT` (`VITE_JUP_REFERRAL_ACCOUNT` is used: see Trading) |
 | Email and push alerts | `RESEND_API_KEY`, `MAIL_FROM`, `VAPID_*`, `PUSH`, `ALERT_WEBHOOK_URL` |
 | Admin panel, trade switch, fee sweeper | `ADMIN_*`, `GLOBAL_KILL_SWITCH`, `KILL_SWITCH_VENUES`, `FEE_RECIPIENT_EVM`, `SWEEPER*` |
 | AI futures agent | `ANTHROPIC_API_KEY`, `ALGO`, `ALGO_EXPLORE` |
@@ -97,5 +135,5 @@ Railway or Supabase:
 
 ## Not carried over from ARCDEX
 
-Swaps inside the app, futures, predictions, the bridge, bots, copy trading, clans, the feed, alerts, other chains and
+Futures, predictions, the bridge, bots, copy trading, clans, the feed, alerts, other chains and
 languages. Their code is still in the repository (`src/arcdex`, `engine`, `api`) but the site no longer builds it.

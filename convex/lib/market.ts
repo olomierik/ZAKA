@@ -28,6 +28,7 @@ export type Row = {
   marketCap: number
   createdAt: number
   boosts: number
+  launchpad?: string
 }
 export type Detail = Row & { header?: string; links: Link[] }
 

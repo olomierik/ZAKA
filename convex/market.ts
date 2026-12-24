@@ -3,13 +3,15 @@ import { v } from 'convex/values'
 import { internal } from './_generated/api'
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx } from './_generated/server'
 import { createUpstream } from '../api/_geckoterminal'
+import { originsOf, jupiter } from './launches'
+import { jupiterRow } from './lib/launch'
 import { row } from './schema'
 import {
   bestPairs, heat, isAddress, listable, QUOTE_MINTS, TIMEFRAMES, toCandles, toRow, toTrades,
   type Candle, type Detail, type Row, type Trade,
 } from './lib/market'
 
-const DEX = 'https://api.dexscreener.com'
+export const DEX = 'https://api.dexscreener.com'
 // GeckoTerminal: free without a key. With COINGECKO_API_KEY set in Convex, CoinGecko's copy of the same data, on a rate
 // limit of our own; a refused or used-up key falls back to the free one.
 const gecko = createUpstream(process.env.COINGECKO_API_KEY, ((url: string, init?: RequestInit) => {
@@ -24,16 +26,24 @@ const BOARD_SIZE = 200
 /** Upstream calls a minute that visitors' pages may cause, all together. The free APIs refuse more. */
 const CALLS_PER_MINUTE = 150
 
-async function getJson(url: string): Promise<unknown> {
-  const res = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(12_000) })
+export async function getJson(url: string, extra: Record<string, string> = {}): Promise<unknown> {
+  const res = await fetch(url, { headers: { accept: 'application/json', ...extra }, signal: AbortSignal.timeout(12_000) })
   if (!res.ok) throw new Error(`${new URL(url).hostname} answered ${res.status}`)
   return await res.json()
 }
 
-async function getGecko(path: string): Promise<unknown> {
+export async function getGecko(path: string): Promise<unknown> {
   const res = await gecko.fetch(`/networks/solana${path}`, { signal: AbortSignal.timeout(12_000) })
   if (!res.ok) throw new Error(`GeckoTerminal answered ${res.status}`)
   return await res.json()
+}
+
+/** DexScreener's pools for these coins, 30 coins to a call. Calls that fail leave their coins out. */
+export async function dexPairs(mints: string[]): Promise<unknown[]> {
+  const batches: string[][] = []
+  for (let i = 0; i < mints.length; i += 30) batches.push(mints.slice(i, i + 30))
+  const answers = await Promise.allSettled(batches.map(b => getJson(`${DEX}/tokens/v1/solana/${b.join(',')}`)))
+  return answers.flatMap(a => (a.status === 'fulfilled' && Array.isArray(a.value) ? (a.value as unknown[]) : []))
 }
 
 // ── The board ────────────────────────────────────────────────────────
@@ -94,11 +104,8 @@ export const refresh = internalAction({
     const before = await ctx.runQuery(internal.market.boardMints, {})
     before.forEach(add)
 
-    const all = [...mints].slice(0, 330)
-    const batches: string[][] = []
-    for (let i = 0; i < all.length; i += 30) batches.push(all.slice(i, i + 30))
-    const answers = await Promise.allSettled(batches.map(b => getJson(`${DEX}/tokens/v1/solana/${b.join(',')}`)))
-    const pairs = answers.flatMap(a => (a.status === 'fulfilled' && Array.isArray(a.value) ? (a.value as unknown[]) : []))
+    const pairs = await dexPairs([...mints].slice(0, 330))
+
 
     const rows = bestPairs(pairs, boosts).map(toRow).filter(listable).sort((a, b) => heat(b) - heat(a)).slice(0, BOARD_SIZE)
     // Better an older board than an empty one when the sources are down.
@@ -106,7 +113,11 @@ export const refresh = internalAction({
       console.error(`board refresh kept the old board: only ${rows.length} coins came back`)
       return
     }
-    await ctx.runMutation(internal.market.saveBoard, { rows })
+    const origins = await originsOf(ctx, rows.map(r => r.mint))
+    await ctx.runMutation(internal.market.saveBoard, { rows: rows.map(r => {
+      const from = origins.get(r.mint)
+      return { ...r, ...(from?.launchpad ? { launchpad: from.launchpad } : {}), ...(!r.icon && from?.icon ? { icon: from.icon } : {}) }
+    }) })
   },
 })
 
@@ -180,7 +191,7 @@ export const sweep = internalMutation({
 })
 
 /** The answer from the cache, else from upstream; and the last good answer when upstream is busy or down. */
-async function through<T>(ctx: ActionCtx, key: string, ttl: number, load: () => Promise<T>): Promise<T> {
+export async function through<T>(ctx: ActionCtx, key: string, ttl: number, load: () => Promise<T>): Promise<T> {
   const hit: { json: string; expiresAt: number } | null = await ctx.runQuery(internal.market.cached, { key })
   if (hit && hit.expiresAt > Date.now()) return JSON.parse(hit.json) as T
   try {
@@ -196,7 +207,7 @@ async function through<T>(ctx: ActionCtx, key: string, ttl: number, load: () => 
 }
 
 /** The coins in one of GeckoTerminal's pool lists. */
-async function poolMints(ctx: ActionCtx, path: string, ttl: number): Promise<string[]> {
+export async function poolMints(ctx: ActionCtx, path: string, ttl: number): Promise<string[]> {
   return await through(ctx, `pools:${path}`, ttl, async () => {
     type Pool = { relationships?: { base_token?: { data?: { id?: string } } } }
     const page = (await getGecko(path)) as { data?: Pool[] }
@@ -211,7 +222,14 @@ export const token = action({
     if (!isAddress(mint)) return null
     return await through(ctx, `token:${mint}`, 12_000, async () => {
       const pairs = await getJson(`${DEX}/tokens/v1/solana/${mint}`)
-      return bestPairs(Array.isArray(pairs) ? pairs : []).find(d => d.mint === mint) ?? null
+      const listed = bestPairs(Array.isArray(pairs) ? pairs : []).find(d => d.mint === mint)
+      if (listed) return listed
+      const launch: Row | null = await ctx.runQuery(internal.launches.byMint, { mint })
+      if (launch) return { ...launch, links: [] }
+      // Too young for DexScreener: Jupiter lists a coin within seconds of its launch.
+      const found = await jupiter(`/search?query=${mint}`).catch(() => null)
+      const row = (Array.isArray(found) ? found : []).map(jupiterRow).find(r => r?.mint === mint)
+      return row ? { ...row, links: [] } : null
     })
   },
 })

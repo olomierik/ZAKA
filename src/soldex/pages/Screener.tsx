@@ -6,10 +6,10 @@ import { api } from '../../../convex/_generated/api'
 import { CoinTable, TableWait } from '../components/CoinTable'
 import { age } from '../lib/format'
 import { useBoard, useNow, usePoll, useTitle } from '../lib/hooks'
-import { FRAMES, NO_FILTERS, screen, VIEWS, viewSort, type Filters, type Frame, type Sort, type View } from '../lib/screen'
+import { FRAMES, launchpadsOf, NO_FILTERS, screen, VIEWS, viewSort, type Filters, type Frame, type Sort, type View } from '../lib/screen'
 import { canSignIn, useWatchlist } from '../lib/session'
 
-function Freshness({ at }: { at?: number }) {
+export function Freshness({ at }: { at?: number }) {
   const now = useNow(1_000)
   if (!at) return null
   const late = now - at > 180_000
@@ -24,7 +24,7 @@ function FramePicker({ frame, onPick }: { frame: Frame; onPick: (f: Frame) => vo
   )
 }
 
-const CHOICES: { key: keyof Filters; label: string; options: [number, string][] }[] = [
+const CHOICES: { key: Exclude<keyof Filters, 'launchpad'>; label: string; options: [number, string][] }[] = [
   { key: 'liquidity', label: 'Liquidity', options: [[0, 'Any'], [10_000, '$10K or more'], [50_000, '$50K or more'], [250_000, '$250K or more']] },
   { key: 'volume', label: 'Volume', options: [[0, 'Any'], [10_000, '$10K or more'], [100_000, '$100K or more'], [1_000_000, '$1M or more']] },
   { key: 'maxAgeHours', label: 'Age', options: [[0, 'Any'], [1, 'Under 1 hour'], [24, 'Under 1 day'], [168, 'Under 1 week']] },
@@ -41,6 +41,7 @@ export function Screener() {
   const sort = custom ?? viewSort(view, frame)
   const board = useBoard()
   const rows = useMemo(() => screen(board?.rows ?? [], sort, frame, filters), [board, sort.key, sort.dir, frame, filters])
+  const pads = useMemo(() => launchpadsOf(board?.rows ?? []), [board])
   const used = Object.values(filters).filter(Boolean).length
   useTitle(`${VIEWS[view].label} on Solana | SOLDEX`)
 
@@ -62,6 +63,12 @@ export function Screener() {
       </div>
       {showFilters && (
         <div className="filters">
+          <label>Launchpad
+            <select value={filters.launchpad} onChange={e => setFilters(f => ({ ...f, launchpad: e.target.value }))}>
+              <option value="">Any</option>
+              {pads.map(p => <option key={p}>{p}</option>)}
+            </select>
+          </label>
           {CHOICES.map(c => (
             <label key={c.key}>{c.label}
               <select value={filters[c.key]} onChange={e => setFilters(f => ({ ...f, [c.key]: Number(e.target.value) }))}>
