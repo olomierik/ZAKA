@@ -67,7 +67,7 @@ export function Finder() {
     setChecked({ address: checked.address, found: without(found) })
     if (ended) console.warn('claim stopped', ended)
     const note = ended ? (refused(ended) ? (r.lamports ? 'You stopped there. The rest is still yours to claim, below.' : 'You turned it down in your wallet. Nothing was claimed.') : ended instanceof ClaimError ? ended.message : 'Your wallet or Solana stopped it before it finished. You can claim the rest below.')
-      : r.failed ? 'Part of it didn’t go through. You can claim the rest below.' : undefined
+      : r.failed ? 'Solana turned the last request down, so we stopped there. Only a tiny network fee was spent on it. You can try again below.' : undefined
     setStuck(!!ended && !(ended instanceof ClaimError) && !small && !wallet.signAll)
     setProgress(null)
     setResult({ ...r, note, lamports: r.lamports + (before?.lamports ?? 0), fee: r.fee + (before?.fee ?? 0), signatures: [...r.signatures, ...(before?.signatures ?? [])] })

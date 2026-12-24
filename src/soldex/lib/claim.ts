@@ -28,8 +28,11 @@ const PER_ROUND = 5
 const SETUP = 3
 const UNITS = 200_000
 const UNIT_PRICE = 20_000
-/** Account data a transaction may load. Phantom asks for this to be stated. Measured: 0.11 MB with the older token program, 1.38 MB with the newer. */
-const loads = (claims: Claim[]) => (claims.some(c => c.token2022) ? 2_500_000 : 400_000)
+/**
+ * Account data a transaction may load, which Phantom asks to have stated. Kept far above what a claim needs (1.4 MB):
+ * wallets add checks of their own, and those load a program too. A limit of 0.4 MB made real claims fail on 2026-12-24.
+ */
+export const LOADS = 10_000_000
 /** Network fees for one transaction, in lamports. */
 export const FEE = 5_000 + Math.ceil((UNITS * UNIT_PRICE) / 1e6)
 
@@ -100,7 +103,7 @@ export async function build(claims: Claim[], owner: string, blockhash: string): 
     data.writeBigUInt64LE(BigInt(fee), 4)
     list.push(new TransactionInstruction({ programId: new PublicKey(SYSTEM), data, keys: [{ pubkey: me, isSigner: true, isWritable: true }, { pubkey: new PublicKey(FEE_WALLET), isSigner: false, isWritable: true }] }))
   }
-  return new VersionedTransaction(new TransactionMessage({ payerKey: me, recentBlockhash: blockhash, instructions: [budget(2, 4, UNITS), budget(3, 8, UNIT_PRICE), budget(4, 4, loads(claims)), ...list] }).compileToV0Message())
+  return new VersionedTransaction(new TransactionMessage({ payerKey: me, recentBlockhash: blockhash, instructions: [budget(2, 4, UNITS), budget(3, 8, UNIT_PRICE), budget(4, 4, LOADS), ...list] }).compileToV0Message())
 }
 
 export type Ready = { tx: VersionedTransaction; claims: Claim[] }

@@ -58,6 +58,8 @@ land and move the header price and the chart's newest candles.
 - **One claim at a time.** A second tap used to start a second claim beside the first, so every request came twice and
   Phantom blocked the used-up one (2026-12-24). Now one runs per wallet and browser, each request waits for the last to
   arrive, and an account signed for is never offered again.
+- **Try claims out with a wallet's own checks in them.** Phantom's load another program, so a data limit that was fine for our
+  transaction alone made 63 real ones fail (2026-12-24). It's now 10 MB.
 - **When a wallet refuses:** the page offers smaller requests (4 accounts, or 3 surpluses). No setting can stop a wallet
   from blocking a site it doesn't trust; that takes the wallet maker's own review.
 - **It needs `HELIUS_API_KEY` in Convex.** The free nodes refused 17 of 25 lookups on 2026-12-24. The portfolio and

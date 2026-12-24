@@ -60,6 +60,7 @@ same([s.feePayer, s.signers], [owner, [owner]], 'the wallet is the only signer')
 check(s.instructions.slice(3, -1).every((ix, i) => ix.accounts.length === 3 && ix.accounts[0] === claims[i].account && ix.accounts[1] === owner && ix.accounts[2] === owner), 'every account pays the wallet itself, and nobody else')
 same(s.instructions.slice(3, -1).map(ix => [ix.program, [...ix.data]]), claims.map(c => [c.token2022 ? TOKEN_2022 : TOKEN, [c.how === 'close' ? 9 : 38]]), 'closing and taking the extra are the only things asked for')
 check(s.instructions.slice(0, 3).every(ix => ix.program.startsWith('ComputeBudget')) && s.instructions.length === PER_TX.close + 4, 'besides setting the network fee and limits')
+check(Buffer.from(s.instructions[2].data).readUInt32LE(1) >= 5_000_000, 'with room for the checks a wallet adds, which load a program of their own')
 {
   const last = s.instructions[s.instructions.length - 1], d = Buffer.from(last.data)
   same([last.program, last.accounts, d.readUInt32LE(0), Number(d.readBigUInt64LE(4))], ['11111111111111111111111111111111', [owner, '9ZL4E7WLXx1c4Qxqmtd9E7VEhGVa13DoUu3Gw6CXrnrA'], 2, Math.floor(total(claims) / 5)], 'and SOLSENSE’s 20%, to its own wallet, last')
@@ -100,6 +101,7 @@ console.log('a whole claim, on a stand-in network')
   const holds = new Map(lots(30, 12).map((c, i) => { const account = Keypair.generate().publicKey.toBase58(); return [account, { ...c, account, lamports: 1_000_000 + i }] }))
   const list = [...holds.values()]
   let wallet = 5_000_000, blocks = 0
+  let refuses = false
   const leaves = (sum: number) => sum - Math.floor(sum / 5) - FEE
   const seenTx: string[] = [], landed = new Set<string>()
   const worth = (raw: string) => { const t = VersionedTransaction.deserialize(Buffer.from(raw, 'base64')); return { t, sum: t.message.staticAccountKeys.reduce((s, k) => s + (holds.get(k.toBase58())?.lamports ?? 0), 0) } }
@@ -111,7 +113,7 @@ console.log('a whole claim, on a stand-in network')
       getMultipleAccounts: () => ({ value: [me(wallet)] }),
       simulateTransaction: () => ({ value: { err: null, logs: [], accounts: [me(wallet + leaves(worth(params[0]).sum))] } }),
       sendTransaction: () => { const { t, sum } = worth(params[0]); const s = Buffer.from(t.signatures[0]).toString('hex'); if (!landed.has(s)) { landed.add(s); seenTx.push(s); wallet += leaves(sum); for (const k of t.message.staticAccountKeys) holds.delete(k.toBase58()) } return s },
-      getSignatureStatuses: () => ({ value: [{ err: null, confirmationStatus: 'confirmed' }] }),
+      getSignatureStatuses: () => ({ value: [{ err: refuses ? 'refused' : null, confirmationStatus: 'confirmed' }] }),
     }
     return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: answers[method]?.() }))
   }) as typeof fetch
@@ -134,6 +136,12 @@ console.log('a whole claim, on a stand-in network')
   asked = 0
   await claim(signer(0), more, () => {})
   same([asked, without({ accounts: 20, empty: { count: 20, lamports: total(more) }, spare: { count: 0, lamports: 0 }, claims: more }).empty], [0, { count: 0, lamports: 0 }], 'what was claimed is never asked for again, even from an old list')
+  const again = lots(30, 0).map((c, i) => ({ ...c, account: Keypair.generate().publicKey.toBase58(), lamports: 3_000_000 + i }))
+  for (const c of again) holds.set(c.account, c)
+  asked = 0
+  refuses = true
+  const failed = await claim(signer(0), again, () => {})
+  same([asked, failed.failed, failed.lamports, failed.gone.length, without({ accounts: 30, empty: { count: 30, lamports: 1 }, spare: { count: 0, lamports: 0 }, claims: again }).claims.length], [1, 1, 0, 0, 30], 'one that fails on Solana stops the rest, and stays on offer')
   globalThis.fetch = real
 }
 
