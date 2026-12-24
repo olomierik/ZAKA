@@ -52,7 +52,7 @@ function Shell() {
           <NavLink to="/portfolio">Portfolio</NavLink>
           <NavLink to="/watchlist">Watchlist</NavLink>
           <NavLink to="/claim">SOL Finder</NavLink>
-          {official && <Link className="nav-token" to={`/token/${official}`}>Token</Link>}
+          {official && <Link className="nav-token" to={`/token/${official}`}>SENSE</Link>}
         </nav>
         {pathname !== '/' && <Search />}
         <div className="account"><AccountButton /></div>

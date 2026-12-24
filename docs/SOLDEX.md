@@ -45,8 +45,8 @@ land and move the header price and the chart's newest candles.
 - **Left alone:** wrapped SOL, and closing any account that is frozen, that someone else may close, or that holds back
   fees or a private balance.
 - **The fee:** 20% of each transaction, sent by a transfer at its end to `FEE_WALLET` (`lib/claim.ts`). That wallet pays none.
-  Half (10% of the claim) is promised for buying back and burning SENSE once it launches. **That is done by hand by the
-  owner; nothing in the code buys or burns.** The wallet also gets other SOL, so the claims are what to add up.
+  80% of every fee (16% of a claim) goes to buying and burning SENSE, the owner's decision on 2026-12-24 (it was half).
+  **That is done by hand by the owner; nothing in the code buys or burns.** The wallet also gets other SOL, so the claims are what to add up.
 - **Before signing:** each transaction is tried out on Solana, and the wallet must gain the SOL promised. An account
   Solana won't let go is dropped and the rest tried again.
 - A transaction closes 12 accounts or takes 10 surpluses, never both. Wallets that ask their owner get one transaction per
@@ -158,7 +158,8 @@ Set it, with no deploy needed (add `--prod` for the live site; an empty address 
 npx convex run settings:setOfficialToken '{\"mint\":\"TOKEN_ADDRESS\"}'
 ```
 
-The address then appears on the landing page, "Token" in the menu opens its page, and that page carries an "Official
+SENSE is `F3RpTkMGihMjyXKnjSA1wWExMeHnjSDfS4PBsDXnpump`, launched on Pump.fun on 2026-12-24 (mint and freeze authority
+revoked). The address appears on the landing page, "SENSE" in the menu opens its page, and that page carries an "Official
 SENSE token" badge.
 
 ## Launch

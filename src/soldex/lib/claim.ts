@@ -18,9 +18,10 @@ export const PER_TX = { close: 12, spare: 10 }
 export const PER_SMALL_TX = { close: 4, spare: 3 }
 /** Where SOLSENSE's share of each claim goes. */
 export const FEE_WALLET = '9ZL4E7WLXx1c4Qxqmtd9E7VEhGVa13DoUu3Gw6CXrnrA'
-/** SOLSENSE's share of what's claimed, and the part of it set aside to buy back and burn SENSE, both in % of the claim. */
+/** SOLSENSE's share of what's claimed, in %. */
 export const FEE_PERCENT = 20
-export const BUYBACK_PERCENT = 10
+/** The part of every fee SOLSENSE collects that goes to buying SENSE and burning it, in %. The owner does it by hand. */
+export const BUYBACK_PERCENT = 80
 const SYSTEM = '11111111111111111111111111111111'
 /** Transactions signed together by a wallet that signs without asking. They must all land within about a minute. */
 const PER_ROUND = 5

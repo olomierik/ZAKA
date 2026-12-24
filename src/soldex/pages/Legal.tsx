@@ -94,7 +94,8 @@ export function Terms() {
 
       <h2>Fees</h2>
       <p>Jupiter’s fee and Solana’s network costs apply to trades. The trading fee is shown with each quote before you trade. SOLSENSE doesn’t add its own fee to trades today. If that changes, it will be included in the fee shown.</p>
-      <p>SOL Finder is free to check. If you claim, SOLSENSE keeps 20% of the SOL claimed, taken inside each claim and shown before you approve it. We plan to use half of that fee to buy back and burn the SENSE token once it launches. That is a plan, not a promise about the token’s price, and it gives nobody a right to payment.</p>
+      <p>SOL Finder is free to check. If you claim, SOLSENSE keeps 20% of the SOL claimed, taken inside each claim and shown before you approve it. </p>
+      <p>We use 80% of the fees SOLSENSE collects to buy the SENSE token and burn it. We do this by hand, at times we choose, and may change or stop it. It’s no promise about the token’s price, and it gives nobody a right to payment.</p>
 
       <h2>Market data</h2>
       <p>Data comes from DexScreener, GeckoTerminal, Jupiter and Solana. It may be delayed, wrong or unavailable. Some coins carry a “boosted” mark because someone paid DexScreener to promote them. That doesn’t affect their place in our lists.</p>

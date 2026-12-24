@@ -122,7 +122,7 @@ export function Finder() {
         <dl>
           <div><dt>Empty accounts</dt><dd>When you sell all of a coin, its account stays open and keeps the deposit. Closing it returns everything. If you buy that coin again, a new deposit of about 0.0008 SOL is taken.</dd></div>
           <div><dt>Coins you still hold</dt><dd>Solana cut the deposit in September and December 2026. Accounts opened before then hold more than they need, and the extra can come out without touching your coins.</dd></div>
-          <div><dt>The fee</dt><dd>SOLSENSE keeps {FEE_PERCENT}% of what you claim, taken inside each claim, so there’s nothing to pay if there’s nothing to claim. Half of it ({BUYBACK_PERCENT}% of the claim) is set aside to buy back and burn the SENSE token once it launches. Your wallet will show the fee going to <a className="link" href={`https://solscan.io/account/${FEE_WALLET}`} target="_blank" rel="noopener noreferrer">{short(FEE_WALLET)}</a>.</dd></div>
+          <div><dt>The fee</dt><dd>SOLSENSE keeps {FEE_PERCENT}% of what you claim, taken inside each claim, so there’s nothing to pay if there’s nothing to claim. {BUYBACK_PERCENT}% of that fee goes to buying SENSE, our token, and burning it. Your wallet will show the fee going to <a className="link" href={`https://solscan.io/account/${FEE_WALLET}`} target="_blank" rel="noopener noreferrer">{short(FEE_WALLET)}</a>.</dd></div>
           <div><dt>How it stays safe</dt><dd>The SOL goes to your own wallet, and only SOLSENSE’s fee leaves it. Each claim is tried out on Solana first, and Solana won’t close an account that still has coins in it. Nobody needs your recovery phrase for this, and SOLSENSE will never ask for it.</dd></div>
         </dl>
       </section>
