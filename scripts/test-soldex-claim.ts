@@ -74,6 +74,8 @@ const held = find([account(), account(), account({ amount: 5n })], owner, NOW)
 const rest = without(held, new Set([held.claims[0].account, 'someone else’s']))
 same([rest.empty, rest.spare, rest.claims.length], [{ count: 1, lamports: OLD }, held.spare, 2], 'an account already claimed isn’t offered again')
 
+same(rounds(lots(9, 4), false, true).map(r => r.map(t => `${t[0].how} ${t.length}`)), [['close 4'], ['close 4'], ['close 1'], ['spare 3'], ['spare 1']], 'smaller requests for a wallet that refused the usual ones')
+
 console.log('trying them out first')
 const three = claims.slice(0, 3)
 const run = (script: { err: unknown; short?: number }[]) => {
@@ -121,6 +123,7 @@ console.log('a whole claim, on a stand-in network')
   asked = 0
   const left = list.filter(c => !first.gone.includes(c.account))
   const second = await claim(signer(0), left, () => {})
+  same([first.fee, second.fee], [list.slice(0, 24), list.slice(24)].map(x => rounds(x).flat().reduce((n, t) => n + share(t, owner), 0)), 'and says what SOLSENSE kept')
   same([asked, second.gone.length, second.failed, second.ended ?? null, holds.size, seenTx.length], [3, 18, 0, null, 0, 5], 'pressing Claim again takes everything that was left')
   globalThis.fetch = real
 }

@@ -14,6 +14,8 @@ const BUDGET = 'ComputeBudget111111111111111111111111111111'
  * seen yet, so those stay at 10.
  */
 export const PER_TX = { close: 12, spare: 10 }
+/** For a wallet that refused the usual size: simpler to preview, but three times the approvals. */
+export const PER_SMALL_TX = { close: 4, spare: 3 }
 /** Where SOLSENSE's share of each claim goes. */
 export const FEE_WALLET = '9ZL4E7WLXx1c4Qxqmtd9E7VEhGVa13DoUu3Gw6CXrnrA'
 /** SOLSENSE's share of what's claimed, and the part of it set aside to buy back and burn SENSE, both in % of the claim. */
@@ -50,8 +52,9 @@ export function split<T>(list: T[], size: number): T[][] {
  * time: Phantom let single ones through and blocked five together. Closing empty accounts comes first, apart from taking
  * surpluses: that instruction is newer, and a wallet that doesn't know it shouldn't hold up the rest.
  */
-export function rounds(claims: Claim[], together = false): Claim[][][] {
-  return (['close', 'spare'] as const).flatMap(how => split(split(claims.filter(c => c.how === how), PER_TX[how]).filter(t => net(t, '') > 0), together ? PER_ROUND : 1))
+export function rounds(claims: Claim[], together = false, small = false): Claim[][][] {
+  const size = small ? PER_SMALL_TX : PER_TX
+  return (['close', 'spare'] as const).flatMap(how => split(split(claims.filter(c => c.how === how), size[how]).filter(t => net(t, '') > 0), together ? PER_ROUND : 1))
 }
 /** What's left to claim without these accounts. Solana's nodes can go on listing a claimed account for some seconds. */
 export function without(f: Found, gone: Set<string>): Found {
@@ -63,7 +66,7 @@ export function without(f: Found, gone: Set<string>): Found {
   return { ...f, empty: less('close', f.empty), spare: less('spare', f.spare), claims: f.claims.filter(c => !gone.has(c.account)) }
 }
 /** What reaches the wallet, and what SOLSENSE keeps, over the whole claim. */
-export const outcome = (claims: Claim[], owner: string) => rounds(claims).flat().reduce((s, t) => ({ gets: s.gets + net(t, owner), fee: s.fee + share(t, owner) }), { gets: 0, fee: 0 })
+export const outcome = (claims: Claim[], owner: string, small = false) => rounds(claims, false, small).flat().reduce((s, t) => ({ gets: s.gets + net(t, owner), fee: s.fee + share(t, owner) }), { gets: 0, fee: 0 })
 
 export async function build(claims: Claim[], owner: string, blockhash: string): Promise<VersionedTransaction> {
   const { PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } = await import('@solana/web3.js')
@@ -124,7 +127,7 @@ export async function prepare(claims: Claim[], owner: string, blockhash: string,
 }
 
 export type Progress = { step: 'checking' | 'signing' | 'sending'; done: number; of: number; /** Arrived so far. */ lamports: number }
-export type Result = { lamports: number; signatures: string[]; /** Sent, but Solana hasn't said either way. */ unsure: string[]; failed: number; /** Accounts not to offer again. */ gone: string[] }
+export type Result = { lamports: number; /** What SOLSENSE kept. */ fee: number; signatures: string[]; /** Sent, but Solana hasn't said either way. */ unsure: string[]; failed: number; /** Accounts not to offer again. */ gone: string[] }
 
 /** Checks a round, asking again when a node doesn't answer. */
 async function ready(round: Claim[][], owner: string) {
@@ -143,10 +146,10 @@ async function ready(round: Claim[][], owner: string) {
  * Claims round by round. The next one is asked for while the last is still on its way to Solana, since no account is in
  * two of them. Stops at the first refusal; what was already approved still arrives. `ended` is why it stopped early.
  */
-export async function claim(wallet: Signer, claims: Claim[], onStep: (p: Progress) => void): Promise<Result & { ended?: unknown }> {
+export async function claim(wallet: Signer, claims: Claim[], onStep: (p: Progress) => void, small = false): Promise<Result & { ended?: unknown }> {
   const [{ Buffer }, { base58 }, { VersionedTransaction }] = await Promise.all([import('buffer'), import('../../../api/_solCore'), import('@solana/web3.js')])
-  const all = rounds(claims, !!wallet.signAll)
-  const out: Result = { lamports: 0, signatures: [], unsure: [], failed: 0, gone: [] }
+  const all = rounds(claims, !!wallet.signAll, small)
+  const out: Result = { lamports: 0, fee: 0, signatures: [], unsure: [], failed: 0, gone: [] }
   const sent: Promise<void>[] = []
   let now: Omit<Progress, 'lamports'> = { step: 'checking', done: 0, of: all.length }, ended: unknown
   const say = (step: Progress['step'], done: number) => { now = { step, done, of: all.length }; onStep({ ...now, lamports: out.lamports }) }
@@ -161,7 +164,7 @@ export async function claim(wallet: Signer, claims: Claim[], onStep: (p: Progres
       sent.push(...signed.map(async (bytes, n) => {
         const signature = base58(VersionedTransaction.deserialize(bytes).signatures[0])
         const end = await follow(Buffer.from(bytes).toString('base64'), signature, until)
-        if (end === 'landed') { out.lamports += net(list[n].claims, wallet.address); out.signatures.push(signature) }
+        if (end === 'landed') { out.lamports += net(list[n].claims, wallet.address); out.fee += share(list[n].claims, wallet.address); out.signatures.push(signature) }
         else if (end === 'unknown') out.unsure.push(signature)
         else { out.failed++; return }
         out.gone.push(...list[n].claims.map(c => c.account))

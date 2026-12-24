@@ -25,6 +25,8 @@ export function Finder() {
   const [checked, setChecked] = useState<{ address: string; found?: Found; error?: string } | null>(null)
   const [progress, setProgress] = useState<Progress | null>(null)
   const [result, setResult] = useState<(Result & { note?: string }) | null>(null)
+  // Smaller requests, for a wallet that refused the usual ones.
+  const [small, setSmall] = useState(false), [stuck, setStuck] = useState(false)
   const latest = useRef('')
   // Claimed since the page opened.
   const gone = useRef(new Set<string>())
@@ -49,22 +51,24 @@ export function Finder() {
   useEffect(() => { if (mine) { setText(mine); void check(mine) } }, [mine, check])
 
   const found = checked?.found
-  const { gets, fee } = found ? outcome(found.claims, checked.address) : { gets: 0, fee: 0 }
+  const { gets, fee } = found ? outcome(found.claims, checked.address, small) : { gets: 0, fee: 0 }
   const money = (lamports: number) => (price > 0 ? usd((lamports / 1e9) * price) : null)
-  const approvals = found ? rounds(found.claims, !!wallet?.signAll).length : 0
+  const approvals = found ? rounds(found.claims, !!wallet?.signAll, small).length : 0
 
   const go = async () => {
     if (!wallet || !found || !checked) return
     const before = result
     setResult(null)
-    const { ended, ...r } = await claim(wallet, found.claims, setProgress)
+    setStuck(false)
+    const { ended, ...r } = await claim(wallet, found.claims, setProgress, small)
     r.gone.forEach(a => gone.current.add(a))
     setChecked({ address: checked.address, found: without(found, gone.current) })
     if (ended) console.warn('claim stopped', ended)
-    const note = ended ? (refused(ended) ? (r.lamports ? 'You stopped there. The rest is still yours to claim, below.' : 'You turned it down in your wallet. Nothing was claimed.') : ended instanceof ClaimError ? ended.message : 'It stopped before finishing. You can claim the rest below.')
+    const note = ended ? (refused(ended) ? (r.lamports ? 'You stopped there. The rest is still yours to claim, below.' : 'You turned it down in your wallet. Nothing was claimed.') : ended instanceof ClaimError ? ended.message : 'Your wallet or Solana stopped it before it finished. You can claim the rest below.')
       : r.failed ? 'Part of it didn’t go through. You can claim the rest below.' : undefined
+    setStuck(!!ended && !(ended instanceof ClaimError) && !small && !wallet.signAll)
     setProgress(null)
-    setResult({ ...r, note, lamports: r.lamports + (before?.lamports ?? 0), signatures: [...r.signatures, ...(before?.signatures ?? [])] })
+    setResult({ ...r, note, lamports: r.lamports + (before?.lamports ?? 0), fee: r.fee + (before?.fee ?? 0), signatures: [...r.signatures, ...(before?.signatures ?? [])] })
     // What's left, once Solana's nodes have caught up.
     if (r.signatures.length) setTimeout(() => { look({ address: checked.address }).then(f => { if (f && latest.current === checked.address) setChecked({ address: checked.address, found: without(f, gone.current) }) }, () => {}) }, 7_000)
   }
@@ -84,8 +88,9 @@ export function Finder() {
       <div aria-live="polite">
         {checked?.error && <p className="problem">{checked.error}</p>}
         {checked && !checked.found && !checked.error && <p className="finder-wait" role="status"><i aria-hidden /> Reading {short(checked.address)}’s coin accounts…</p>}
-        {result && result.lamports > 0 && <Claimed lamports={result.lamports} usd={money(result.lamports)} signature={result.signatures[0]} />}
+        {result && result.lamports > 0 && <Claimed lamports={result.lamports} fee={result.fee} usd={money(result.lamports)} signature={result.signatures[0]} />}
         {result?.note && <p className="problem">{result.note}</p>}
+        {stuck && <p className="note">Did your wallet refuse it, or fail to show what it does? <button className="link" onClick={() => { setSmall(true); setStuck(false) }}>Use smaller requests</button>, which are easier for a wallet to check. If it still warns you, don’t approve it.</p>}
         {result && result.unsure.length > 0 && <p className="problem">Solana hasn’t confirmed {result.unsure.length === 1 ? 'one part' : `${result.unsure.length} parts`} yet, and {result.unsure.length === 1 ? 'it' : 'they'} may still go through. <a className="link" href={`https://solscan.io/tx/${result.unsure[0]}`} target="_blank" rel="noopener noreferrer">Look it up</a> before you claim again.</p>}
         {found && !(result && result.lamports > 0 && gets <= 0) && (gets > 0 ? (
           <section className="found" aria-label="What this wallet can claim">
@@ -95,7 +100,7 @@ export function Finder() {
             <dl className="facts">
               {found.empty.count > 0 && <div><dt>{compact(found.empty.count)} empty coin {found.empty.count === 1 ? 'account' : 'accounts'}, to close</dt><dd>{sol(found.empty.lamports)} SOL</dd></div>}
               {found.spare.count > 0 && <div><dt>Extra deposit on {compact(found.spare.count)} {found.spare.count === 1 ? 'coin' : 'coins'} you keep</dt><dd>{sol(found.spare.lamports)} SOL</dd></div>}
-              <div><dt>SOLSENSE’s fee{fee > 0 && `, ${FEE_PERCENT}%`}</dt><dd>{fee > 0 ? `−${sol(fee)} SOL` : 'None'}</dd></div>
+              <div><dt>SOLSENSE’s fee{fee > 0 && `, ${FEE_PERCENT}%`}</dt><dd>{fee > 0 ? `−${sol(fee)} SOL` : 'None: this is the wallet our fees go to'}</dd></div>
             </dl>
             {mine === checked.address ? (
               <>
@@ -123,7 +128,7 @@ export function Finder() {
   )
 }
 
-function Claimed({ lamports, usd: worth, signature }: { lamports: number; usd: string | null; signature?: string }) {
+function Claimed({ lamports, fee, usd: worth, signature }: { lamports: number; fee: number; usd: string | null; signature?: string }) {
   const [card, setCard] = useState<{ url: string; file: File } | null>(null)
   const amount = sol(lamports)
   useEffect(() => {
@@ -138,6 +143,7 @@ function Claimed({ lamports, usd: worth, signature }: { lamports: number; usd: s
     <section className="found claimed" aria-label="Claimed">
       <p>Back in your wallet</p>
       <strong>{amount} SOL</strong>
+      {fee > 0 && <p>after SOLSENSE’s fee of {sol(fee)} SOL</p>}
       {signature && <p><a className="link" href={`https://solscan.io/tx/${signature}`} target="_blank" rel="noopener noreferrer">See it on Solscan <ExternalLink size={12} /></a></p>}
       {card && <img src={card.url} width={1200} height={630} alt={`A picture saying: I found ${amount} SOL in my wallet`} />}
       <div className="share">
