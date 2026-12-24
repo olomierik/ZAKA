@@ -5,7 +5,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import type { Signer } from './swap'
 
 /** SOLSENSE's app at Privy. Public: it ships in the page, and the backend checks sign-ins against it (convex/auth.config.ts). */
-export const PRIVY_APP_ID = 'cmvac094l010r0gjyoqr36ooe'
+export const PRIVY_APP_ID = 'cmy1c5s7k011v0hjyoz2px0nf'
 
 export type Held = Signer & {
   name: string

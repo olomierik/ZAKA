@@ -76,7 +76,8 @@ someone who arrives on the landing page, and never on other pages.
 - **A wallet for people without one:** signing in by email makes a Solana wallet. Privy keeps its key; SOLSENSE never sees
   it. Trades from it are meant to need no pop-up, but the Privy app's own setting can still ask. There is no withdraw form: to move coins out,
   people export the key (within five minutes of signing in) and use another wallet app.
-- **Settings are in Privy's dashboard,** app `cmvac094l010r0gjyoqr36ooe` (made for ARCDEX): sign-in methods, allowed
+- **Settings are in Privy's dashboard,** app SOLSENSE, `cmy1c5s7k011v0hjyoz2px0nf`, in the owner's `privex` team (made on 2026-12-24;
+  ARCDEX's app was under another Privy login): sign-in methods, allowed
   sites and the app's name. Solana wallet sign-in must be on there, or Privy refuses every wallet with a 403. A new domain
   must be added to its allowed sites.
 - **Convex** accepts Privy's sessions through `convex/auth.config.ts`. Watchlists saved under Clerk accounts don't carry over.
