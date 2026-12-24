@@ -11,6 +11,7 @@ import { compact, price, usd } from '../lib/format'
 import { useBoard, useTitle } from '../lib/hooks'
 import { BUYBACK_PERCENT, FEE_PERCENT } from '../lib/claim'
 import { FRAMES, NO_FILTERS, screen, type Frame } from '../lib/screen'
+import { X_HANDLE, X_URL } from '../lib/social'
 
 export function Landing() {
   useTitle('SOLSENSE: live Solana coin screener')
@@ -120,6 +121,7 @@ export function Landing() {
           ) : (
             <p>The address isn’t published yet. When it is, it will appear here. Until then, any coin using the SENSE or SOLSENSE name is not ours.</p>
           )}
+          <p>Our only X account is <a className="link" href={X_URL} target="_blank" rel="noopener noreferrer">@{X_HANDLE}</a>.</p>
         </div>
         {official && <div className="official-actions"><Address value={official} full /><Link className="btn primary" to={`/token/${official}`}>View the token <ArrowRight size={16} /></Link></div>}
       </section>

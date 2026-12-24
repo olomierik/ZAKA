@@ -2,6 +2,7 @@ import { useQuery } from 'convex/react'
 import { Component, lazy, StrictMode, Suspense, useEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { X_HANDLE, X_URL } from './lib/social'
 import { api } from '../../convex/_generated/api'
 import { Mark } from './components/Bits'
 import { Search } from './components/Search'
@@ -73,7 +74,7 @@ function Shell() {
       <AccountWindow />
       <footer className="foot">
         <p>Market data from DexScreener, GeckoTerminal and Jupiter. Trades run through Jupiter and are signed in your own wallet; SOLSENSE never holds your coins. New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
-        <nav aria-label="Legal"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></nav>
+        <nav aria-label="More"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><a href={X_URL} target="_blank" rel="me noopener noreferrer">@{X_HANDLE} on X</a></nav>
       </footer>
     </>
   )
