@@ -37,6 +37,7 @@ export function Landing() {
             <Link className="btn" to="/claim">Find SOL stuck in your wallet</Link>
             {official && <Link className="btn" to={`/token/${official}`}>SENSE, our official coin</Link>}
           </div>
+          {official && <div className="hero-ca"><span>Official SENSE address</span><Address value={official} full /></div>}
         </div>
         <div className="hero-map">
           <div className="map-head">

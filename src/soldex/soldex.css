@@ -297,6 +297,8 @@ button:disabled { cursor: not-allowed; }
 .hero-copy > p { font-size: 18px; color: var(--soft); max-width: 40ch; }
 .hero-search { width: 100%; max-width: 480px; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.hero-ca { display: grid; gap: 6px; justify-items: start; max-width: 100%; font-size: 14px; color: var(--soft); }
+.hero-ca .address { max-width: 100%; font-size: 14px; color: var(--text); padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r); }
 .hero-map { display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); }
 .map-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; color: var(--mute); font-size: 13px; }
 .heat { position: relative; flex: 1; min-height: 360px; overflow: hidden; }
