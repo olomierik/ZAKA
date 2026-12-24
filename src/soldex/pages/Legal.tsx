@@ -35,7 +35,7 @@ export function Privacy() {
       <p>Trades are recorded on Solana, which is public and permanent. We can’t change or remove them.</p>
 
       <h2>What stays in your browser</h2>
-      <p>Your watchlist before you sign in, the address of the wallet you picked last, and whether you were signed in, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
+      <p>Your watchlist before you sign in, the address of the wallet you picked last, whether you were signed in, and the last coin lists you saw, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
 
       <h2>Services your browser contacts</h2>
       <p>Like any website, these services can see your IP address and basic browser details when your browser contacts them:</p>
@@ -45,8 +45,8 @@ export function Privacy() {
         <li><b>WalletConnect</b> links phone wallets to the page.</li>
         <li><b>Jupiter</b> gives trade quotes and coin safety details, and sends trades.</li>
         <li><b>PublicNode</b> gives access to the Solana network.</li>
-        <li><b>GeckoTerminal</b> gives charts and trades when our server can’t.</li>
-        <li><b>Google Fonts</b> supplies the lettering.</li>
+        <li><b>DexScreener</b> gives a coin’s price when you open its page.</li>
+        <li><b>GeckoTerminal</b> gives charts and trades when our server can’t, or is slow to.</li>
         <li><b>Image hosts</b> chosen by each coin’s creator supply the coin’s picture.</li>
       </ul>
       <p>These companies follow their own privacy policies and may handle data in other countries, including the United States.</p>

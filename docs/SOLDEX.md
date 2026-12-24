@@ -80,8 +80,9 @@ someone who arrives on the landing page, and never on other pages.
   ARCDEX's app was under another Privy login): sign-in methods, allowed
   sites and the app's name. Solana wallet sign-in must be on there, or Privy refuses every wallet with a 403. A new domain
   must be added to its allowed sites.
-- **Speed:** `vite.config.ts` starts Privy's downloads with the page. On a simulated slow line, sign-in opened after about
-  4 seconds instead of 5.5. Privy's own secure frame takes about 1.5 seconds of that, and its window waits for it.
+- **Speed:** Privy's code is large and its own window waits for a secure frame, about 10 seconds in all on a 2 Mbps phone
+  line. So SOLSENSE's own sign-in window shows at once (`SignInWindow`) and hands the email or wallet choice to Privy when
+  it's ready. Privy starts downloading only after the page's first prices (`firstData` in `lib/hooks.ts`).
 - **Convex** accepts Privy's sessions through `convex/auth.config.ts`. Watchlists saved under Clerk accounts don't carry over.
 - **Netlify:** the build needs more memory, and two public keys inside Privy's code are listed as not secret
   (`netlify.toml`). `bun scripts/test-privy.tsx` fails if a Privy update changes them.

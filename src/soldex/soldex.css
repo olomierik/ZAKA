@@ -6,6 +6,9 @@
   --r: 6px; --pad: clamp(12px, 2vw, 24px);
   color-scheme: dark;
 }
+/* Archivo, served with the site so no page waits for another host. Its licence is in archivo-LICENSE.txt. */
+@font-face { font-family: Archivo; src: url("./archivo-latin-wdth-normal.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: Archivo; src: url("./archivo-latin-ext-wdth-normal.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 * { box-sizing: border-box; }
 html { background: var(--bg); scroll-padding-top: 72px; -webkit-text-size-adjust: 100%; }
 body { margin: 0; color: var(--text); font: 400 14px/1.5 Archivo, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
@@ -249,6 +252,16 @@ button:disabled { cursor: not-allowed; }
 .window header { display: flex; align-items: center; justify-content: space-between; }
 .window h2 { font-size: 18px; }
 .window p { color: var(--soft); }
+.sign-in .window-body { justify-items: center; text-align: center; padding: 34px 24px 22px; }
+.sign-in .icon-btn { position: absolute; top: 12px; right: 12px; }
+.sign-in form { display: grid; gap: 10px; width: 100%; }
+.sign-in label { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; color: var(--mute); background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r); }
+.sign-in label:focus-within { border-color: var(--sun); }
+.sign-in input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; font-size: 16px; color: var(--text); }
+.sign-in a { color: var(--sun); }
+.sign-in-wait { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 96px; }
+.sign-in-wait i { flex: none; width: 18px; height: 18px; border: 2px solid var(--line-2); border-top-color: var(--sun); border-radius: 50%; animation: turn .8s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
 .window p.problem { color: var(--down); }
 .window .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .wallet-pick { justify-content: flex-start; min-height: 48px; }

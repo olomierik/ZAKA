@@ -5,8 +5,9 @@ import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-
 import { api } from '../../convex/_generated/api'
 import { Mark } from './components/Bits'
 import { Search } from './components/Search'
-import { AccountButton, AccountWindow } from './components/Wallet'
+import { AccountButton, AccountWindow, SignInWindow } from './components/Wallet'
 import { setAccount } from './lib/account'
+import { firstData } from './lib/hooks'
 import { Session } from './lib/session'
 import { Launchpads } from './pages/Launchpads'
 import { Landing } from './pages/Landing'
@@ -19,9 +20,10 @@ const Token = lazy(() => import('./pages/Token').then(m => ({ default: m.Token }
 const Portfolio = lazy(() => import('./pages/Portfolio').then(m => ({ default: m.Portfolio })))
 const TokenWait = () => <main className="coin coin-wait" role="status" aria-label="Loading coin"><span /><span /></main>
 
-// Privy (sign-in and wallets) loads beside the page. If it can't, everything but signing in and trading still works.
+// Privy (sign-in and wallets) is the largest download, so it starts once the page has its first prices. If it can't load,
+// everything but signing in and trading still works.
 const noPrivy = (e: unknown) => { console.error('Privy didn’t load', e); setAccount({ failed: true }) }
-const PrivyRoot = lazy(() => import('./lib/PrivyRoot'))
+const PrivyRoot = lazy(() => firstData.then(() => import('./lib/PrivyRoot')))
 class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
@@ -62,6 +64,7 @@ function Shell() {
         <Route path="/terms" element={<Terms />} />
         <Route path="*" element={<main className="empty"><h1>There’s no page here</h1><Link className="btn primary" to="/screener">Open the screener</Link></main>} />
       </Routes>
+      <SignInWindow />
       <AccountWindow />
       <footer className="foot">
         <p>Market data from DexScreener, GeckoTerminal and Jupiter. Trades run through Jupiter and are signed in your own wallet; SOLSENSE never holds your coins. New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>

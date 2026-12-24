@@ -31,7 +31,7 @@ export function dangers(m: Mint | undefined): string[] {
 }
 
 export function Trade({ t, mint, initial }: { t: Detail; mint: Mint | undefined; initial: 'buy' | 'sell' }) {
-  const { wallet: signer, signedIn, asked } = useAccount()
+  const { wallet: signer, signedIn, restoring } = useAccount()
   const [side, setSide] = useState(initial)
   const [text, setText] = useState('')
   const [slippage, setSlippage] = useState<number | null>(null)
@@ -142,7 +142,7 @@ export function Trade({ t, mint, initial }: { t: Detail; mint: Mint | undefined;
           {!blocked && <label><input type="checkbox" checked={accepted === terms} onChange={e => setAccepted(e.target.checked ? terms : '')} /> I understand and want to trade anyway</label>}
         </div>
       )}
-      {!signer ? <button className="btn primary wide" disabled={asked} onClick={() => (signedIn ? openAccount(true) : signIn())}>{asked ? 'Opening sign-in…' : signedIn ? 'Connect your wallet to trade' : 'Sign in to trade'}</button>
+      {!signer ? <button className="btn primary wide" disabled={restoring} onClick={() => (signedIn ? openAccount(true) : signIn())}>{restoring ? 'Loading your wallet…' : signedIn ? 'Connect your wallet to trade' : 'Connect wallet to trade'}</button>
         : <button className={'btn wide ' + (buying ? 'go-buy' : 'go-sell')} disabled={action !== ''} onClick={go}>{action || `${buying ? 'Buy' : 'Sell'} ${t.symbol}`}</button>}
       <div role="status">
         {done && <p className={done.ok ? 'success' : 'problem'}>{done.text} {done.ok && <a className="link" href={`https://solscan.io/tx/${done.signature}`} target="_blank" rel="noopener noreferrer">See it on Solscan <ExternalLink size={12} /></a>}</p>}

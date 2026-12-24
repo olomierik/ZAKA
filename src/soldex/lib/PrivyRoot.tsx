@@ -71,7 +71,7 @@ function Bridge() {
   does.current = { login, logout, linkWallet, connectWallet, exportWallet }
   useEffect(() => {
     setActions({
-      login: () => does.current.login(),
+      login: way => does.current.login(!way ? undefined : way.by === 'email' ? { loginMethods: ['email'], prefill: { type: 'email', value: way.email } } : { loginMethods: ['wallet'], walletChainType: 'solana-only' }),
       logout: () => does.current.logout(),
       linkWallet: () => does.current.linkWallet({ walletChainType: 'solana-only' }),
       connectWallet: () => does.current.connectWallet({ walletChainType: 'solana-only' }),

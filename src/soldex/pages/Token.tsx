@@ -1,17 +1,17 @@
 import { useAction, useQuery } from 'convex/react'
 import { BadgeCheck, ExternalLink } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
-import type { Detail } from '../../../convex/lib/market'
+import { isAddress, type Detail } from '../../../convex/lib/market'
 import { Address, Change, Icon, Pressure, StarButton } from '../components/Bits'
 import { Chart } from '../components/Chart'
 import { CurveBar, Safety } from '../components/Safety'
 import { Trade } from '../components/Trade'
 import { readMint } from '../lib/chain'
-import { tradesOr } from '../lib/direct'
+import { detailFirst, tradesOr } from '../lib/direct'
 import { age, compact, dexName, price, short, usd } from '../lib/format'
-import { useFlash, useNow, usePoll, useTitle } from '../lib/hooks'
+import { rowSeen, useFlash, useNow, usePoll, useTitle } from '../lib/hooks'
 import { FRAMES, type Frame } from '../lib/screen'
 
 function Trades({ t }: { t: Detail }) {
@@ -120,7 +120,9 @@ function Coin({ t, stale }: { t: Detail; stale: boolean }) {
 export function Token() {
   const { mint = '' } = useParams()
   const load = useAction(api.market.token)
-  const { data, error, retry } = usePoll(mint, () => load({ mint }), 15_000)
+  const { data: live, error, retry } = usePoll(mint, loaded => (loaded || !isAddress(mint) ? load({ mint }) : detailFirst(load({ mint }), mint)), 15_000)
+  const seen = useMemo(() => rowSeen(mint), [mint])
+  const data = live === undefined && seen ? { ...seen, links: [] } : live
   if (data) return <Coin key={mint} t={data} stale={error} />
   if (data === null) {
     return <main className="empty"><h1>No Solana pool trades this address</h1><p>Check the address, or search for the coin by name.</p><Link className="btn primary" to="/screener">Back to the screener</Link></main>

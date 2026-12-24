@@ -170,7 +170,7 @@ check(/"@privy-io\/react-auth": "\d+\.\d+\.\d+"/.test(src('package.json')), 'the
 console.log('SOLSENSE') // the site this repository builds; it signs in with Privy (2026-12-24)
 check(/src="\/src\/soldex\/main\.tsx"/.test(src('index.html')) && !files('src/soldex').some(f => /\/arcdex\//i.test(src(f))), 'it carries no ARCDEX code')
 const sdkUsers = files('src/soldex').filter(f => /from '@privy-io\//.test(src(f)))
-check(sdkUsers.join() === 'src/soldex/lib/PrivyRoot.tsx' && /lazy\(\(\) => import\('\.\/lib\/PrivyRoot'\)/.test(src('src/soldex/main.tsx')), `Privy's SDK is only in PrivyRoot, which loads beside the page (${sdkUsers.join(', ')})`)
+check(sdkUsers.join() === 'src/soldex/lib/PrivyRoot.tsx' && /lazy\(\(\) => firstData\.then\(\(\) => import\('\.\/lib\/PrivyRoot'\)\)\)/.test(src('src/soldex/main.tsx')), `Privy's SDK is only in PrivyRoot, which loads beside the page (${sdkUsers.join(', ')})`)
 // Netlify's secret scan stops a deploy that ships a key it doesn't know to be public.
 const sdk = new URL('../node_modules/@privy-io/react-auth/dist/', import.meta.url)
 const shipped = new Set((readdirSync(sdk, { recursive: true }) as string[]).filter(f => /\.(mjs|js|cjs)$/.test(f)).flatMap(f => readFileSync(new URL(f.replace(/\\/g, '/'), sdk), 'utf8').match(/pk_(?:live|test)_[A-Za-z0-9]{20,}/g) ?? []))
@@ -184,16 +184,35 @@ const held = (address: string, made: boolean) => ({ address, made, name: '', ico
 const [own, made] = [held('own', false), held('made', true)]
 check(A.activeWallet([made, own], '') === own, 'someone who brought a wallet trades with it, not the one Privy made')
 check(A.activeWallet([made, own], 'made') === made && A.activeWallet([made], 'gone') === made && A.activeWallet([], 'gone') === null, 'a picked wallet wins while it is connected')
-let opened = 0
-const acts = { login: () => { opened++ }, logout: async () => {}, exportKey: async () => {}, connectWallet: () => {}, linkWallet: () => {} }
+const opened: unknown[] = []
+const acts = { login: (way?: unknown) => { opened.push(way) }, logout: async () => {}, exportKey: async () => {}, connectWallet: () => {}, linkWallet: () => {} }
 A.signIn()
-check(opened === 0 && A.accountState().asked, 'sign-in asked for while Privy loads waits for it')
-A.setActions(acts)
-check(opened === 0, '…until Privy knows whether someone is signed in')
+check(opened.length === 0 && A.accountState().signing === 'open', 'while Privy loads, sign-in opens SOLSENSE’s own window at once')
+A.setActions(acts); A.setAccount({ ready: true })
+check(opened.length === 0 && A.accountState().signing === 'open', 'Privy arriving doesn’t take over while someone is still typing')
+A.signInBy({ by: 'email', email: 'a@b.co' })
+check(JSON.stringify(opened) === '[{"by":"email","email":"a@b.co"}]' && A.accountState().signing === '', 'the email goes to Privy, once')
+A.setAccount({ ready: false }); A.signIn(); A.signInBy({ by: 'wallet' })
+check(opened.length === 1 && A.accountState().signing === 'waiting', 'chosen before Privy is ready: it waits')
 A.setAccount({ ready: true })
-check(opened === 1 && !A.accountState().asked, '…then opens once')
-A.setAccount({ signedIn: true, wallets: [made] }); A.signIn()
-check(opened === 1, 'signed in: it doesn’t open again')
+check(opened.length === 2 && A.accountState().signing === '', '…then opens once')
+A.signIn()
+check(opened.length === 3 && opened[2] === undefined, 'with Privy loaded, its own window opens straight away')
+A.setAccount({ ready: false }); A.signIn(); A.setAccount({ ready: true, signedIn: true, wallets: [made] })
+check(A.accountState().signing === '' && opened.length === 3, 'already signed in after all: the window closes'); A.signIn()
+check(opened.length === 3, 'signed in: it doesn’t open again')
+
+const D = await import('../src/soldex/lib/direct')
+const mintA = 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm'
+const later = <T,>(ms: number, v: T) => new Promise<T>(r => setTimeout(r, ms, v))
+const noAnswer = (async () => new Response('', { status: 500 })) as unknown as typeof fetch
+check((await D.detailFirst(Promise.resolve(null), mintA, noAnswer)) === null, 'a coin with no pool is still said to have none')
+check(await D.detailFirst(Promise.reject(new Error('x')), mintA, noAnswer).then(() => false, () => true), 'a coin page fails only when both sources do')
+let asks = 0
+check((await D.orOwn(later(5, 'shared'), async () => { asks++; return 'own' }, 50)) === 'shared' && asks === 0, 'a quick shared answer costs the visitor nothing')
+check((await D.orOwn(later(300, 'shared'), async () => 'own', 20)) === 'own', 'a slow one is overtaken by the visitor’s own request')
+check((await D.orOwn(Promise.reject(new Error('x')), async () => 'own', 9_000)) === 'own', 'a failed one is replaced at once')
+check(await D.orOwn(Promise.reject(new Error('x')), async () => { throw new Error('y') }, 10).then(() => false, () => true), 'both failing is a failure')
 check(await A.exportKey('made', () => { throw new Error('opened') }).then(() => false, e => /sign out and in again/.test(e.message)), 'a key export needs a recent sign-in')
 A.setAccount({ signedInAt: Date.now() - A.EXPORT_FRESH_MS + 1_000 })
 check(A.canExport() && !A.canExport(Date.now() + 2_000), '…from the last five minutes')

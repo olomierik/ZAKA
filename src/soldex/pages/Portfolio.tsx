@@ -15,7 +15,7 @@ const MOST = 150
 
 export function Portfolio() {
   useTitle('Portfolio | SOLSENSE')
-  const { wallet, signedIn } = useAccount()
+  const { wallet, signedIn, restoring } = useAccount()
   const address = wallet?.address ?? ''
   const holdings = useAction(api.wallet.holdings)
   const prices = useAction(api.market.tokens)
@@ -34,8 +34,9 @@ export function Portfolio() {
     return { coins, solPrice: data?.rows.get(SOL_MINT)?.price ?? 0, unpriced: (data?.list.length ?? 0) - coins.length }
   }, [data])
 
+  if (restoring) return <main className="coin coin-wait" role="status" aria-label="Loading your wallet"><span /><span /></main>
   if (!address) {
-    return <main className="empty"><h1>See what your wallet holds</h1><p>{signedIn ? 'Connect your wallet' : 'Sign in'} to see your coins at live prices, and sell any of them from here.</p><button className="btn primary" onClick={() => (signedIn ? openAccount(true) : signIn())}>{signedIn ? 'Connect your wallet' : 'Sign in'}</button></main>
+    return <main className="empty"><h1>See what your wallet holds</h1><p>Connect your wallet, or sign in with your email, to see your coins at live prices, and sell any of them from here.</p><button className="btn primary" onClick={() => (signedIn ? openAccount(true) : signIn())}>Connect wallet</button></main>
   }
   if (!data) {
     return error ? <main className="empty"><h1>Your coins didn’t load</h1><p>Solana’s node didn’t answer.</p><button className="btn primary" onClick={retry}>Try again</button></main>

@@ -26,15 +26,17 @@ type State = {
   picked: string
   /** Convex has accepted the sign-in, so the watchlist is the account's. */
   synced: boolean
-  /** Sign-in was asked for and hasn't opened yet. */
-  asked: boolean
+  /** SOLSENSE's own sign-in window, which shows at once: closed, open, or waiting for Privy to take over. */
+  signing: '' | 'open' | 'waiting'
   /** The account window is open. */
   open: boolean
   /** When this tab last signed in. A reload starts with none. */
   signedInAt: number
 }
+/** How someone wants to sign in. Without one, Privy asks. */
+export type Way = { by: 'email'; email: string } | { by: 'wallet' }
 /** What PrivyRoot can do once it's up. */
-export type Actions = { login: () => void; logout: () => Promise<void>; exportKey: (address: string) => Promise<void>; connectWallet: () => void; linkWallet: () => void }
+export type Actions = { login: (way?: Way) => void; logout: () => Promise<void>; exportKey: (address: string) => Promise<void>; connectWallet: () => void; linkWallet: () => void }
 
 const PICKED = 'solsense:wallet'
 const SIGNED = 'solsense:signed-in'
@@ -42,8 +44,9 @@ const SIGNED = 'solsense:signed-in'
 export const wasSignedIn = () => { try { return localStorage.getItem(SIGNED) === '1' } catch { return false } }
 const readPicked =() => { try { return localStorage.getItem(PICKED) ?? '' } catch { return '' } }
 
-let state: State = { ready: false, failed: false, signedIn: false, email: '', wallets: [], picked: readPicked(), synced: false, asked: false, open: false, signedInAt: 0 }
+let state: State = { ready: false, failed: false, signedIn: false, email: '', wallets: [], picked: readPicked(), synced: false, signing: '', open: false, signedInAt: 0 }
 let actions: Actions | null = null
+let way: Way | undefined
 const listeners = new Set<() => void>()
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } }
 
@@ -55,34 +58,35 @@ export function setAccount(change: Partial<State>) {
     try { if (state.signedIn) localStorage.setItem(SIGNED, '1'); else localStorage.removeItem(SIGNED) } catch { /* private mode */ }
   }
   for (const f of listeners) f()
-  openIfAsked()
+  handOver()
 }
-export function setActions(a: Actions | null) { actions = a; openIfAsked() }
+export function setActions(a: Actions | null) { actions = a; handOver() }
 
-/** Opens Privy once it's there, if someone asked for it while it was loading. */
-function openIfAsked() {
-  if (!state.asked) return
-  if (state.failed) { setAccount({ asked: false }); return }
-  if (!actions || !state.ready) return
-  const { signedIn } = state
-  setAccount({ asked: false })
-  if (!signedIn) actions.login()
+/** Privy takes over from SOLSENSE's window once it's up and someone has said how they want to sign in. */
+function handOver() {
+  if (!state.signing) return
+  if (state.signedIn) { setAccount({ signing: '' }); return }
+  if (state.signing !== 'waiting' || !actions || !state.ready) return
+  setAccount({ signing: '' })
+  actions.login(way)
 }
 
-/** Opens Privy. If it can't be reached, the account window says so. */
+/** Opens sign-in: Privy's window if it's loaded, else SOLSENSE's own, which hands over to it. */
 export function signIn() {
-  if (state.failed) { setAccount({ open: true }); return }
   if (state.signedIn) return
-  setAccount({ asked: true })
-  setTimeout(() => { if (state.asked) setAccount({ asked: false, open: true }) }, 15_000)
+  if (actions && state.ready) actions.login()
+  else setAccount({ signing: 'open' })
 }
+/** Signs in one way: with an email, or by connecting a wallet. */
+export function signInBy(chosen: Way) { way = chosen; setAccount({ signing: 'waiting' }) }
+export const stopSigning = () => setAccount({ signing: '' })
 
-// Privy opens by itself once per visit, and only for someone who arrived on the landing page.
+// Sign-in opens by itself once per visit: for someone who arrived on the landing page and wasn't signed in last time.
 let greeted = typeof location !== 'undefined' && location.pathname !== '/'
 export function greet() {
   if (greeted) return
   greeted = true
-  if (!state.failed && !state.signedIn) setAccount({ asked: true })
+  if (!wasSignedIn()) signIn()
 }
 
 export async function signOut() {
@@ -114,7 +118,8 @@ export const activeWallet = (wallets: Held[], picked: string): Held | null =>
 export function useAccount() {
   const s = useSyncExternalStore(subscribe, accountState)
   const wallet = useMemo(() => (s.signedIn ? activeWallet(s.wallets, s.picked) : null), [s.signedIn, s.wallets, s.picked])
-  return { ...s, wallet }
+  // Someone signed in last time is probably still signed in: Privy just hasn't said so yet.
+  return { ...s, wallet, restoring: !s.ready && !s.failed && !s.signing && wasSignedIn() }
 }
 export const openAccount = (open: boolean) => setAccount({ open })
 
