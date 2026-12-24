@@ -197,7 +197,7 @@ export async function execute(signed: string, requestId: string, f: typeof fetch
 }
 
 export type Step = 'checking' | 'signing' | 'sending'
-export type Signer = { address: string; sign: (tx: Uint8Array) => Promise<Uint8Array>; /** Several at once, approved together. */ signAll?: (txs: Uint8Array[]) => Promise<Uint8Array[]> }
+export type Signer = { address: string; sign: (tx: Uint8Array) => Promise<Uint8Array>; /** Several at once. Only for wallets that sign without asking their owner. */ signAll?: (txs: Uint8Array[]) => Promise<Uint8Array[]> }
 
 /** Checks, signs and sends one trade. `shown` is the quote on screen: a much worse fresh one stops the trade. */
 export async function swap(wallet: Signer, ask: Omit<Ask, 'taker'>, shown: Order, onStep: (s: Step) => void): Promise<{ signature: string; order: Order }> {
