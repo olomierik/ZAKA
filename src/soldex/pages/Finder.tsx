@@ -7,7 +7,7 @@ import { api } from '../../../convex/_generated/api'
 import type { Found } from '../../../convex/lib/claim'
 import { isAddress, SOL_MINT } from '../../../convex/lib/market'
 import { openAccount, refused, signInBy, useAccount } from '../lib/account'
-import { afterFees, claim, ClaimError, rounds, without, type Progress, type Result } from '../lib/claim'
+import { BUYBACK_PERCENT, claim, ClaimError, FEE_PERCENT, FEE_WALLET, outcome, rounds, without, type Progress, type Result } from '../lib/claim'
 import { detailFirst } from '../lib/direct'
 import { compact, short, usd } from '../lib/format'
 import { usePoll, useTitle } from '../lib/hooks'
@@ -49,7 +49,7 @@ export function Finder() {
   useEffect(() => { if (mine) { setText(mine); void check(mine) } }, [mine, check])
 
   const found = checked?.found
-  const gets = found ? afterFees(found.claims) : 0
+  const { gets, fee } = found ? outcome(found.claims, checked.address) : { gets: 0, fee: 0 }
   const money = (lamports: number) => (price > 0 ? usd((lamports / 1e9) * price) : null)
   const approvals = found ? rounds(found.claims, !!wallet?.signAll).length : 0
 
@@ -73,7 +73,7 @@ export function Finder() {
     <main className="finder">
       <header>
         <h1>Find the SOL stuck in your wallet</h1>
-        <p>Every coin you buy leaves a small SOL deposit in your wallet. Check how much you can claim back. It’s free, and your coins stay where they are.</p>
+        <p>Every coin you buy leaves a small SOL deposit in your wallet. Check how much you can claim back. Checking is free. If you claim, SOLSENSE keeps {FEE_PERCENT}% of it.</p>
       </header>
       <form className="finder-form" onSubmit={e => { e.preventDefault(); void check(text) }}>
         <label><Search size={17} aria-hidden /><span className="sr">Solana address</span><input value={text} spellCheck={false} autoComplete="off" autoCapitalize="off" placeholder="Paste any Solana address" disabled={!!progress} onChange={e => setText(e.target.value)} /></label>
@@ -89,13 +89,13 @@ export function Finder() {
         {result && result.unsure.length > 0 && <p className="problem">Solana hasn’t confirmed {result.unsure.length === 1 ? 'one part' : `${result.unsure.length} parts`} yet, and {result.unsure.length === 1 ? 'it' : 'they'} may still go through. <a className="link" href={`https://solscan.io/tx/${result.unsure[0]}`} target="_blank" rel="noopener noreferrer">Look it up</a> before you claim again.</p>}
         {found && !(result && result.lamports > 0 && gets <= 0) && (gets > 0 ? (
           <section className="found" aria-label="What this wallet can claim">
-            <p>{result?.lamports ? 'Still to claim' : `${short(checked.address)} can claim`}</p>
+            <p>{result?.lamports ? 'Still to claim' : `${short(checked.address)} would get`}</p>
             <strong>{sol(gets)} SOL</strong>
-            {money(gets) && <p>about {money(gets)}, after network fees</p>}
+            {money(gets) && <p>about {money(gets)}, after all fees</p>}
             <dl className="facts">
               {found.empty.count > 0 && <div><dt>{compact(found.empty.count)} empty coin {found.empty.count === 1 ? 'account' : 'accounts'}, to close</dt><dd>{sol(found.empty.lamports)} SOL</dd></div>}
               {found.spare.count > 0 && <div><dt>Extra deposit on {compact(found.spare.count)} {found.spare.count === 1 ? 'coin' : 'coins'} you keep</dt><dd>{sol(found.spare.lamports)} SOL</dd></div>}
-              <div><dt>SOLSENSE’s fee</dt><dd>None</dd></div>
+              <div><dt>SOLSENSE’s fee{fee > 0 && `, ${FEE_PERCENT}%`}</dt><dd>{fee > 0 ? `−${sol(fee)} SOL` : 'None'}</dd></div>
             </dl>
             {mine === checked.address ? (
               <>
@@ -115,7 +115,8 @@ export function Finder() {
         <dl>
           <div><dt>Empty accounts</dt><dd>When you sell all of a coin, its account stays open and keeps the deposit. Closing it returns everything. If you buy that coin again, a new deposit of about 0.0008 SOL is taken.</dd></div>
           <div><dt>Coins you still hold</dt><dd>Solana cut the deposit in September and December 2026. Accounts opened before then hold more than they need, and the extra can come out without touching your coins.</dd></div>
-          <div><dt>How it stays safe</dt><dd>The SOL can only go to your own wallet. Each claim is tried out on Solana first, and Solana won’t close an account that still has coins in it. Nobody needs your recovery phrase for this, and SOLSENSE will never ask for it.</dd></div>
+          <div><dt>The fee</dt><dd>SOLSENSE keeps {FEE_PERCENT}% of what you claim, taken inside each claim, so there’s nothing to pay if there’s nothing to claim. Half of it ({BUYBACK_PERCENT}% of the claim) is set aside to buy back and burn the SENSE token once it launches. Your wallet will show the fee going to <a className="link" href={`https://solscan.io/account/${FEE_WALLET}`} target="_blank" rel="noopener noreferrer">{short(FEE_WALLET)}</a>.</dd></div>
+          <div><dt>How it stays safe</dt><dd>The SOL goes to your own wallet, and only SOLSENSE’s fee leaves it. Each claim is tried out on Solana first, and Solana won’t close an account that still has coins in it. Nobody needs your recovery phrase for this, and SOLSENSE will never ask for it.</dd></div>
         </dl>
       </section>
     </main>
@@ -131,7 +132,7 @@ function Claimed({ lamports, usd: worth, signature }: { lamports: number; usd: s
     return () => { live = false; if (url) URL.revokeObjectURL(url) }
     // The picture keeps the price it was made with.
   }, [amount])
-  const words = `I found ${amount} SOL stuck in my wallet. Check yours free:`
+  const words = `I found ${amount} SOL stuck in my wallet. Check yours:`
   const canShare = !!card && !!navigator.canShare?.({ files: [card.file] })
   return (
     <section className="found claimed" aria-label="Claimed">

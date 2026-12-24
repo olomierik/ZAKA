@@ -21,6 +21,6 @@ export async function foundCard(sol: string, usd: string | null): Promise<Blob> 
   g.fillStyle = '#ffc53d'
   g.fillText(`${sol} SOL`, 72, 430)
   if (usd) say(`about ${usd}`, 76, 500, '500 40px', '#b3bacb')
-  say('Check yours free at arcsense.site/claim', 72, 572, '600 34px', '#edf0f7')
+  say('Check yours at arcsense.site/claim', 72, 572, '600 34px', '#edf0f7')
   return await new Promise((done, fail) => c.toBlob(b => (b ? done(b) : fail(new Error('The picture couldn’t be made'))), 'image/png'))
 }

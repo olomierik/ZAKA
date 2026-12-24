@@ -9,6 +9,7 @@ import { Search } from '../components/Search'
 import { greet } from '../lib/account'
 import { compact, price, usd } from '../lib/format'
 import { useBoard, useTitle } from '../lib/hooks'
+import { BUYBACK_PERCENT, FEE_PERCENT } from '../lib/claim'
 import { FRAMES, NO_FILTERS, screen, type Frame } from '../lib/screen'
 
 export function Landing() {
@@ -32,7 +33,7 @@ export function Landing() {
           <Search hero />
           <div className="hero-actions">
             <Link className="btn primary" to="/screener">Open the screener <ArrowRight size={16} /></Link>
-            <Link className="btn" to="/launchpads">New launches</Link>
+            <Link className="btn" to="/claim">Find SOL stuck in your wallet</Link>
           </div>
         </div>
         <div className="hero-map">
@@ -57,7 +58,8 @@ export function Landing() {
       <section className="finder-call">
         <div>
           <h2>There may be SOL stuck in your wallet</h2>
-          <p>Every coin you’ve bought left a small deposit behind, and Solana now asks for less than it used to. SOL Finder shows what you can claim back, free.</p>
+          <p>Every coin you’ve bought left a small deposit behind, and Solana now asks for less than it used to. SOL Finder shows what you can claim back, on any wallet, without connecting it.</p>
+          <p>Checking is free. If you claim, SOLSENSE keeps {FEE_PERCENT}%, and half of that goes to buying back and burning SENSE once it launches.</p>
         </div>
         <Link className="btn primary" to="/claim">Check a wallet <ArrowRight size={16} /></Link>
       </section>
@@ -112,6 +114,7 @@ export function Landing() {
       <section className="official" id="token">
         <div>
           <h2>The SENSE token</h2>
+          <p>{BUYBACK_PERCENT}% of all SOL claimed through <Link className="link" to="/claim">SOL Finder</Link> is set aside to buy back SENSE and burn it, once the token launches.</p>
           {official ? (
             <p>This is the only official address. Check it character by character before you buy.</p>
           ) : (

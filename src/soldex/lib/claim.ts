@@ -1,4 +1,4 @@
-// Claiming the SOL that SOL Finder finds. Every instruction pays the wallet itself and nobody else. Solana refuses to
+// Claiming the SOL that SOL Finder finds. Every account pays the wallet itself, and one transfer pays SOLSENSE its share. Solana refuses to
 // close an account that still holds coins, and each transaction is tried out first: the wallet must end up with the SOL
 // promised, or it isn't asked to sign.
 import type { VersionedTransaction } from '@solana/web3.js'
@@ -10,9 +10,16 @@ const BUDGET = 'ComputeBudget111111111111111111111111111111'
 /**
  * Accounts in one transaction. Phantom adds a check of its own for every account a transaction touches, and calls it
  * unsafe when they don't fit in the 1,232 bytes. Measured on 2026-12-24: 10 closed accounts take 618 bytes, and 880 once
- * Phantom has added its checks. 14 come to about 1,150. Its checks on a surplus haven't been seen yet, so those stay at 10.
+ * Phantom has added its checks. 12 come to about 1,140 with those and SOLSENSE's fee. Its checks on a surplus haven't been
+ * seen yet, so those stay at 10.
  */
-export const PER_TX = { close: 14, spare: 10 }
+export const PER_TX = { close: 12, spare: 10 }
+/** Where SOLSENSE's share of each claim goes. */
+export const FEE_WALLET = '9ZL4E7WLXx1c4Qxqmtd9E7VEhGVa13DoUu3Gw6CXrnrA'
+/** SOLSENSE's share of what's claimed, and the part of it set aside to buy back and burn SENSE, both in % of the claim. */
+export const FEE_PERCENT = 20
+export const BUYBACK_PERCENT = 10
+const SYSTEM = '11111111111111111111111111111111'
 /** Transactions signed together by a wallet that signs without asking. They must all land within about a minute. */
 const PER_ROUND = 5
 /** Instructions before the first claim: they set the fee and the limits. */
@@ -27,6 +34,10 @@ export const FEE = 5_000 + Math.ceil((UNITS * UNIT_PRICE) / 1e6)
 export class ClaimError extends Error {}
 
 export const total = (claims: Claim[]) => claims.reduce((s, c) => s + c.lamports, 0)
+/** SOLSENSE's share of one transaction. Its own wallet doesn't pay itself. */
+export const share = (claims: Claim[], owner: string) => (owner === FEE_WALLET ? 0 : Math.floor((total(claims) * FEE_PERCENT) / 100))
+/** What one transaction leaves in the wallet. */
+export const net = (claims: Claim[], owner: string) => total(claims) - share(claims, owner) - FEE
 
 export function split<T>(list: T[], size: number): T[][] {
   const out: T[][] = []
@@ -40,7 +51,7 @@ export function split<T>(list: T[], size: number): T[][] {
  * surpluses: that instruction is newer, and a wallet that doesn't know it shouldn't hold up the rest.
  */
 export function rounds(claims: Claim[], together = false): Claim[][][] {
-  return (['close', 'spare'] as const).flatMap(how => split(split(claims.filter(c => c.how === how), PER_TX[how]), together ? PER_ROUND : 1))
+  return (['close', 'spare'] as const).flatMap(how => split(split(claims.filter(c => c.how === how), PER_TX[how]).filter(t => net(t, '') > 0), together ? PER_ROUND : 1))
 }
 /** What's left to claim without these accounts. Solana's nodes can go on listing a claimed account for some seconds. */
 export function without(f: Found, gone: Set<string>): Found {
@@ -51,8 +62,8 @@ export function without(f: Found, gone: Set<string>): Found {
   }
   return { ...f, empty: less('close', f.empty), spare: less('spare', f.spare), claims: f.claims.filter(c => !gone.has(c.account)) }
 }
-/** What reaches the wallet once network fees are paid. */
-export const afterFees = (claims: Claim[]) => Math.max(0, total(claims) - rounds(claims).flat().length * FEE)
+/** What reaches the wallet, and what SOLSENSE keeps, over the whole claim. */
+export const outcome = (claims: Claim[], owner: string) => rounds(claims).flat().reduce((s, t) => ({ gets: s.gets + net(t, owner), fee: s.fee + share(t, owner) }), { gets: 0, fee: 0 })
 
 export async function build(claims: Claim[], owner: string, blockhash: string): Promise<VersionedTransaction> {
   const { PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } = await import('@solana/web3.js')
@@ -70,6 +81,14 @@ export async function build(claims: Claim[], owner: string, blockhash: string): 
     data: Buffer.from([c.how === 'close' ? 9 : 38]),
     keys: [{ pubkey: new PublicKey(c.account), isSigner: false, isWritable: true }, { pubkey: me, isSigner: false, isWritable: true }, { pubkey: me, isSigner: true, isWritable: false }],
   }))
+  const fee = share(claims, owner)
+  if (fee > 0) {
+    // The system program's transfer (2), after the accounts have paid out.
+    const data = Buffer.alloc(12)
+    data.writeUInt32LE(2, 0)
+    data.writeBigUInt64LE(BigInt(fee), 4)
+    list.push(new TransactionInstruction({ programId: new PublicKey(SYSTEM), data, keys: [{ pubkey: me, isSigner: true, isWritable: true }, { pubkey: new PublicKey(FEE_WALLET), isSigner: false, isWritable: true }] }))
+  }
   return new VersionedTransaction(new TransactionMessage({ payerKey: me, recentBlockhash: blockhash, instructions: [budget(2, 4, UNITS), budget(3, 8, UNIT_PRICE), budget(4, 4, loads(claims)), ...list] }).compileToV0Message())
 }
 
@@ -89,7 +108,7 @@ export async function prepare(claims: Claim[], owner: string, blockhash: string,
     const tx = await build(left, owner, blockhash)
     const { err, gained } = await run(tx, owner)
     if (!err) {
-      if (gained < total(left) - FEE) {
+      if (gained < net(left, owner)) {
         // An earlier claim landing between the two readings can look like a shortfall, so it's read again.
         if (++short < 3) { await new Promise(r => setTimeout(r, wait)); continue }
         throw new ClaimError('Solana would return less than expected, so nothing was sent. Check the wallet again.')
@@ -98,7 +117,7 @@ export async function prepare(claims: Claim[], owner: string, blockhash: string,
     }
     // The failing instruction names its account, counted after the setup ones.
     const at = (err as { InstructionError?: [number, unknown] }).InstructionError?.[0]
-    if (at === undefined || at < SETUP) throw new ClaimError(/insufficient|AccountNotFound|InvalidAccountForFee/i.test(JSON.stringify(err)) ? 'This wallet needs a little SOL first, about 0.00001, to pay the network fee.' : 'Solana turned this down, so nothing was sent. Try again in a moment.')
+    if (at === undefined || at < SETUP || at >= SETUP + left.length) throw new ClaimError(/insufficient|AccountNotFound|InvalidAccountForFee/i.test(JSON.stringify(err)) ? 'This wallet needs a little SOL first, about 0.00001, to pay the network fee.' : 'Solana turned this down, so nothing was sent. Try again in a moment.')
     left = left.filter((_, i) => i !== at - SETUP)
   }
   return null
@@ -142,7 +161,7 @@ export async function claim(wallet: Signer, claims: Claim[], onStep: (p: Progres
       sent.push(...signed.map(async (bytes, n) => {
         const signature = base58(VersionedTransaction.deserialize(bytes).signatures[0])
         const end = await follow(Buffer.from(bytes).toString('base64'), signature, until)
-        if (end === 'landed') { out.lamports += total(list[n].claims) - FEE; out.signatures.push(signature) }
+        if (end === 'landed') { out.lamports += net(list[n].claims, wallet.address); out.signatures.push(signature) }
         else if (end === 'unknown') out.unsure.push(signature)
         else { out.failed++; return }
         out.gone.push(...list[n].claims.map(c => c.account))

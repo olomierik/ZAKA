@@ -5,7 +5,7 @@ import { Buffer } from 'buffer'
 import { PROGRAMS, WSOL } from '../api/_solCore'
 import { claimOf, find, MOST, needed, type Claim, type RawAccount } from '../convex/lib/claim'
 import { TOKEN, TOKEN_2022 } from '../src/soldex/lib/chain'
-import { afterFees, build, ClaimError, FEE, claim, PER_TX, prepare, rounds, split, total, without } from '../src/soldex/lib/claim'
+import { build, claim, ClaimError, FEE, FEE_WALLET, net, outcome, PER_TX, prepare, rounds, share, split, total, without } from '../src/soldex/lib/claim'
 import { shapeOf } from '../src/soldex/lib/swap'
 
 let fails = 0
@@ -57,13 +57,18 @@ const tx = await build(claims, owner, BLOCK)
 check(tx.serialize().length <= 830, `a full one leaves room for the wallet’s own checks (${tx.serialize().length} of 1,232 bytes)`)
 const s = await shapeOf(tx)
 same([s.feePayer, s.signers], [owner, [owner]], 'the wallet is the only signer')
-check(s.instructions.slice(3).every((ix, i) => ix.accounts.length === 3 && ix.accounts[0] === claims[i].account && ix.accounts[1] === owner && ix.accounts[2] === owner), 'every one pays the wallet itself, and nobody else')
-same(s.instructions.slice(3).map(ix => [ix.program, [...ix.data]]), claims.map(c => [c.token2022 ? TOKEN_2022 : TOKEN, [c.how === 'close' ? 9 : 38]]), 'closing and taking the extra are the only things asked for')
-check(s.instructions.slice(0, 3).every(ix => ix.program.startsWith('ComputeBudget')) && s.instructions.length === PER_TX.close + 3, 'besides setting the network fee and limits')
+check(s.instructions.slice(3, -1).every((ix, i) => ix.accounts.length === 3 && ix.accounts[0] === claims[i].account && ix.accounts[1] === owner && ix.accounts[2] === owner), 'every account pays the wallet itself, and nobody else')
+same(s.instructions.slice(3, -1).map(ix => [ix.program, [...ix.data]]), claims.map(c => [c.token2022 ? TOKEN_2022 : TOKEN, [c.how === 'close' ? 9 : 38]]), 'closing and taking the extra are the only things asked for')
+check(s.instructions.slice(0, 3).every(ix => ix.program.startsWith('ComputeBudget')) && s.instructions.length === PER_TX.close + 4, 'besides setting the network fee and limits')
+{
+  const last = s.instructions[s.instructions.length - 1], d = Buffer.from(last.data)
+  same([last.program, last.accounts, d.readUInt32LE(0), Number(d.readBigUInt64LE(4))], ['11111111111111111111111111111111', [owner, '9ZL4E7WLXx1c4Qxqmtd9E7VEhGVa13DoUu3Gw6CXrnrA'], 2, Math.floor(total(claims) / 5)], 'and SOLSENSE’s 20%, to its own wallet, last')
+  same([(await shapeOf(await build(claims, FEE_WALLET, BLOCK))).instructions.length, share(claims, FEE_WALLET), net(claims, owner)], [PER_TX.close + 3, 0, total(claims) - share(claims, owner) - FEE], 'which that wallet doesn’t pay itself')
+}
 const lots = (close: number, spare: number): Claim[] => Array.from({ length: close + spare }, (_, i) => ({ ...claims[0], account: String(i), how: i < close ? 'close' : 'spare' }))
-same([rounds(lots(30, 15)), rounds(lots(80, 15), true), rounds([])].map(r => r.map(x => x.map(t => `${t[0].how} ${t.length}`))), [[['close 14'], ['close 14'], ['close 2'], ['spare 10'], ['spare 5']], [Array(5).fill('close 14'), ['close 10'], ['spare 10', 'spare 5']], []], 'one transaction per approval, more only for wallets that don’t ask')
+same([rounds(lots(30, 15)), rounds(lots(80, 15), true), rounds([])].map(r => r.map(x => x.map(t => `${t[0].how} ${t.length}`))), [[['close 12'], ['close 12'], ['close 6'], ['spare 10'], ['spare 5']], [Array(5).fill('close 12'), ['close 12', 'close 8'], ['spare 10', 'spare 5']], []], 'one transaction per approval, more only for wallets that don’t ask')
 check(rounds(lots(95, 15)).flat().every(t => new Set(t.map(c => c.how)).size === 1) && rounds(lots(95, 15)).flat(2).length === 110, 'and nothing is left out')
-same([split([1, 2, 3, 4, 5], 2), afterFees(claims), afterFees([{ ...claims[0], lamports: 10 }])], [[[1, 2], [3, 4], [5]], total(claims) - 2 * FEE, 0], 'shares and fees')
+same([split([1, 2, 3, 4, 5], 2), outcome(claims, owner).gets, outcome([{ ...claims[0], lamports: 10 }], owner)], [[[1, 2], [3, 4], [5]], total(claims) - rounds(claims).flat().reduce((x, t) => x + share(t, owner) + FEE, 0), { gets: 0, fee: 0 }], 'shares and fees')
 
 const held = find([account(), account(), account({ amount: 5n })], owner, NOW)
 const rest = without(held, new Set([held.claims[0].account, 'someone else’s']))
@@ -74,7 +79,7 @@ const three = claims.slice(0, 3)
 const run = (script: { err: unknown; short?: number }[]) => {
   const sizes: number[] = []
   let i = 0
-  return { sizes, run: async (t: VersionedTransaction) => { const n = t.message.compiledInstructions.length - 3; sizes.push(n); const step = script[Math.min(i++, script.length - 1)]; const left = three.filter(c => t.message.staticAccountKeys.some(k => k.toBase58() === c.account)); return { err: step.err, gained: total(left) - FEE - (step.short ?? 0) } } }
+  return { sizes, run: async (t: VersionedTransaction) => { const n = t.message.compiledInstructions.length - 4; sizes.push(n); const step = script[Math.min(i++, script.length - 1)]; const left = three.filter(c => t.message.staticAccountKeys.some(k => k.toBase58() === c.account)); return { err: step.err, gained: net(left, owner) - (step.short ?? 0) } } }
 }
 const thrown = async (x: Promise<unknown>) => { try { await x; return '' } catch (e) { return e instanceof ClaimError ? e.message : `not a ClaimError: ${e}` } }
 const good = run([{ err: null }])
@@ -93,6 +98,7 @@ console.log('a whole claim, on a stand-in network')
   const holds = new Map(lots(30, 12).map((c, i) => { const account = Keypair.generate().publicKey.toBase58(); return [account, { ...c, account, lamports: 1_000_000 + i }] }))
   const list = [...holds.values()]
   let wallet = 5_000_000, blocks = 0
+  const leaves = (sum: number) => sum - Math.floor(sum / 5) - FEE
   const seenTx: string[] = [], landed = new Set<string>()
   const worth = (raw: string) => { const t = VersionedTransaction.deserialize(Buffer.from(raw, 'base64')); return { t, sum: t.message.staticAccountKeys.reduce((s, k) => s + (holds.get(k.toBase58())?.lamports ?? 0), 0) } }
   globalThis.fetch = (async (_: string, o: { body: string }) => {
@@ -101,8 +107,8 @@ console.log('a whole claim, on a stand-in network')
     const answers: Record<string, () => unknown> = {
       getLatestBlockhash: () => ({ value: { blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 9 + blocks++ } }),
       getMultipleAccounts: () => ({ value: [me(wallet)] }),
-      simulateTransaction: () => ({ value: { err: null, logs: [], accounts: [me(wallet + worth(params[0]).sum - FEE)] } }),
-      sendTransaction: () => { const { t, sum } = worth(params[0]); const s = Buffer.from(t.signatures[0]).toString('hex'); if (!landed.has(s)) { landed.add(s); seenTx.push(s); wallet += sum - FEE; for (const k of t.message.staticAccountKeys) holds.delete(k.toBase58()) } return s },
+      simulateTransaction: () => ({ value: { err: null, logs: [], accounts: [me(wallet + leaves(worth(params[0]).sum))] } }),
+      sendTransaction: () => { const { t, sum } = worth(params[0]); const s = Buffer.from(t.signatures[0]).toString('hex'); if (!landed.has(s)) { landed.add(s); seenTx.push(s); wallet += leaves(sum); for (const k of t.message.staticAccountKeys) holds.delete(k.toBase58()) } return s },
       getSignatureStatuses: () => ({ value: [{ err: null, confirmationStatus: 'confirmed' }] }),
     }
     return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: answers[method]?.() }))
@@ -111,11 +117,11 @@ console.log('a whole claim, on a stand-in network')
   const signer = (stopAt: number) => ({ address: owner, sign: async (b: Uint8Array) => { if (++asked === stopAt) throw Object.assign(new Error('User rejected the request'), { code: 4001 }); const c = new Uint8Array(b); crypto.getRandomValues(c.subarray(1, 65)); return c } })
   const steps: string[] = []
   const first = await claim(signer(3), list, p => steps.push(`${p.step} ${p.done + 1}/${p.of}`))
-  same([asked, first.gone.length, first.lamports, (first.ended as { code?: number })?.code, steps[0]], [3, 28, total(list.slice(0, 28)) - 2 * FEE, 4001, 'checking 1/5'], 'turned down at the third: the first two still arrive')
+  same([asked, first.gone.length, first.lamports, (first.ended as { code?: number })?.code, steps[0]], [3, 24, leaves(total(list.slice(0, 12))) + leaves(total(list.slice(12, 24))), 4001, 'checking 1/5'], 'turned down at the third: the first two still arrive')
   asked = 0
   const left = list.filter(c => !first.gone.includes(c.account))
   const second = await claim(signer(0), left, () => {})
-  same([asked, second.gone.length, second.failed, second.ended ?? null, holds.size, seenTx.length], [3, 14, 0, null, 0, 5], 'pressing Claim again takes everything that was left')
+  same([asked, second.gone.length, second.failed, second.ended ?? null, holds.size, seenTx.length], [3, 18, 0, null, 0, 5], 'pressing Claim again takes everything that was left')
   globalThis.fetch = real
 }
 
