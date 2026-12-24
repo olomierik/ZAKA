@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "convex": "convex dev",
-    "test:soldex": "bun scripts/test-soldex.ts && bun scripts/test-soldex-trade.ts",
+    "test:soldex": "bun scripts/test-soldex.ts && bun scripts/test-soldex-trade.ts && bun scripts/test-soldex-claim.ts",
     "build": "vite build",
     "server": "bun run server/index.ts",
     "start": "bun run server/index.ts & vite",

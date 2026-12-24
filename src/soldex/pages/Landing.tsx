@@ -54,6 +54,14 @@ export function Landing() {
         </dl>
       )}
 
+      <section className="finder-call">
+        <div>
+          <h2>There may be SOL stuck in your wallet</h2>
+          <p>Every coin you’ve bought left a small deposit behind, and Solana now asks for less than it used to. SOL Finder shows what you can claim back, free.</p>
+        </div>
+        <Link className="btn primary" to="/claim">Check a wallet <ArrowRight size={16} /></Link>
+      </section>
+
       <section className="split">
         <div>
           <h2>Ranked by trading, not by who paid</h2>

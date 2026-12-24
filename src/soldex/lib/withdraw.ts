@@ -5,7 +5,7 @@
 // deliver it. A signed transfer is sent again only as the same signed bytes, so it can land once at most.
 import type { VersionedTransaction } from '@solana/web3.js'
 import { SOL_MINT } from '../../../convex/lib/market'
-import { accounts, readMint, rpc, simulate, tokenAccounts, tokenAmount, TOKEN, TOKEN_2022, type Account } from './chain'
+import { accounts, follow, readMint, rpc, simulate, tokenAccounts, tokenAmount, TOKEN, TOKEN_2022, type Account } from './chain'
 import { accountState } from './account'
 import type { Signer } from './swap'
 
@@ -153,25 +153,13 @@ export async function trial(p: Plan): Promise<{ tx: VersionedTransaction; gets: 
 }
 
 export type Step = 'checking' | 'signing' | 'sending'
-type Status = { value: ({ err: unknown; confirmationStatus?: string } | null)[] }
 
-/** Follows signed bytes until Solana confirms them or they can no longer land. */
-export async function deliver(signed: string, signature: string, until: number, ask: typeof rpc = rpc, wait = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<void> {
-  const send = () => ask<string>('sendTransaction', [signed, { encoding: 'base64', skipPreflight: true, maxRetries: 0 }])
-  for (let i = 0; i < 90; i++) {
-    await send().catch(e => console.warn('transfer not taken, trying again', e))
-    await wait(2_000)
-    const status = await ask<Status>('getSignatureStatuses', [[signature], { searchTransactionHistory: i > 5 }]).then(r => r.value[0], () => undefined)
-    if (status?.err) throw new WithdrawError('Solana turned the transfer down. Your coins didn’t move.')
-    if (status && status.confirmationStatus !== 'processed') return
-    // Only a clear "never seen", after the last block that could take it, means it didn't happen.
-    if (status === null && i % 5 === 4 && (await ask<number>('getBlockHeight', [{ commitment: 'finalized' }]).catch(() => 0)) > until) {
-      const last = await ask<Status>('getSignatureStatuses', [[signature], { searchTransactionHistory: true }]).then(r => r.value[0], () => undefined)
-      if (last === null) throw new WithdrawError('The transfer didn’t reach Solana in time. Your coins didn’t move; try again.')
-      if (last && !last.err) return
-    }
-  }
-  throw new WithdrawError(`Solana hasn’t confirmed the transfer yet, and it may still go through. Look it up before trying again: ${signature}`)
+/** Follows a signed transfer to its end, and says what happened if it didn't arrive. */
+export async function deliver(signed: string, signature: string, until: number, ask?: typeof rpc, wait?: (ms: number) => Promise<unknown>): Promise<void> {
+  const end = await follow(signed, signature, until, ask, wait)
+  if (end === 'failed') throw new WithdrawError('Solana turned the transfer down. Your coins didn’t move.')
+  if (end === 'expired') throw new WithdrawError('The transfer didn’t reach Solana in time. Your coins didn’t move; try again.')
+  if (end === 'unknown') throw new WithdrawError(`Solana hasn’t confirmed the transfer yet, and it may still go through. Look it up before trying again: ${signature}`)
 }
 
 /** Checks, signs and sends one withdrawal. `agreed` is what the person was told would arrive. */

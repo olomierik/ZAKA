@@ -10,6 +10,7 @@
 
 import type * as crons from "../crons.js";
 import type * as launches from "../launches.js";
+import type * as lib_claim from "../lib/claim.js";
 import type * as lib_launch from "../lib/launch.js";
 import type * as lib_market from "../lib/market.js";
 import type * as market from "../market.js";
@@ -26,6 +27,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   launches: typeof launches;
+  "lib/claim": typeof lib_claim;
   "lib/launch": typeof lib_launch;
   "lib/market": typeof lib_market;
   market: typeof market;

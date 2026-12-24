@@ -34,6 +34,25 @@ land and move the header price and the chart's newest candles.
 - A faster RPC (Alchemy, Helius) would replace the address in `lib/chain.ts` and `api/_solCore.ts`, and its host must be
   allowed in `netlify.toml`.
 
+## SOL Finder
+
+`/claim` shows how much SOL a wallet can take back from its coin accounts, and claims it (`pages/Finder.tsx`,
+`lib/claim.ts`; the sums are in `convex/lib/claim.ts`). Anyone can check any address; claiming needs that wallet connected.
+
+- **Empty accounts** are closed for their whole deposit. **Accounts with coins** give back only what they hold over
+  today's deposit (`WithdrawExcessLamports`), and stay open. Solana has cut the deposit three times since September 2026
+  (SIMD-0437), with two more cuts planned, each of which frees more.
+- **Left alone:** wrapped SOL, and closing any account that is frozen, that someone else may close, or that holds back
+  fees or a private balance.
+- **Before signing:** each transaction is tried out on Solana, and the wallet must gain the SOL promised. An account
+  Solana won't let go is dropped and the rest tried again. The SOL can only go to the wallet itself.
+- 22 accounts fit in a transaction, and up to 5 transactions are approved together. A check returns the 1,000 largest.
+- **It needs `HELIUS_API_KEY` in Convex.** The free nodes refused 17 of 25 lookups on 2026-12-24. The portfolio and
+  Withdraw use the same lookup.
+- SOLSENSE takes no fee. The share picture is drawn in the browser (`lib/shareCard.ts`).
+- Tests: `bun scripts/test-soldex-claim.ts`. On 2026-12-24, claims for real wallets were tried out on mainnet and all
+  worked where the wallet had SOL for the fee. **No real claim has been made yet.**
+
 ## Withdrawing
 
 `/withdraw` sends SOL or a coin to any Solana wallet (`pages/Withdraw.tsx`, `lib/withdraw.ts`). It's linked from the account
@@ -164,6 +183,7 @@ Environment Variables accepts several `NAME=value` lines pasted at once.
 | Key | Why |
 |---|---|
 | `JUPITER_API_KEY` | Optional: launchpad names and new coins get Jupiter's own rate limit (it was a Netlify secret) |
+| `HELIUS_API_KEY` | What a wallet holds, for SOL Finder, the portfolio and Withdraw. Save it on both the test and the live deployment: `npx convex env set HELIUS_API_KEY`, then again with `--prod`. It asks for the key, so it never shows in a command |
 | `COINGECKO_API_KEY` | Charts and trades get their own rate limit. Optional since live trades come from Solana: it only makes chart history more reliable. The free limit is a handful of calls a minute, and Convex's cloud shares its address with other apps, so it was refused on the first try (2026-12-24). Visitors' browsers then ask GeckoTerminal themselves, which softens it but doesn't replace the key |
 
 ### Replaced: nothing to move

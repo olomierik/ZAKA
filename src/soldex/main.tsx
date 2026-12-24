@@ -18,6 +18,7 @@ import './soldex.css'
 // The coin page brings the chart library, so it loads when it's first needed.
 const Token = lazy(() => import('./pages/Token').then(m => ({ default: m.Token })))
 const Portfolio = lazy(() => import('./pages/Portfolio').then(m => ({ default: m.Portfolio })))
+const Finder = lazy(() => import('./pages/Finder').then(m => ({ default: m.Finder })))
 const Withdraw = lazy(() => import('./pages/Withdraw').then(m => ({ default: m.Withdraw })))
 const TokenWait = () => <main className="coin coin-wait" role="status" aria-label="Loading coin"><span /><span /></main>
 
@@ -49,6 +50,7 @@ function Shell() {
           <NavLink to="/launchpads">Launchpads</NavLink>
           <NavLink to="/portfolio">Portfolio</NavLink>
           <NavLink to="/watchlist">Watchlist</NavLink>
+          <NavLink to="/claim">SOL Finder</NavLink>
           {official && <Link className="nav-token" to={`/token/${official}`}>Token</Link>}
         </nav>
         {pathname !== '/' && <Search />}
@@ -59,6 +61,7 @@ function Shell() {
         <Route path="/screener" element={<Screener />} />
         <Route path="/launchpads" element={<Launchpads />} />
         <Route path="/portfolio" element={<Suspense fallback={<TokenWait />}><Portfolio /></Suspense>} />
+        <Route path="/claim" element={<Suspense fallback={<TokenWait />}><Finder /></Suspense>} />
         <Route path="/withdraw" element={<Suspense fallback={<TokenWait />}><Withdraw /></Suspense>} />
         <Route path="/watchlist" element={<Watchlist />} />
         <Route path="/token/:mint" element={<Suspense fallback={<TokenWait />}><Token /></Suspense>} />

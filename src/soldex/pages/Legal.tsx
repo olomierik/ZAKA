@@ -44,7 +44,8 @@ export function Privacy() {
         <li><b>Privy</b> runs sign-in and wallets, and may use <b>Cloudflare</b>’s check for bots. Your browser contacts it when any page opens, signed in or not.</li>
         <li><b>WalletConnect</b> links phone wallets to the page.</li>
         <li><b>Jupiter</b> gives trade quotes and coin safety details, and sends trades.</li>
-        <li><b>PublicNode</b> gives access to the Solana network: live trades, balances, and sending your withdrawals.</li>
+        <li><b>PublicNode</b> gives access to the Solana network: live trades, balances, and sending your withdrawals and claims.</li>
+        <li><b>Helius</b> looks up what a wallet holds, for your portfolio and SOL Finder. It gets the wallet address from our server, not from you.</li>
         <li><b>DexScreener</b> gives a coin’s price when you open its page.</li>
         <li><b>GeckoTerminal</b> gives charts and trades when our server can’t, or is slow to.</li>
         <li><b>Image hosts</b> chosen by each coin’s creator supply the coin’s picture.</li>

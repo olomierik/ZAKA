@@ -61,6 +61,13 @@ function Bridge() {
       if (!wallet) throw new Error('This wallet is no longer connected')
       return (await latest.current.signTransaction({ transaction: tx, wallet, chain: 'solana:mainnet' })).signedTransaction
     },
+    signAll: async txs => {
+      const wallet = latest.current.mine.find(m => m.w.address === w.address)?.w
+      if (!wallet) throw new Error('This wallet is no longer connected')
+      const input = (transaction: Uint8Array) => ({ transaction, wallet, chain: 'solana:mainnet' as const })
+      if (txs.length === 1) return [(await latest.current.signTransaction(input(txs[0]))).signedTransaction]
+      return (await latest.current.signTransaction(...txs.map(input))).map(s => s.signedTransaction)
+    },
   })), [key])
 
   useEffect(() => {

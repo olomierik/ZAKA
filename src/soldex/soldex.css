@@ -66,7 +66,7 @@ kbd { font: inherit; font-size: 12px; color: var(--soft); border: 1px solid var(
 .nav { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 24px; height: 56px; padding: 0 var(--pad); background: var(--bg); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 9px; font-size: 18px; font-weight: 750; font-stretch: 118%; }
 .nav nav { display: flex; gap: 20px; }
-.nav nav a { color: var(--mute); font-weight: 550; padding: 17px 0; border-bottom: 2px solid transparent; }
+.nav nav a { white-space: nowrap; color: var(--mute); font-weight: 550; padding: 17px 0; border-bottom: 2px solid transparent; }
 .nav nav a:hover { color: var(--text); }
 .nav nav a.active { color: var(--text); border-color: var(--sun); }
 .nav .search { flex: 0 1 420px; margin-left: auto; }
@@ -409,3 +409,38 @@ button:disabled { cursor: not-allowed; }
 .to-address { display: grid; gap: 6px; color: var(--mute); font-size: 13px; }
 .to-address code { padding: 12px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r); color: var(--text); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; user-select: all; }
 ul.terms { color: var(--soft); }
+/* SOL Finder */
+.finder { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 22px; max-width: 680px; margin: 0 auto; padding: 48px var(--pad) 72px; }
+.finder header { display: grid; gap: 12px; }
+.finder h1 { font-size: clamp(30px, 5.4vw, 46px); font-weight: 750; font-stretch: 112%; letter-spacing: -.01em; }
+.finder header p { max-width: 58ch; color: var(--soft); font-size: 16px; }
+.finder-form { display: flex; gap: 8px; }
+.finder-form label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r); color: var(--mute); }
+.finder-form label:focus-within { border-color: var(--sun); }
+.finder-form input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; font-size: 16px; color: var(--text); }
+.finder-form .btn { min-height: 52px; }
+.finder .btn:disabled { background: var(--raise); border-color: var(--line-2); color: var(--mute); }
+.finder-wait { display: flex; align-items: center; gap: 10px; color: var(--soft); }
+.finder-wait i { width: 16px; height: 16px; border: 2px solid var(--line-2); border-top-color: var(--sun); border-radius: 50%; animation: turn .8s linear infinite; }
+.finder .note { padding: 0; }
+.finder-none { color: var(--soft); font-size: 16px; }
+.found { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 24px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; }
+.found > p { color: var(--soft); }
+.found > strong { color: var(--sun); font-size: clamp(40px, 11vw, 76px); font-weight: 750; font-stretch: 112%; line-height: 1; letter-spacing: -.02em; }
+.found .facts { padding: 6px 0; }
+.found .btn.wide { min-height: 50px; font-size: 16px; }
+.found > img { width: 100%; height: auto; border: 1px solid var(--line-2); border-radius: var(--r); }
+.found .fine { font-size: 13px; }
+.share { display: flex; flex-wrap: wrap; gap: 8px; }
+.finder-how { display: grid; gap: 16px; padding-top: 22px; border-top: 1px solid var(--line); }
+.finder-how h2 { font-size: 20px; }
+.finder-how dl { display: grid; gap: 16px; }
+.finder-how dt { font-weight: 650; }
+.finder-how dd { color: var(--soft); max-width: 66ch; }
+.finder-call { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 32px; padding: 30px var(--pad); border-block: 1px solid var(--line); }
+.finder-call h2 { font-size: 24px; }
+.finder-call p { margin-top: 8px; max-width: 62ch; color: var(--soft); }
+
+/* Five menu items leave no room for the search box beside them on a tablet, so it takes its own row. */
+@media (max-width: 1060px) and (min-width: 721px) { .nav { flex-wrap: wrap; height: auto; gap: 0 16px; } .nav nav { margin-right: auto; } .nav .search { order: 9; flex: 1 0 100%; margin: 0 0 10px; } }
+@media (max-width: 350px) { .nav nav a { font-size: 12px; } }

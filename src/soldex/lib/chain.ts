@@ -67,4 +67,25 @@ export async function simulate(tx: VersionedTransaction, addresses: string[]) {
   ])).value
 }
 
+type Status = { value: ({ err: unknown; confirmationStatus?: string } | null)[] }
+/**
+ * Sends signed bytes, again and again as the same bytes, until Solana confirms them or they can no longer land.
+ * `expired` is only said when they were never seen and their last block has passed; otherwise it's `unknown`.
+ */
+export async function follow(signed: string, signature: string, until: number, ask: typeof rpc = rpc, wait = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<'landed' | 'failed' | 'expired' | 'unknown'> {
+  for (let i = 0; i < 90; i++) {
+    await ask<string>('sendTransaction', [signed, { encoding: 'base64', skipPreflight: true, maxRetries: 0 }]).catch(e => console.warn('not taken, trying again', e))
+    await wait(2_000)
+    const status = await ask<Status>('getSignatureStatuses', [[signature], { searchTransactionHistory: i > 5 }]).then(r => r.value[0], () => undefined)
+    if (status?.err) return 'failed'
+    if (status && status.confirmationStatus !== 'processed') return 'landed'
+    if (status === null && i % 5 === 4 && (await ask<number>('getBlockHeight', [{ commitment: 'finalized' }]).catch(() => 0)) > until) {
+      const last = await ask<Status>('getSignatureStatuses', [[signature], { searchTransactionHistory: true }]).then(r => r.value[0], () => undefined)
+      if (last === null) return 'expired'
+      if (last) return last.err ? 'failed' : 'landed'
+    }
+  }
+  return 'unknown'
+}
+
 export { SOL_MINT }
