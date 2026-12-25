@@ -24,4 +24,6 @@ export const RECORD: Record<Plan, { trades: number; won: number; percent: number
 }
 /** Slower rules on bigger coins, tested and left out (docs/SOLDEX.md, "Slower strategies"). */
 export const SLOW = { coins: 28, rules: 152, since: 2023 }
+/** Changing strategy with the market's mood (reports of 25 December 2026): percent a trade in SOL, each quarter traded unseen. */
+export const MOOD_TEST = { since: 2024, switching: -2.36, staying: -1.53 }
 export const TESTED_ON = { trades: 21_801_882, day: '15 October 2026' }

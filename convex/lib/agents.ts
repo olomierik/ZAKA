@@ -213,6 +213,13 @@ export function shouldEnd(e: Exits, up: number, high: number, minutes: number, p
   return null
 }
 
+/** A price that can't be believed on one look: more than tripled in a minute, or down by two thirds while the money in the coin's
+ *  pool stayed. A real move is still there a minute later; a wrong price isn't. */
+export const strange = (was: { price: number; liquidity: number }, now: { price: number; liquidity: number }) =>
+  was.price > 0 && (now.price > was.price * 3 || (now.price < was.price / 3 && now.liquidity > was.liquidity * 0.9))
+/** An order that has waited longer than this, in minutes, because the crew was away, isn't filled any more. */
+export const LATE = 3
+
 /** A coin's path, one price a minute from the signal on: `path[0]` is the signal's own price. */
 export type Result = { end: End; minutes: number; percent: number }
 /**

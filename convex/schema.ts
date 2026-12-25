@@ -43,6 +43,8 @@ export const signalFields = {
   /** The coin at the signal, for tuning the rules later: percent over 5 minutes and an hour, the hour's trading against the pool, its size. */
   facts: v.optional(v.object({ m5: v.number(), h1: v.number(), turn: v.number(), cap: v.number(), pool: v.number(), age: v.number() })),
 }
+/** The market's mood (lib/agentsReport.ts). */
+export const agentMood = v.object({ mood: v.union(v.literal('calm'), v.literal('lively'), v.literal('nervous'), v.literal('falling')), up: v.number(), move: v.number(), middle: v.number() })
 export const agentFit = v.object({ strategy, steps: v.array(v.number()), best: v.optional(v.number()), last: v.optional(v.object({ mint: v.string(), symbol: v.string(), score: v.number(), at: v.number() })) })
 const { icon: _i, liquidity: _l, marketCap: _m, ...callFields } = signalFields
 
@@ -95,6 +97,11 @@ export default defineSchema({
     copiers: v.optional(v.number()),
     // How many trading wallets follow it with real money.
     lives: v.optional(v.number()),
+    // Why Risk Manager said no today, and a change to its rules that waits for its owner's yes (only when it doesn't learn by itself).
+    no: v.optional(v.array(v.object({ why: v.string(), n: v.number() }))),
+    // How the wallet did the day before.
+    before: v.optional(v.object({ day: v.string(), percent: v.number(), no: v.number() })),
+    idea: v.optional(v.object({ at: v.number(), settings: agentSettings, note: v.string(), version: v.number() })),
     recent: v.array(v.object({ mint: v.string(), at: v.number() })), notes: v.array(v.object({ at: v.number(), text: v.string() })), createdAt: v.number(),
   }).index('by_owner', ['owner']).index('by_running', ['running']).index('by_gain', ['gain']).index('by_name', ['nameKey']),
   // Copies of an agent (copies.ts): a person's own pretend wallet, and its share of each trade the agent made.
@@ -140,11 +147,13 @@ export default defineSchema({
     signalPrice: v.number(), sol: v.number(), units: v.number(), paid: v.number(), best: v.number(), price: v.number(), liquidity: v.number(), marketCap: v.number(), poolThen: v.optional(v.number()),
     // Percent it would make if sold now, after costs, and the most it has been.
     up: v.optional(v.number()), high: v.optional(v.number()),
+    // The last price looked wrong (`strange`): it's believed if it's still there a minute later.
+    odd: v.optional(v.boolean()),
     ended: v.optional(v.union(v.literal('take'), v.literal('stop'), v.literal('trail'), v.literal('time'), v.literal('pool'))),
     got: v.optional(v.number()), profit: v.optional(v.number()), fee: v.optional(v.number()), percent: v.optional(v.number()),
   }).index('by_state', ['state']).index('by_agent_at', ['agent', 'at']),
   // Every signal, traded or not, with what the coin did in the hours after: what the agents learn from.
-  agentCalls: defineTable({ ...callFields, cost: v.number(), rules: v.optional(agentSettings), at: v.number(), done: v.boolean(), tries: v.optional(v.number()), path: v.optional(v.array(v.number())) })
+  agentCalls: defineTable({ ...callFields, mood: v.optional(agentMood), cost: v.number(), rules: v.optional(agentSettings), at: v.number(), done: v.boolean(), tries: v.optional(v.number()), path: v.optional(v.array(v.number())) })
     .index('by_done_at', ['done', 'at']).index('by_mint_strategy_at', ['mint', 'strategy', 'at']).index('by_strategy_done_at', ['strategy', 'done', 'at']),
   // Each strategy's record on live prices: what every signal made under the rules in force when it came. `luck` is the
   // same for a random coin bought at the same minute and sold by the same rules.
@@ -179,6 +188,7 @@ export default defineSchema({
     today: v.object({ looks: v.number(), refused: v.number(), signals: v.number(), vetoes: v.number(), buys: v.number(), sells: v.number() }),
     // For each strategy: how many coins were left after each of its rules this minute, the best score, and the last coin that fit.
     fits: v.optional(v.array(agentFit)),
+    mood: v.optional(agentMood),
   }),
   agentMemory: defineTable({
     coins: v.array(v.string()), seen: v.array(v.object({ mint: v.string(), why: v.string() })),

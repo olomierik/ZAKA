@@ -8,6 +8,7 @@ import { cleanName, pathOf, seenPath, short, snapsOf, solPriceOf, together } fro
 import { DEFAULTS, RECORD } from '../convex/lib/agentsSettings'
 import { SOL_MINT } from '../convex/lib/market'
 import { signalsOf, trades, type Bar } from './backtest-agents'
+import { dayLines, decision, moodOf, tally, wentWrong, type Done } from '../convex/lib/agentsReport'
 
 let fails = 0
 const check = (ok: boolean, msg: string) => { if (!ok) fails++; console.log(ok ? '  ✓' : '  ✗', msg) }
@@ -198,6 +199,28 @@ console.log('feed')
   const raw = { data: { attributes: { ohlcv_list: [[600, 1, 1, 1, 3, 1], [480, 1, 1, 1, 2, 1], [360, 1, 1, 1, 1, 1]] } } }
   check(JSON.stringify(pathOf(raw, 7, 5)) === '[1,2,2,3,3]' && pathOf(raw, 2, 5) === null, 'a coin’s path keeps the last price through quiet minutes, and is never made up')
   check(cleanName('  Night   Owl ') === 'Night Owl' && !cleanName('x') && !cleanName('<b>hi</b>') && !cleanName('a\u202Eb') && !cleanName('https://x.com') && !cleanName('a'.repeat(21)), 'names are plain words: no markup, links or hidden characters')
+}
+
+console.log('the day’s report')
+{
+  const coin = (h1: number, age = 600): Snap => ({ mint: 'm', symbol: 'S', price: 1, m5: 0, h1, vol5: 1, vol60: 1, liquidity: 1, marketCap: 1, age })
+  const market = (l: number[]) => moodOf(l.map(h => coin(h)))
+  check(market([1, -2, 3, 1, -1, 2, 0, 1, -3, 2])?.mood === 'calm' && market([6, -7, 8, 5, -9, 6, 7, 5, -6, 8])?.mood === 'lively' && market([20, -15, 30, 12, -2, 14, 25, -18, 40, 11])?.mood === 'nervous' && market([-9, -12, -30, -8, -10, -20, -9, 4, -15, -11])?.mood === 'falling', 'four moods, told apart by how far the middle coin moved')
+  check(market([1, 2, 3]) === null && moodOf(Array.from({ length: 20 }, () => coin(50, 10))) === null && market([5, 5, 5, 5, 5, -5, -5, -5, -5, 0])?.up === 50, 'too few coins, or only brand-new ones, say nothing')
+  const done = (percent: number, ended: Done['ended'], symbol = 'COIN'): Done => ({ symbol, percent, ended, closedAt: 1 })
+  const lines = dayLines({ today: -3.21, ever: 4, done: [done(12, 'take', 'UP'), done(-25.4, 'stop', 'DOWN')], open: [{ symbol: 'A', now: 3 }, { symbol: 'B' }], no: [{ why: 'already holding 4 coins', n: 9 }, { why: 'resting after 4 losses in a row', n: 1 }] })
+  check(lines.join(' ') === 'Its wallet moved −3.2% today, and +4.0% since it began. Just holding SOL would be 0%. It finished 2 trades and won 1. Best: UP +12.0%. Worst: DOWN −25.4%, it hit its stop. It’s holding A +3.0%, B (buying). Risk Manager said no 10 times, most often because it was already holding 4 coins.', 'reads like a person wrote it: ' + lines.join(' '))
+  check(dayLines({ today: -0.001, ever: 0, done: [], open: [], no: [] }).join(' ') === 'Its wallet moved 0.0% today, and 0.0% since it began. Just holding SOL would be 0%. It finished no trades today.', 'a quiet day is said to be one')
+  const purse = { cash: 1, worth: 1, peak: 1, dayStart: 1, day: '', open: [] as { mint: string }[], losses: 0, lastLossAt: 0, recent: [] as { mint: string; at: number }[] }, s = DEFAULTS.rebound
+  const whys = [hold({ ...purse, open: [{ mint: 'a' }] }, s, 'a', 0), hold({ ...purse, open: ['b', 'c', 'd', 'e'].map(mint => ({ mint })) }, s, 'a', 0), hold({ ...purse, recent: [{ mint: 'a', at: 0 }] }, s, 'a', 1), hold({ ...purse, worth: 0.6 }, s, 'a', 0), hold({ ...purse, worth: 0.8, dayStart: 1 }, s, 'a', 0), hold({ ...purse, losses: 4, lastLossAt: 0 }, s, 'a', 1), 'too little SOL to spend']
+  const said = whys.map(why => dayLines({ today: 0, ever: 0, done: [], open: [], no: [{ why: why!, n: 1 }] }).pop()!)
+  check(whys.every(Boolean) && said.every(x => /^Risk Manager said no 1 time: it (was|had) .+[a-z%n]\.$/.test(x)) && new Set(said).size === 7, 'every reason to say no reads as a sentence: ' + said.map(x => x.slice(29)).join(' '))
+  check(JSON.stringify(tally(tally(tally([], 'a'), 'b'), 'a')) === '[{"why":"a","n":2},{"why":"b","n":1}]', 'the no’s are counted by reason')
+  const wrong = wentWrong([done(-25, 'stop'), done(-24, 'stop'), done(-3, 'time'), done(11, 'take')])
+  check(wrong === 'Of its last 4 trades, 3 lost. 2 of those hit the stop, which is 94% of what was lost, −24.5% each on average. With so few trades that can still be chance.', 'what the losses had in common: ' + wrong)
+  check(wentWrong([done(-5, 'stop'), done(-5, 'stop')]) === null && wentWrong([done(0, 'time'), done(0, 'time'), done(0, 'time')]) === null, 'not said of two losses, or of three that lost nothing')
+  const d = (o: object) => decision({ running: true, trades: 50, idea: false, ...o })
+  check(/yes or no/.test(d({ idea: true })) && /Start it again/.test(d({ running: false, stopped: 'x', idea: true })) && /Let it reach 30/.test(d({ trades: 3 })) && d({}) === 'Nothing to decide today.', 'one thing to decide, or nothing')
 }
 
 console.log(fails ? `\n${fails} failed` : '\nAll passed')

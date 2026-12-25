@@ -336,9 +336,9 @@ money only follows these trades, in code of its own: see "Live trading" below.
   push of everyone's order. 5% of each winning trade's profit is kept (`settle`), nothing of a loss. A copy down 30% from its best
   stops; stopping never sells, it only takes no new trades; when an agent is deleted its copies sell and stop. Five copies a
   person, 300 an agent. Pretend like the rest.
-- **Learning:** every signal is kept, traded or not, with the coin's next three hours (`readCalls`). Daily, `review` tries other
+- **Learning:** every signal is kept, traded or not, with the coin's next three hours (`readCalls`). Daily, `review` looks at every running agent and tries other
   stops, holds and scores on the older 60% of them and keeps one only if it also wins on the newer 40%. It never changes the
-  target or the size.
+  target or the size. An agent with learning off keeps its rules: the change waits on its page (`agents.idea`) for its owner's yes or no (`decide`).
 - **Proof meter:** `agentProof` keeps what every signal made under the house rules in force when it came, and `proof()` checks it
   against `PASS`: 300 trades, 28 days, a profit after costs, factor 1.2, no loss without the best 5%, drop under 20%. Six out of
   six is what the pages call proven. The owner chose on 25 December 2026 to open live trading before any strategy is, so the pages
@@ -375,6 +375,16 @@ money only follows these trades, in code of its own: see "Live trading" below.
   A signal with a hole in them is asked of GeckoTerminal after 5 hours (`readCalls`): one question for all of a coin's signals (`together`), 4 seconds
   apart, and a refusal stops the round without counting against a signal. Before 25 December 2026 everything came from there, a refusal
   counted as a try, and most signals were given up on. `npx convex run agents:askAgain` puts those back in line.
+- **Daily report (`convex/lib/agentsReport.ts`, `reportOf`):** each agent's page says in plain sentences how its day went (UTC), what its losses had in common,
+  what Risk Manager refused most (`agents.no`) and the one thing its owner has to decide. Written from its own records, no AI. The connector's `check_agent` gives the same.
+- **The market's mood (`moodOf`):** calm, lively, nervous or falling hard, from how far the middle coin moved in the hour. Scout says it, and each signal keeps it
+  (`agentCalls.mood`) so it can be judged later. **Nothing trades on it.** Tested 25 December 2026 on hourly prices of the bigger coins since 2023, picking the rules each quarter from the past only:
+  switching strategy with the mood lost 2.36% a trade over 456 trades, keeping one strategy lost 1.53% over 270. Not buying while SOL falls hard
+  helped in one half and hurt in the other. One day of pump.fun trades can't show it either: the mood hardly changed that day.
+- **When things break (`agents.tick`):** `bun scripts/test-soldex-crew.ts` runs the crew's real minute on a database in memory and breaks it on purpose.
+  - **A price past belief** (`strange`: over 3 times up in a minute, or down by two thirds with the pool's money still there) is looked at once more before anything is sold at it.
+  - **After an outage** a coin without a price isn't written off for the time nobody looked, a buy older than `LATE` minutes is dropped and its money returned, and a missed stop sells at today's price.
+  - **A minute that comes late** (prices over 90 seconds old, or older than the last look) is left out.
 - **Track record:** an agent's page shows how long it has run, finished trades, versions, its worst run of losses (`agents.worst`) and the run to
   expect in 100 trades (`streakIn`). The share that wins comes from its own trades after 30, else its strategy's live signals, else `RECORD`.
 - **Weekly tournament (`convex/tournament.ts`, `lib/tournament.ts`, `/agents/tournament`):** a person enters one agent and it's measured from that moment, in percent.

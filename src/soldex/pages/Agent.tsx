@@ -50,6 +50,7 @@ export function Agent() {
         </dl>
       </header>
       <AgentLines lines={[{ name: a.name, color: LINE_COLORS[a.strategy], points: a.points, worth: a.worth, start: a.start }]} now={Math.floor(now / 60_000) * 60_000} />
+      <Today a={a} now={now} />
       <Trust a={a} now={now} />
       <Looking a={a} now={now} />
       {a.strategy !== 'random' && <div className="money" ref={box}>
@@ -82,7 +83,7 @@ export function Agent() {
           </dl>
           <h2>What it learned</h2>
           {a.notes.length ? <ul className="agent-notes">{a.notes.map(n => <li key={n.at}>{n.text}<small>{age(n.at, now)} ago</small></li>)}</ul>
-            : <p className="fine">{a.learns ? 'Nothing yet. It needs about 60 finished signals before it changes anything.' : 'Learning is off.'}</p>}
+            : <p className="fine">{a.learns ? 'Nothing yet. It needs about 60 finished signals before it changes anything.' : 'It asks before it changes anything.'}</p>}
         </section>
       </div>
     </main>
@@ -100,6 +101,38 @@ function Compete({ id, name, running }: { id: Id<'agents'>; name: string; runnin
       <Trophy size={20} aria-hidden />
       <p>{!e ? <><b>Put {name} in the weekly tournament.</b> It’s free, with pretend money.</> : e.row.agent === id ? <><b>{name} is in the weekly tournament.</b> {e.row.place ? `${nth(e.row.place)} of ${e.placed}, ` : ''}{signed(e.row.percent)} since it entered.</> : <><b>{e.row.name} is your agent in the tournament.</b> You can enter {name} next time.</>}</p>
       {!e ? <EnterButton id={id} name={name} label="Enter it" /> : <Link className="btn small" to="/agents/tournament">{e.row.agent === id ? 'Get its card' : 'Standings'}</Link>}
+    </section>
+  )
+}
+
+/** The day in plain sentences, what its losses had in common, and for its owner the one thing to decide. */
+function Today({ a, now }: { a: NonNullable<FunctionReturnType<typeof api.agents.one>>; now: number }) {
+  const decide = useMutation(api.agents.decide)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const r = a.report
+  const say = async (yes: boolean) => {
+    setBusy(true)
+    setProblem('')
+    try { await decide({ id: a.id, yes }) } catch (e) { console.error('no answer saved', e); setProblem('That wasn’t saved. Try again.') }
+    finally { setBusy(false) }
+  }
+  return (
+    <section className="today" aria-labelledby="today">
+      <h2 id="today">Today’s report</h2>
+      <ul>{r.lines.map(l => <li key={l}>{l}</li>)}</ul>
+      {r.before && <p>Yesterday: {signed(r.before.percent)}, with {r.before.trades ? `${r.before.won} of ${r.before.trades} trades won` : 'no finished trades'}.</p>}
+      {r.wrong && <><h3>What its losses had in common</h3><p>{r.wrong}</p></>}
+      {a.mine && a.strategy !== 'random' && (r.idea ? (
+        <div className="today-idea">
+          <h3>Do you want this change?</h3>
+          <p>{r.idea.note}.</p>
+          <p className="fine">Found {age(r.idea.at, now)} ago in this strategy’s recent signals. It did better there, which doesn’t mean it will again.</p>
+          <div><button className="btn primary small" disabled={busy} onClick={() => void say(true)}>Change it</button><button className="btn small" disabled={busy} onClick={() => void say(false)}>Leave it as it is</button></div>
+        </div>
+      ) : <p className="today-decide">{r.decide}</p>)}
+      {problem && <p className="problem" role="alert">{problem}</p>}
+      <p className="fine">Days start at midnight UTC. Written from its own records.</p>
     </section>
   )
 }
@@ -179,7 +212,7 @@ function Controls({ id, running, learns, settings }: { id: Id<'agents'>; running
       <div className="row">
         <button className="btn small" onClick={() => act(() => change({ id, running: !running }))}>{running ? 'Stop trading' : 'Start trading'}</button>
         <button className="btn small" aria-expanded={!!draft} onClick={() => setDraft(d => (d ? null : settings))}>{draft ? 'Keep the old rules' : 'Change its rules'}</button>
-        <button className="btn small" aria-pressed={learns} onClick={() => act(() => change({ id, learns: !learns }))}>Learning: {learns ? 'on' : 'off'}</button>
+        <button className="btn small" aria-pressed={learns} onClick={() => act(() => change({ id, learns: !learns }))}>{learns ? 'Learns by itself' : 'Asks before it learns'}</button>
         <button className="btn small" onClick={() => (sure ? act(async () => { await remove({ id }); go('/agents') }) : setSure(true))} onBlur={() => setSure(false)}>{sure ? 'Delete it and its trades?' : 'Delete'}</button>
       </div>
       {draft && <><Knobs value={draft} onChange={setDraft} /><button className="btn primary small" onClick={() => act(async () => { await change({ id, settings: draft }); setDraft(null) })}>Save rules</button></>}

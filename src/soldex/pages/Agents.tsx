@@ -7,7 +7,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import { FEW, LIMITS, PASS, PROFIT_FEE, STARTS, STRATEGIES, STRATEGY_NAMES, type Plan, type Settings } from '../../../convex/lib/agents'
-import { DEFAULTS, RECORD, SLOW, TESTED_ON } from '../../../convex/lib/agentsSettings'
+import { MOOD_WORDS } from '../../../convex/lib/agentsReport'
+import { DEFAULTS, MOOD_TEST, RECORD, SLOW, TESTED_ON } from '../../../convex/lib/agentsSettings'
 import { AgentLines, LINE_COLORS } from '../components/AgentLines'
 import { Bot, CREW, Face, type Who } from '../components/AgentFace'
 import { Change, Icon } from '../components/Bits'
@@ -55,6 +56,7 @@ export function Agents() {
         <Feed log={room?.log} now={now} />
       </div>
       <Proof board={board} />
+      <Risks />
       <Ranking board={board} live={live} now={now} />
       <Make ready={!!room && !!board} />
     </main>
@@ -125,18 +127,18 @@ function Floor({ room }: { room?: Room }) {
     scout: [t?.looks ?? 0, 'looks at the market today'], guard: [t?.refused ?? 0, 'refusals today'], analyst: [t?.signals ?? 0, 'signals today'], risk: [t?.vetoes ?? 0, 'vetoes today'], trader: [(t?.buys ?? 0) + (t?.sells ?? 0), 'orders filled today'],
   }
   const idle: Record<Who, string> = {
-    scout: room ? `Watching ${room.watching} coins right now` : 'Looking for coins…', guard: room ? `${room.refusedNow} of ${room.watching} refused right now` : 'Waiting for coins…',
+    scout: room ? `Watching ${room.watching} coins right now.${room.mood ? ` The market is ${MOOD_WORDS[room.mood.mood]}: ${room.mood.up}% of them are up this hour.` : ''}` : 'Looking for coins…', guard: room ? `${room.refusedNow} of ${room.watching} refused right now` : 'Waiting for coins…',
     analyst: 'No setup worth a trade yet', risk: 'Nothing to decide yet', trader: 'No orders yet',
   }
   return (
     <ol className="floor" aria-label="The five agents">
-      {CREW.map(({ who, name, role, job }) => {
+      {CREW.map(({ who, name, role, job, never }) => {
         const e = who === 'scout' ? undefined : last[who], busy = who === 'scout' ? looking : active?.who === who
         return (
           <li key={who} className={`station s-${who}` + (busy ? ' busy' : '')}>
             <div className="station-bot"><Bot who={who} busy={busy} /></div>
             <div className="station-who"><h2>{name}</h2><p>{role}</p></div>
-            <p className="station-job">{job}</p>
+            <p className="station-job">{job}<span>{never}</span></p>
             <div className="station-say" key={e?.id ?? idle[who]}>
               {e?.symbol && <Link to={`/token/${e.mint}`}><Icon src={e.icon} symbol={e.symbol} size={18} />{e.symbol}</Link>}
               <span className={e?.tone}>{e?.text ?? idle[who]}</span>
@@ -256,8 +258,26 @@ function Proof({ board }: { board?: Board }) {
           <tbody>{STRATEGIES.map(s => <tr key={s}><th scope="row"><i style={{ background: LINE_COLORS[s] }} />{STRATEGY_NAMES[s]}</th><td>{RECORD[s].trades}</td><td>{RECORD[s].won}%</td><td><Change n={RECORD[s].percent} /></td></tr>)}</tbody>
         </table>
         <p>We tested slower rules too, on hourly prices of {SLOW.coins} bigger Solana coins since {SLOW.since}: buying breakouts, dips, crashes and steady climbs, and holding for days. We tried {SLOW.rules} of them. The ones that did best up to March 2025 all lost or only broke even after it, counted in SOL and after costs, so none is offered here.</p>
+        <p>And we tried changing strategy with the market’s mood, quarter by quarter since {MOOD_TEST.since}, on prices the rules hadn’t seen. Switching lost {Math.abs(MOOD_TEST.switching)}% a trade, and staying with one strategy lost {Math.abs(MOOD_TEST.staying)}%. So Scout tells you the mood, and nobody trades on it.</p>
         <p className="fine">Trades from <a className="link" href="https://huggingface.co/datasets/pumpdatafun/pump-fun-trades-sample" target="_blank" rel="noopener noreferrer">pumpdata.fun’s free day</a>, CC BY 4.0. Settings were picked on half the coins and judged on the other half, except Quick scalp’s, which count both.</p>
       </details>
+    </section>
+  )
+}
+
+const RISKS: [string, string][] = [
+  ['The strategies may not work', 'None has passed all six checks. That’s why every result here is shown next to luck, and why agents start with pretend money.'],
+  ['A good start can be luck', `Under ${FEW} finished trades a result says almost nothing. The page of each agent tells you how much to trust it.`],
+  ['A coin can fall faster than an agent can sell', `They look once a minute, so a stop at 25% can end at 60%. One trade never takes more than ${LIMITS.size[1]}% of the money, and an agent ${LIMITS.drop}% under its best stops itself.`],
+  ['Prices can be wrong or missing', 'A price that jumps past belief is looked at again before anyone trades on it. A minute that arrives late is thrown away.'],
+  ['The crew can go down', 'Nobody sells for you while it’s down. When it’s back, old orders are cancelled and open trades are sold at the price of that moment, not the one you hoped for.'],
+]
+/** What can go wrong, in plain words, and what's done about it. */
+function Risks() {
+  return (
+    <section className="fails" aria-labelledby="fails">
+      <h2 id="fails">How this could fail</h2>
+      <dl>{RISKS.map(([what, so]) => <div key={what}><dt>{what}</dt><dd>{so}</dd></div>)}</dl>
     </section>
   )
 }
@@ -351,7 +371,7 @@ function Make({ ready }: { ready: boolean }) {
         </fieldset>
         <StartWith value={usd} onChange={setUsd} name="usd" />
         <details><summary>Change its rules</summary><Knobs value={settings} onChange={setSettings} /></details>
-        <label className="tick"><input type="checkbox" checked={learns} onChange={e => setLearns(e.target.checked)} /><span><b>Let it learn.</b> Once a day it may change when it sells, if that did better on newer signals. Your profit target stays yours.</span></label>
+        <label className="tick"><input type="checkbox" checked={learns} onChange={e => setLearns(e.target.checked)} /><span><b>Let it learn.</b> Once a day it may change when it sells, if that did better on newer signals. Your profit target stays yours. With this off, it asks you first.</span></label>
         {problem && <p className="problem" role="alert">{problem}</p>}
         <button className="btn primary" disabled={busy}>{busy ? 'Making it…' : signedIn ? 'Make this agent' : 'Sign in to make it'}</button>
         <p className="fine">SOLSENSE keeps {PROFIT_FEE}% of the profit on each winning trade, pretend in simulation and real when LIVE. No agent can touch your everyday wallet.</p>

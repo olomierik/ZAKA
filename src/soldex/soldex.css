@@ -592,6 +592,7 @@ ul.terms { color: var(--soft); }
 .agents .station-who h2 { font-size: 22px; font-weight: 750; font-stretch: 112%; }
 .station-who p { color: var(--me); font-weight: 600; font-size: 13px; }
 .station-job { color: var(--mute); font-size: 13px; }
+.station-job span { display: block; margin-top: 3px; color: var(--soft); }
 .station-say { align-self: start; display: grid; gap: 5px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 2px var(--r) var(--r); font-size: 13px; animation: say .35s ease-out; }
 .station.busy .station-say { border-color: color-mix(in oklab, var(--me) 60%, var(--line)); }
 @keyframes say { from { opacity: 0; transform: translateY(6px); } }
@@ -656,6 +657,18 @@ ul.terms { color: var(--soft); }
 .versus { display: grid; gap: 4px; padding-top: 10px; color: var(--soft); font-size: 13.5px; }
 .versus small { color: var(--mute); }
 .versus b { color: var(--text); font-weight: 600; }
+.today { display: grid; justify-items: start; gap: 14px; }
+.today ul { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.today li, .today > p:not(.fine):not(.problem) { max-width: 68ch; color: var(--soft); overflow-wrap: anywhere; }
+.today li:first-child, .today > .today-decide:not(.fine) { color: var(--text); }
+.today h3 { margin: 6px 0 -6px; font-size: 15px; }
+.today-idea { display: grid; justify-items: start; gap: 10px; width: min(640px, 100%); padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.today-idea h3 { margin: 0; }
+.today-idea div { display: flex; flex-wrap: wrap; gap: 8px; }
+.fails { display: grid; gap: 18px; padding: 32px var(--pad) 8px; }
+.fails dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 20px 40px; margin: 0; }
+.fails dt { font-weight: 650; }
+.fails dd { margin: 5px 0 0; max-width: 52ch; color: var(--soft); font-size: 14.5px; }
 .trust { display: grid; gap: 14px; }
 .trust > p { max-width: 68ch; }
 .trust > p:not(.fine) { color: var(--soft); }
@@ -679,7 +692,7 @@ ul.terms { color: var(--soft); }
 .checks b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .proof-past { justify-self: start; width: min(640px, 100%); }
 .proof-past summary, .real summary { cursor: pointer; }
-.proof-past[open] { display: grid; gap: 12px; }
+.proof-past > * + * { margin-top: 12px; }
 .starts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
 .starts legend { padding: 0 0 6px; color: var(--mute); font-size: 13px; }
 .starts label { display: grid; place-items: center; min-width: 76px; height: 44px; padding: 0 16px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r); font-weight: 600; cursor: pointer; }

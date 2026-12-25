@@ -17,6 +17,7 @@ import type * as http from "../http.js";
 import type * as launches from "../launches.js";
 import type * as lib_agents from "../lib/agents.js";
 import type * as lib_agentsFeed from "../lib/agentsFeed.js";
+import type * as lib_agentsReport from "../lib/agentsReport.js";
 import type * as lib_agentsSettings from "../lib/agentsSettings.js";
 import type * as lib_claim from "../lib/claim.js";
 import type * as lib_connector from "../lib/connector.js";
@@ -53,6 +54,7 @@ declare const fullApi: ApiFromModules<{
   launches: typeof launches;
   "lib/agents": typeof lib_agents;
   "lib/agentsFeed": typeof lib_agentsFeed;
+  "lib/agentsReport": typeof lib_agentsReport;
   "lib/agentsSettings": typeof lib_agentsSettings;
   "lib/claim": typeof lib_claim;
   "lib/connector": typeof lib_connector;

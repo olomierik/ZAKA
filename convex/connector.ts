@@ -86,7 +86,7 @@ const find = async (ctx: MutationCtx, owner: string, w: Wish) => {
 const pageOf = (a: { _id: string }) => `${SITE}/agents/${a._id}`
 
 async function shown(ctx: MutationCtx, a: Doc<'agents'>) {
-  const d = await detail(ctx, a), usd = (sol: number) => one(sol * d.solUsd, 2), l = d.looking
+  const d = await detail(ctx, a, tame), usd = (sol: number) => one(sol * d.solUsd, 2), l = d.looking
   const plan = d.strategy as Plan, own = marks(d.trades.filter(t => t.state === 'closed').map(t => t.percent ?? 0))
   const luck = marks((await ctx.db.query('agentProof').withIndex('by_strategy', q => q.eq('strategy', plan)).unique())?.luck?.percents ?? [])
   return {
@@ -101,6 +101,8 @@ async function shown(ctx: MutationCtx, a: Doc<'agents'>) {
       why_not_buying_now: l.block ?? (!l.fit ? undefined : (l.fit.best ?? 0) >= d.settings.minScore ? 'A coin fits right now. It buys within a minute, unless it holds that coin or has just traded it.' : 'Waiting for a coin that passes every rule below and scores high enough.'),
       coins_this_minute: { watched: l.watching, passed_safety_checks: l.safe, ...(l.fit ? { then_left_after_each_rule: Object.fromEntries(RULES[plan].map((r, i) => [r.say, l.fit!.steps[i]])), best_score_now: l.fit.best ?? 'no coin fits', score_it_needs: d.settings.minScore } : {}) },
     } : {}),
+    today_so_far: d.report.lines, ...(d.report.before ? { yesterday: d.report.before } : {}), ...(d.report.wrong ? { what_its_losses_had_in_common: d.report.wrong } : {}),
+    what_its_owner_has_to_decide: d.report.decide, ...(d.report.idea ? { suggested_change: `${d.report.idea.note}. The owner says yes or no on its page.` } : {}), ...(d.mood ? { market_mood: d.mood } : {}),
     rules: rulesOf(d.settings), learns_by_itself: d.learns, versions_of_its_rules_so_far: d.version, what_it_learned: d.notes.slice(0, 3).map(n => n.text),
     longest_losing_streak: d.worst, ...(d.streak ? { losing_streak_to_expect_in_100_trades: d.streak.losses } : {}),
     ...(a.lives ? { real_money: 'Someone follows this agent with real money, so it can only be changed on its page.' } : {}),

@@ -3,12 +3,12 @@
 import type { ReactNode } from 'react'
 
 export type Who = 'scout' | 'guard' | 'analyst' | 'risk' | 'trader'
-export const CREW: { who: Who; name: string; role: string; job: string }[] = [
-  { who: 'scout', name: 'Iris', role: 'Scout', job: 'Finds the busiest graduated coins' },
-  { who: 'guard', name: 'Bastion', role: 'Guard', job: 'Refuses the dangerous ones' },
-  { who: 'analyst', name: 'Sigma', role: 'Analyst', job: 'Scores what’s left out of 100' },
-  { who: 'risk', name: 'Keel', role: 'Risk Manager', job: 'Sets the size, or says no' },
-  { who: 'trader', name: 'Volt', role: 'Trader', job: 'Buys, watches and sells' },
+export const CREW: { who: Who; name: string; role: string; job: string; never: string }[] = [
+  { who: 'scout', name: 'Iris', role: 'Scout', job: 'Finds the busiest graduated coins', never: 'Never picks a coin to buy' },
+  { who: 'guard', name: 'Bastion', role: 'Guard', job: 'Refuses the dangerous ones', never: 'Never lets one through for a high score' },
+  { who: 'analyst', name: 'Sigma', role: 'Analyst', job: 'Scores what’s left out of 100', never: 'Never decides how much to spend' },
+  { who: 'risk', name: 'Keel', role: 'Risk Manager', job: 'Sets the size, or says no', never: 'Never goes past an agent’s limits' },
+  { who: 'trader', name: 'Volt', role: 'Trader', job: 'Buys, watches and sells', never: 'Never buys without the Risk Manager’s yes' },
 ]
 
 const Frame = ({ size, busy, tone, children }: { size: number; busy?: boolean; tone: string; children: ReactNode }) => (
