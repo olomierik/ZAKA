@@ -162,7 +162,7 @@ class World {
     const call = (ref: any, args: any) => this.run(getFunctionName(ref), args)
     return { db: this.db, auth: { getUserIdentity: async () => this.user }, runMutation: call, runQuery: call, scheduler: { runAfter: async (_: number, ref: any, args: any) => { this.jobs.push({ name: getFunctionName(ref), args }) } } }
   }
-  async run(name: string, args: any = {}) { const [file, fn] = name.split(':'); return await (modules[file] as any)[fn]._handler(this.ctx(), args) }
+  async run(name: string, args: any = {}) { const [file, fn] = name.split(':'), f = (modules[file] as any)[fn], go = () => f._handler(this.ctx(), args); return f.isAction ? await go() : await still(go) }
   /** Runs what was scheduled, until nothing is left. Trades waiting for another try get it at once. */
   async settle(rounds = 1) {
     for (let i = 0; i < rounds; i++) {
@@ -172,6 +172,13 @@ class World {
       if (i + 1 < rounds) { for (const t of this.db.all('liveTrades')) if (t.state !== 'open') t.next = 0; await this.run('live:watch') }
     }
   }
+}
+/** Convex holds the clock still while a query or a mutation runs, so this does too. */
+const clock = Date.now
+let held = 0
+async function still<T>(work: () => Promise<T>): Promise<T> {
+  if (!held++) { const at = clock(); Date.now = () => at }
+  try { return await work() } finally { if (!--held) Date.now = clock }
 }
 const modules: Record<string, unknown> = { live: await import('../convex/live'), liveTrader: await import('../convex/liveTrader') }
 let world!: World
