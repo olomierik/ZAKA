@@ -3,7 +3,7 @@
 import { v } from 'convex/values'
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import type { Doc, Id } from './_generated/dataModel'
-import { buyPrice, copySizes, costOf, LIMITS, NETWORK_FEE, sellPrice, settle, STARTS } from './lib/agents'
+import { buyPrice, copySizes, costOf, LIMITS, NETWORK_FEE, NO_LUCK, sellPrice, settle, STARTS } from './lib/agents'
 
 /** Copies one person may have, and copies of one agent, so that following a trade always fits in one step. */
 const PER_PERSON = 5
@@ -150,6 +150,7 @@ export const start = mutation({
     if (!user) throw new Error('Sign in to copy an agent')
     const owner = user.tokenIdentifier, a = await ctx.db.get(agent), solUsd = (await ctx.db.query('agentCrew').first())?.solUsd
     if (!a) return { problem: 'This agent isn’t here any more' }
+    if (a.settings.strategy === 'random') return { problem: NO_LUCK }
     if (a.owner === owner) return { problem: 'This is your own agent. It already trades for you.' }
     if (!solUsd) return { problem: 'The agents are just waking up. Try again in a minute.' }
     const had = await ctx.db.query('agentCopies').withIndex('by_owner_agent', q => q.eq('owner', owner)).take(PER_PERSON)

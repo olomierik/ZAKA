@@ -1,10 +1,11 @@
 // One agent: how it's doing, every trade with why it was made and how it ended, and what it has learned.
 import { useMutation, useQuery } from 'convex/react'
+import type { FunctionReturnType } from 'convex/server'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
-import { END_WORDS, STRATEGY_NAMES, type Settings } from '../../../convex/lib/agents'
+import { END_WORDS, RULES, STRATEGY_NAMES, type Settings } from '../../../convex/lib/agents'
 import { AgentLines, LINE_COLORS } from '../components/AgentLines'
 import { Face } from '../components/AgentFace'
 import { Change, Icon } from '../components/Bits'
@@ -13,7 +14,7 @@ import { LivePanel, MoneySwitch, useArrive, type Money } from '../components/Liv
 import { useAccount } from '../lib/account'
 import { age } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
-import { Checks, Knobs, type Proofs } from './Agents'
+import { Checks, Knobs, Versus, type Proofs } from './Agents'
 
 export function Agent() {
   const { id = '' } = useParams()
@@ -34,23 +35,24 @@ export function Agent() {
         <Face n={a.face} size={104} busy={a.running} />
         <div>
           <h1>{a.name}</h1>
-          <p>{STRATEGY_NAMES[a.strategy]}, {a.running ? `trading for ${age(a.createdAt, now)}` : a.stopped ?? 'stopped'}. These numbers are its simulation.</p>
+          <p>{STRATEGY_NAMES[a.strategy]}, {a.running ? `trading for ${age(a.createdAt, now)}` : a.stopped ?? 'stopped'}. {a.strategy === 'random' ? 'It buys coins at random, so you can see what luck alone would do.' : 'These numbers are its simulation.'}</p>
         </div>
         <dl>
           <div><dt>Wallet</dt><dd>{a.worth.toFixed(3)} SOL{a.solUsd > 0 && <small> ${(a.worth * a.solUsd).toFixed(2)}</small>}</dd></div>
           <div><dt>Result</dt><dd><Change n={a.gain} /></dd></div>
           <div><dt>Trades won</dt><dd>{a.won} of {a.count}</dd></div>
-          <div><dt>Copies</dt><dd>{a.copiers}{a.lives > 0 && <small> {a.lives} live</small>}</dd></div>
+          {a.strategy !== 'random' && <div><dt>Copies</dt><dd>{a.copiers}{a.lives > 0 && <small> {a.lives} live</small>}</dd></div>}
           <div><dt>Fees to SOLSENSE</dt><dd>{a.fees.toFixed(4)} SOL</dd></div>
         </dl>
       </header>
       <AgentLines lines={[{ name: a.name, color: LINE_COLORS[a.strategy], points: a.points, worth: a.worth, start: a.start }]} now={Math.floor(now / 60_000) * 60_000} />
-      <div className="money" ref={box}>
+      <Looking a={a} now={now} />
+      {a.strategy !== 'random' && <div className="money" ref={box}>
         <MoneySwitch value={money} onChange={setMoney} />
         {money === 'live' ? <LivePanel id={a.id} name={a.name} strategy={a.strategy} size={s.size} running={a.running} solUsd={a.solUsd} now={now} />
           : a.mine ? <p className="note">{a.name} is trading pretend money at real prices. Press LIVE to have it trade real SOL from your own trading wallet.</p>
           : <CopyAgent id={a.id} name={a.name} running={a.running} copiers={a.copiers} solUsd={a.solUsd} now={now} />}
-      </div>
+      </div>}
       {proof && <Record proof={proof} />}
       {a.mine && <Controls id={a.id} running={a.running} learns={a.learns} settings={s} />}
       <div className="agent-cols">
@@ -60,17 +62,17 @@ export function Agent() {
             <ol className="agent-trades">{a.trades.map(t => (
               <li key={t.id}>
                 <Link to={`/token/${t.mint}`}><Icon src={t.icon} symbol={t.symbol} size={28} /><b>{t.symbol}</b></Link>
-                <p>{t.why} <small>Score {t.score}. {t.sol.toFixed(3)} SOL, {age(t.at, now)} ago.</small></p>
+                <p>{t.why} <small>{a.strategy === 'random' ? '' : `Score ${t.score}. `}{t.sol.toFixed(3)} SOL, {age(t.at, now)} ago.</small></p>
                 <div>{t.state === 'closed' ? <><Change n={t.percent ?? 0} /><small>It {END_WORDS[t.ended ?? 'time']}</small></> : t.now === undefined ? <small>Buying</small> : <><Change n={t.now} /><small>{t.state === 'selling' ? 'Selling' : 'Holding'}</small></>}</div>
               </li>
             ))}</ol>
-          ) : <p className="note">No trades yet. It waits for a coin that scores {s.minScore} or more.</p>}
+          ) : <p className="note">{a.strategy === 'random' ? 'No trades yet. It buys a random coin whenever a strategy gives a signal.' : `No trades yet. It waits for a coin that scores ${s.minScore} or more.`}</p>}
         </section>
         <section>
           <h2>Its rules</h2>
           <dl className="facts">
             <div><dt>Money in each trade</dt><dd>{s.size}%</dd></div><div><dt>Takes profit at</dt><dd>{s.take}%</dd></div><div><dt>Cuts losses at</dt><dd>{s.stop}%</dd></div>
-            <div><dt>Holds at most</dt><dd>{s.hold} min</dd></div><div><dt>Lowest score</dt><dd>{s.minScore}</dd></div><div><dt>Coins at once</dt><dd>{s.maxOpen}</dd></div><div><dt>Version</dt><dd>{a.version}</dd></div>
+            <div><dt>Holds at most</dt><dd>{s.hold} min</dd></div>{a.strategy !== 'random' && <div><dt>Lowest score</dt><dd>{s.minScore}</dd></div>}<div><dt>Coins at once</dt><dd>{s.maxOpen}</dd></div><div><dt>Version</dt><dd>{a.version}</dd></div>
           </dl>
           <h2>What it learned</h2>
           {a.notes.length ? <ul className="agent-notes">{a.notes.map(n => <li key={n.at}>{n.text}<small>{age(n.at, now)} ago</small></li>)}</ul>
@@ -78,6 +80,34 @@ export function Agent() {
         </section>
       </div>
     </main>
+  )
+}
+
+/** Why it is or isn't buying: its own limits first, then where the market's coins drop out of its rules. */
+function Looking({ a, now }: { a: NonNullable<FunctionReturnType<typeof api.agents.one>>; now: number }) {
+  const l = a.looking
+  if (!l || !a.running) return null
+  const rules = a.strategy === 'random' ? [] : RULES[a.strategy], fit = l.fit, need = a.settings.minScore, last = fit?.last
+  const left = l.rested ? Math.ceil((l.rested - now) / 60_000) : 0
+  const say = now - l.at > 180_000 ? 'Prices aren’t arriving right now, so nothing is bought.'
+    : l.block ? `Not buying now: ${l.block}.${left > 0 ? ` It can buy again in ${left} min.` : ''}`
+    : a.strategy === 'random' ? 'Ready. It buys a random coin whenever one of the strategies gives a signal.'
+    : !fit ? 'Looking for coins.'
+    : fit.best === undefined ? 'Waiting: no coin fits its rules right now.'
+    : fit.best < need ? `Waiting: the best coin scores ${fit.best}, and it needs ${need}.`
+    : `A coin scores ${fit.best} right now, and it needs ${need}. It won’t buy one it holds or has just traded.`
+  const rows = fit && rules.length === fit.steps.length ? [{ say: 'Coins it’s watching', n: l.watching }, { say: 'Passed the safety checks', n: l.safe }, ...rules.map((r, i) => ({ say: r.say, n: fit.steps[i] }))] : []
+  // The rule that turned the last coins away.
+  const stop = rows.findIndex(r => r.n === 0)
+  return (
+    <section className="looking" aria-labelledby="looking">
+      <h2 id="looking">What it’s waiting for</h2>
+      <p role="status">{say}</p>
+      {rows.length > 0 && <ol>{rows.map((r, i) => (
+        <li key={r.say} className={i === stop ? 'stop' : ''}><span>{r.say}</span><b>{r.n}</b><i aria-hidden><em style={{ width: `${l.watching ? (r.n / l.watching) * 100 : 0}%` }} /></i></li>
+      ))}</ol>}
+      {rows.length > 0 && <p className="fine">Coins left after each rule, checked every minute.{last && <> The last one that fit was <Link className="link" to={`/token/${last.mint}`}>{last.symbol}</Link>, {last.score} out of 100, {age(last.at, now)} ago.</>}</p>}
+    </section>
   )
 }
 
@@ -89,6 +119,7 @@ function Record({ proof }: { proof: Proofs }) {
       <summary><b>Is {STRATEGY_NAMES[proof.strategy]} proven?</b><span>{left ? `Not yet. ${proof.checks.length - left} of ${proof.checks.length} checks passed.` : 'It has passed every check.'}</span></summary>
       <p>These are its results at live prices, under SOLSENSE’s own rules, in simulation. Until every check passes, going LIVE is a bet on something that hasn’t shown it works.</p>
       <Checks proof={proof} />
+      <Versus proof={proof} />
     </details>
   )
 }

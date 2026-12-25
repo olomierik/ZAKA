@@ -6,7 +6,7 @@ import { ArrowRight, Check, Dices } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
-import { LIMITS, PROFIT_FEE, STARTS, STRATEGIES, STRATEGY_NAMES, type Settings, type Strategy } from '../../../convex/lib/agents'
+import { LIMITS, PASS, PROFIT_FEE, STARTS, STRATEGIES, STRATEGY_NAMES, type Plan, type Settings } from '../../../convex/lib/agents'
 import { DEFAULTS, RECORD, TESTED_ON } from '../../../convex/lib/agentsSettings'
 import { AgentLines, LINE_COLORS } from '../components/AgentLines'
 import { Bot, CREW, Face, type Who } from '../components/AgentFace'
@@ -20,7 +20,7 @@ import { useNow, useTitle } from '../lib/hooks'
 type Room = NonNullable<FunctionReturnType<typeof api.agents.room>>
 type Entry = Room['log'][number]
 
-const PLANS: Record<Strategy, string> = {
+const PLANS: Record<Plan, string> = {
   momentum: 'Buys coins that are shooting up. Exciting, and the worst in our tests.',
   rebound: 'Buys coins worth $1 million or more after a small dip, once they stop falling.',
   trend: 'Buys bigger coins that climb slowly, without a spike.',
@@ -197,12 +197,25 @@ export function Checks({ proof }: { proof: Proofs }) {
   )
 }
 
+/** The strategy's average trade beside a random coin's, under the same rules. */
+export function Versus({ proof: { strategy, marks: m, luck } }: { proof: Proofs }) {
+  if (!m.trades || !luck.trades) return <p className="versus">Against luck: not enough finished trades yet.</p>
+  const few = Math.min(m.trades, luck.trades) < PASS.trades, count = (n: number) => `${n} trade${n === 1 ? '' : 's'}`
+  return (
+    <p className="versus">
+      <span>{STRATEGY_NAMES[strategy]} <Change n={m.percent} /> <small>{count(m.trades)}</small></span><span>Random coins <Change n={luck.percent} /> <small>{count(luck.trades)}</small></span>
+      <b>{few ? 'Too few trades to call it.' : m.percent <= luck.percent ? 'No better than luck so far.' : m.percent > 0 ? 'It beats luck so far.' : 'It loses less than luck, but it still loses.'}</b>
+    </p>
+  )
+}
+
 function Proof({ board }: { board?: Board }) {
   return (
     <section className="proof" aria-labelledby="proof">
       <div className="proof-head">
         <h2 id="proof">{board?.proofs.some(p => p.passed) ? 'What each strategy has proven' : 'None of them is proven yet'}</h2>
         <p>Each strategy is judged on every signal it gives at live prices, after trading costs. We call it proven when it passes all six checks. Look here before you go LIVE.</p>
+        <p>Each one is also measured against luck: a random coin bought at the same minute and sold by the same rules.</p>
       </div>
       {!board ? <p className="note" role="status">Loading the results…</p> : (
         <ol className="locks">
@@ -213,6 +226,7 @@ function Proof({ board }: { board?: Board }) {
                 <h3>{STRATEGY_NAMES[p.strategy]}</h3>
                 <p className="lock">{p.passed ? 'Proven: every check passed' : `Not proven. ${done} of ${p.checks.length} passed`}</p>
                 <Checks proof={p} />
+                <Versus proof={p} />
               </li>
             )
           })}
@@ -235,7 +249,7 @@ function Ranking({ board, live }: { board?: Board; live: boolean }) {
   return (
     <section className="ranking" aria-labelledby="ranking">
       <h2 id="ranking">Best agents</h2>
-      <p>{live ? 'Go LIVE with any of them and your trading wallet makes the same trades with real SOL. These results are from simulation.' : 'Copy any of them and your own wallet makes the same trades, with pretend money or real.'} Ranked by how far each one is from its start, so a $10 agent can beat a $100 one. If enough of them make a steady profit, they’ll meet in a tournament.</p>
+      <p>{live ? 'Go LIVE with any of them and your trading wallet makes the same trades with real SOL. These results are from simulation.' : 'Copy any of them and your own wallet makes the same trades, with pretend money.'} Ranked by how far each one is from its start, so a $10 agent can beat a $100 one. If enough of them make a steady profit, they’ll meet in a tournament. Sense Luck buys coins at random. An agent that can’t stay ahead of it isn’t worth following.</p>
       <MyCopies />
       {!board ? <p className="note" role="status">Loading the ranking…</p> : (
         <div className="table-wrap"><table className="agents-table">
@@ -243,7 +257,7 @@ function Ranking({ board, live }: { board?: Board; live: boolean }) {
           <tbody>{board.best.map((a, i) => (
             <tr key={a.id}><td>{i + 1}</td><th scope="row"><Link to={`/agents/${a.id}`}><Face n={a.face} size={30} />{a.name}{a.house && <small>SOLSENSE</small>}{!a.running && <small>Stopped</small>}</Link></th>
               <td>{STRATEGY_NAMES[a.strategy]}</td><td><Change n={a.gain} /></td><td>{a.trades}</td><td>{a.trades ? `${Math.round((a.won / a.trades) * 100)}%` : '–'}</td>
-              <td>{a.copiers}</td><td>{a.running && (live ? <Link className="btn small" to={`/agents/${a.id}#live`} aria-label={`Go live with ${a.name}`}>Go LIVE</Link> : <Link className="btn small" to={`/agents/${a.id}#copy`} aria-label={`Copy ${a.name}`}>Copy</Link>)}</td></tr>
+              <td>{a.strategy === 'random' ? '–' : a.copiers}</td><td>{a.running && a.strategy !== 'random' && (live ? <Link className="btn small" to={`/agents/${a.id}#live`} aria-label={`Go live with ${a.name}`}>Go LIVE</Link> : <Link className="btn small" to={`/agents/${a.id}#copy`} aria-label={`Copy ${a.name}`}>Copy</Link>)}</td></tr>
           ))}</tbody>
         </table></div>
       )}

@@ -24,8 +24,11 @@ export type Snap = {
 }
 
 export const STRATEGIES = ['momentum', 'rebound', 'trend', 'scalp'] as const
-export type Strategy = (typeof STRATEGIES)[number]
-export const STRATEGY_NAMES: Record<Strategy, string> = { momentum: 'Momentum', rebound: 'Dip rebound', trend: 'Steady trend', scalp: 'Quick scalp' }
+/** A strategy people can choose. */
+export type Plan = (typeof STRATEGIES)[number]
+/** `random` is SOLSENSE's own yardstick: it buys any coin Guard lets through. A strategy that can't beat it is only lucky. */
+export type Strategy = Plan | 'random'
+export const STRATEGY_NAMES: Record<Strategy, string> = { momentum: 'Momentum', rebound: 'Dip rebound', trend: 'Steady trend', scalp: 'Quick scalp', random: 'Pure luck' }
 
 export type Exits = {
   /** Percent made, after all trading costs, at which everything is sold. */
@@ -70,7 +73,7 @@ const clamp = (n: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
 export function safeSettings(s: Settings): Settings {
   const n = (v: number, r: readonly [number, number]) => clamp(Number.isFinite(v) ? Math.round(v) : r[0], r)
   return {
-    strategy: STRATEGIES.includes(s.strategy) ? s.strategy : 'momentum',
+    strategy: s.strategy === 'random' || STRATEGIES.includes(s.strategy) ? s.strategy : 'momentum',
     take: n(s.take, LIMITS.take), stop: n(s.stop, LIMITS.stop), trail: n(s.trail, LIMITS.trail), hold: n(s.hold, LIMITS.hold),
     minScore: n(s.minScore, LIMITS.minScore), size: n(s.size, LIMITS.size), maxOpen: n(s.maxOpen, LIMITS.maxOpen),
   }
@@ -105,32 +108,62 @@ export const DIP_CAP = 1_000_000
  *  smaller ones, down to `least`, score under it: they come more often, and did worse. */
 export const SCALP = { cap: 3_000_000, least: 1_000_000, good: 60, turn: 0.1 } as const
 
+/** Said to anyone who tries to follow, or make, the agent that picks at random. */
+export const NO_LUCK = 'This one picks coins at random, to show what luck looks like. It can’t be followed.'
+
+/** What a coin must be for each strategy, in the order they're checked. The agent page counts how many coins get past each. */
+export const RULES: Record<Plan, { say: string; ok: (s: Snap) => boolean }[]> = {
+  momentum: [
+    { say: 'Up 4% or more in 5 minutes', ok: s => s.m5 >= 4 },
+    { say: 'Up 5% or more this hour', ok: s => s.h1 >= 5 },
+    { say: 'Trading faster than earlier this hour', ok: s => pace(s) >= 1.2 },
+  ],
+  rebound: [
+    { say: 'Worth $1 million or more, and an hour old', ok: s => s.marketCap >= DIP_CAP && s.age >= 60 },
+    { say: 'Down 4% to 25% this hour', ok: s => s.h1 <= -4 && s.h1 >= -25 },
+    { say: 'No longer falling', ok: s => s.m5 >= -1.5 && s.m5 <= 4 },
+  ],
+  trend: [
+    { say: 'At least an hour old', ok: s => s.age >= 60 },
+    { say: 'Up 2% to 15% this hour', ok: s => s.h1 >= 2 && s.h1 <= 15 },
+    { say: 'No spike in the last 5 minutes', ok: s => s.m5 >= -1 && s.m5 <= 2 },
+  ],
+  // It may still be slipping: waiting for the turn gave most of the bounce away.
+  scalp: [
+    { say: 'Worth $1 million or more, and an hour old', ok: s => s.marketCap >= SCALP.least && s.age >= 60 },
+    { say: 'Down 3% to 15% this hour', ok: s => s.h1 <= -3 && s.h1 >= -15 },
+    { say: 'Hasn’t bounced yet', ok: s => s.m5 <= 4 },
+    { say: 'Busy: a tenth of its pool traded this hour', ok: s => s.vol60 / s.liquidity >= SCALP.turn },
+  ],
+}
+/** How many of these coins are left after each of the strategy's rules. */
+export function funnel(strategy: Plan, coins: Snap[]): number[] {
+  let left = coins
+  return RULES[strategy].map(r => (left = left.filter(r.ok)).length)
+}
+
 export type Score = { score: number; why: string }
 
-export function score(strategy: Strategy, s: Snap): Score | null {
+export function score(strategy: Plan, s: Snap): Score | null {
+  if (!RULES[strategy].every(r => r.ok(s))) return null
   const p = pace(s)
   const deep = 20 * ramp(Math.log10(s.liquidity), 4, 5)
   if (strategy === 'momentum') {
-    if (s.m5 < 4 || s.h1 < 5 || p < 1.2) return null
     const v = 25 * ramp(s.m5, 4, 15) + 20 * ramp(s.h1, 5, 60) + 25 * ramp(p, 1.2, 3) + deep + 10 * (1 - ramp(s.m5, 25, 60))
     return { score: Math.round(v), why: `up ${s.m5.toFixed(0)}% in 5 minutes, trading ${p.toFixed(1)}× faster than its hour` }
   }
   // The others keep to bigger coins: they cost less to trade, and they were the ones that didn't sink afterwards.
   const big = 20 * ramp(Math.log10(s.marketCap), 5.7, 7.3)
   if (strategy === 'rebound') {
-    if (s.age < 60 || s.marketCap < DIP_CAP || s.h1 > -4 || s.h1 < -25 || s.m5 < -1.5 || s.m5 > 4) return null
     const v = 30 * ramp(-s.h1, 4, 14) + 20 * ramp(s.m5, -1.5, 1) + deep + big + 10 * ramp(p, 0.3, 1)
     return { score: Math.round(v), why: `down ${(-s.h1).toFixed(0)}% this hour and no longer falling` }
   }
   if (strategy === 'scalp') {
-    // It may still be slipping: waiting for the turn gave most of the bounce away.
     const turn = s.vol60 / s.liquidity
-    if (s.age < 60 || s.marketCap < SCALP.least || s.h1 > -3 || s.h1 < -15 || s.m5 > 4 || turn < SCALP.turn) return null
     const best = 0.5 * ramp(-s.h1, 3, 8) + 0.35 * ramp(turn, 0.1, 0.5) + 0.15 * ramp(Math.log10(s.marketCap), 6, 7.3)
     const v = s.marketCap >= SCALP.cap ? SCALP.good + (100 - SCALP.good) * best : 40 + (SCALP.good - 1 - 40) * best
     return { score: Math.round(v), why: `a big coin down ${(-s.h1).toFixed(0)}% this hour and still busy` }
   }
-  if (s.age < 60 || s.h1 < 2 || s.h1 > 15 || s.m5 < -1 || s.m5 > 2) return null
   const v = 30 * ramp(s.h1, 2, 8) + 20 * (1 - ramp(Math.abs(s.m5 - 0.3), 0.3, 1.7)) + deep + big + 10 * ramp(p, 0.3, 1)
   return { score: Math.round(v), why: `up ${s.h1.toFixed(0)}% over the hour, without a spike` }
 }

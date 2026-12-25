@@ -1,7 +1,7 @@
 // The trading agents' rules, offline: what's refused, what's scored, how trades fill and end, the limits, and the learning.
 //   bun scripts/test-soldex-agents.ts
 import {
-  STRATEGIES,
+  funnel, RULES, STRATEGIES,
   buyPrice, copySizes, costOf, CROWD, hold, learn, LIMITS, marks, neighbours, NETWORK_FEE, PASS, passes, poolFee, proof, refuse, replay, safeSettings, score, sellPrice, settle, shouldEnd, sizeOf, SMALLEST, STARTS, upOf, type Lesson, type Purse, type Settings, type Snap,
 } from '../convex/lib/agents'
 import { cleanName, pathOf, snapsOf, solPriceOf } from '../convex/lib/agentsFeed'
@@ -39,6 +39,16 @@ for (let i = 0; i < 4000; i++) {
   const bad = STRATEGIES.map(k => score(k, s)).find(x => x && !(x.score >= 0 && x.score <= 100))
   if (bad) { check(false, `a score outside 0 to 100: ${bad.score}`); break }
   if (i === 3999) check(true, 'scores stay between 0 and 100 for 4,000 random coins')
+}
+
+console.log('waiting and luck')
+{
+  const coins = Array.from({ length: 3000 }, (_, i) => { const r = (a: number, b: number) => a + Math.random() * (b - a); return snap({ mint: String(i), m5: r(-6, 10), h1: r(-20, 20), vol5: r(0, 2e4), vol60: r(0, 1e5), liquidity: r(2e4, 4e5), marketCap: r(5e5, 6e6), age: r(5, 5e3) }) })
+  check(STRATEGIES.every(k => { const n = funnel(k, coins); return n.length === RULES[k].length && n.every((x, i) => x <= (n[i - 1] ?? coins.length)) }), 'each rule leaves the same coins or fewer')
+  check(STRATEGIES.every(k => funnel(k, coins).slice(-1)[0] === coins.filter(c => score(k, c)).length && funnel(k, coins).slice(-1)[0] > 0), 'the coins left at the end are exactly the ones that get a score')
+  check(STRATEGIES.every(k => funnel(k, []).every(n => n === 0)), 'no coins, nothing left')
+  check(!(STRATEGIES as readonly string[]).includes('random') && safeSettings(DEFAULTS.random).strategy === 'random', 'pure luck isn’t a strategy people can pick')
+  check((['size', 'maxOpen'] as const).every(k => STRATEGIES.filter(s => DEFAULTS[s][k] === DEFAULTS.random[k]).length >= 3), 'pure luck trades the same size and as many coins as the others')
 }
 
 console.log('costs')

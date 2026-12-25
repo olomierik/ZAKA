@@ -315,8 +315,8 @@ languages. Their code is still in the repository (`src/arcdex`, `engine`, `api`)
 ## Trading agents (/agents)
 
 Five agents work a shared line once a minute (`convex/crons.ts` → `agents.run`): Scout (Jupiter's busiest graduated pump.fun
-coins), Guard (`refuse`), Analyst (`score`), Risk Manager (`hold`, `sizeOf`) and Trader (`shouldEnd`). Three SOLSENSE
-wallets, one a strategy, and the agents people make (3 each, 100 running) all go through it, always with pretend SOL. Real
+coins), Guard (`refuse`), Analyst (`score`), Risk Manager (`hold`, `sizeOf`) and Trader (`shouldEnd`). SOLSENSE's
+wallets, one a strategy and one that's pure luck, and the agents people make (3 each, 100 running) all go through it, always with pretend SOL. Real
 money only follows these trades, in code of its own: see "Live trading" below.
 
 - **One set of rules:** `convex/lib/agents.ts` has no network in it and is what runs live, in the backtest and in the tests.
@@ -358,13 +358,19 @@ money only follows these trades, in code of its own: see "Live trading" below.
 - **Signals' facts:** `agentCalls.facts` keeps what the coin looked like at each signal, for tuning rules on live results.
 - **Still advised before many people use real money:** a strategy that `passes()` on days it hasn't seen, legal advice on trading for
   others and taking a share of profits, and an outside security review of live trading.
-- **Start and stop:** `npx convex run agents:open --prod` makes SOLSENSE's three wallets once; with `'{"fresh":true}'` it
+- **Start and stop:** `npx convex run agents:open --prod` makes any SOLSENSE wallet that's missing; with `'{"fresh":true}'` it
   deletes them, their trades and the proof record, and starts over. Setting `agents` = `off`
   (`settings` table) pauses everything within a minute.
 - **Tests:** `bun scripts/test-soldex-agents.ts`.
 
 ### Live trading
 
+- **Pure luck (`random`, "Sense Luck"):** the yardstick. Each signal that counts is matched, in the same minute, with a coin drawn at
+  random from everything Guard let through. Sense Luck trades those coins with middling exits (`DEFAULTS.random`), and `agentProof.luck`
+  keeps what each would have made under the rules of the strategy it was matched with. The pages show the two side by side (`Versus`)
+  and call nothing better than luck before both have 300 trades. It isn't in `STRATEGIES`, and can't be made, copied or followed LIVE.
+- **What it's waiting for:** `RULES` lists each strategy's conditions in words, and `score` uses the same list. Every minute
+  `funnel` counts the coins left after each one (`agentCrew.fits`), and the agent's page shows them after the agent's own limits (`hold`).
 The Simulation / LIVE switch on an agent's page. LIVE is a real budget (`agentLives`) that follows one agent, the person's own or
 somebody else's: when the agent's pretend buy fills, or it decides to sell, the same is done with real SOL.
 

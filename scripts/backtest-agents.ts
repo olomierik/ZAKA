@@ -7,19 +7,19 @@
 // bar is [minute, close, dollars traded, dollars in the pool, market cap]. Coins that died are in there with the rest.
 // Periods: `choose` (settings may be picked on it), `check` (other coins, same day) and `later` (another month).
 import { existsSync, readFileSync } from 'node:fs'
-import { costOf, marks, passes, refuse, replay, safeSettings, score, STRATEGIES, type Lesson, type Marks, type Settings, type Snap, type Strategy } from '../convex/lib/agents'
+import { costOf, marks, passes, refuse, replay, safeSettings, score, STRATEGIES, type Lesson, type Marks, type Settings, type Snap, type Plan } from '../convex/lib/agents'
 import { DEFAULTS } from '../convex/lib/agentsSettings'
 
 export type Bar = [minute: number, close: number, volume: number, liquidity: number, marketCap: number]
 export type Coin = { mint: string; born: number; bars: Bar[] }
 export type Period = { solUsd: number; from: number; to: number; coins: Coin[] }
-export type Signal = Lesson & { mint: string; at: number; strategy: Strategy }
+export type Signal = Lesson & { mint: string; at: number; strategy: Plan }
 
 /** Minutes after a signal that a trade is followed for. */
 const FOLLOW = 183
 
 /** Every signal of one strategy in a coin's life, each with the prices that came after it. Nothing here looks ahead. */
-export function signalsOf(c: Coin, strategy: Strategy, solUsd: number, to: number, lowest = 40, again = 30): Signal[] {
+export function signalsOf(c: Coin, strategy: Plan, solUsd: number, to: number, lowest = 40, again = 30): Signal[] {
   const first = c.bars[0]?.[0]
   if (first === undefined) return []
   const end = Math.min(to, c.bars[c.bars.length - 1][0] + FOLLOW)

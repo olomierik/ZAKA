@@ -33,7 +33,7 @@ export const launchRow = v.object({
 /** Where a coin came from. `launchpad` is empty for a coin from none. */
 export const origin = v.object({ mint: v.string(), launchpad: v.string(), graduatedAt: v.number(), holders: v.number(), icon: v.optional(v.string()) })
 
-const strategy = v.union(v.literal('momentum'), v.literal('rebound'), v.literal('trend'), v.literal('scalp'))
+const strategy = v.union(v.literal('momentum'), v.literal('rebound'), v.literal('trend'), v.literal('scalp'), v.literal('random'))
 /** An agent's settings (lib/agents.ts). */
 export const agentSettings = v.object({ strategy, take: v.number(), stop: v.number(), trail: v.number(), hold: v.number(), minScore: v.number(), size: v.number(), maxOpen: v.number() })
 /** A scored coin, on its way from the Analyst to the Risk Manager. Prices are in SOL. */
@@ -43,6 +43,7 @@ export const signalFields = {
   /** The coin at the signal, for tuning the rules later: percent over 5 minutes and an hour, the hour's trading against the pool, its size. */
   facts: v.optional(v.object({ m5: v.number(), h1: v.number(), turn: v.number(), cap: v.number(), pool: v.number(), age: v.number() })),
 }
+export const agentFit = v.object({ strategy, steps: v.array(v.number()), best: v.optional(v.number()), last: v.optional(v.object({ mint: v.string(), symbol: v.string(), score: v.number(), at: v.number() })) })
 const { icon: _i, liquidity: _l, marketCap: _m, ...callFields } = signalFields
 
 export default defineSchema({
@@ -143,8 +144,12 @@ export default defineSchema({
   // Every signal, traded or not, with what the coin did in the hours after: what the agents learn from.
   agentCalls: defineTable({ ...callFields, cost: v.number(), rules: v.optional(agentSettings), at: v.number(), done: v.boolean(), tries: v.optional(v.number()), path: v.optional(v.array(v.number())) })
     .index('by_done_at', ['done', 'at']).index('by_mint_strategy_at', ['mint', 'strategy', 'at']).index('by_strategy_done_at', ['strategy', 'done', 'at']),
-  // Each strategy's record on live prices: what every signal made under the rules in force when it came.
-  agentProof: defineTable({ strategy, since: v.number(), percents: v.array(v.number()), recent: v.array(v.object({ mint: v.string(), at: v.number() })) }).index('by_strategy', ['strategy']),
+  // Each strategy's record on live prices: what every signal made under the rules in force when it came. `luck` is the
+  // same for a random coin bought at the same minute and sold by the same rules.
+  agentProof: defineTable({
+    strategy, since: v.number(), percents: v.array(v.number()), recent: v.array(v.object({ mint: v.string(), at: v.number() })),
+    luck: v.optional(v.object({ percents: v.array(v.number()), recent: v.array(v.object({ mint: v.string(), at: v.number() })) })),
+  }).index('by_strategy', ['strategy']),
   agentLog: defineTable({
     at: v.number(), who: v.union(v.literal('scout'), v.literal('guard'), v.literal('analyst'), v.literal('risk'), v.literal('trader')), text: v.string(),
     mint: v.optional(v.string()), symbol: v.optional(v.string()), icon: v.optional(v.string()), agent: v.optional(v.string()), tone: v.optional(v.union(v.literal('up'), v.literal('down'))),
@@ -153,6 +158,8 @@ export default defineSchema({
   agentCrew: defineTable({
     at: v.number(), day: v.string(), solUsd: v.number(), watching: v.number(), refusedNow: v.number(), fees: v.number(), since: v.number(),
     today: v.object({ looks: v.number(), refused: v.number(), signals: v.number(), vetoes: v.number(), buys: v.number(), sells: v.number() }),
+    // For each strategy: how many coins were left after each of its rules this minute, the best score, and the last coin that fit.
+    fits: v.optional(v.array(agentFit)),
   }),
   agentMemory: defineTable({ coins: v.array(v.string()), seen: v.array(v.object({ mint: v.string(), why: v.string() })) }),
   claims: defineTable({ signature: v.string(), wallet: v.string(), lamports: v.number(), fee: v.number(), accounts: v.number(), at: v.number(), own: v.boolean(), sharer: v.optional(v.string()), shared: v.optional(v.number()) })

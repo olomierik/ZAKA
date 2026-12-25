@@ -621,6 +621,16 @@ ul.terms { color: var(--soft); }
 .locks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(20px, 3.5vw, 52px); margin: 0; padding: 0; list-style: none; }
 .locks > li { display: grid; align-content: start; gap: 6px; padding-top: 14px; border-top: 3px solid var(--of); }
 .locks h3 { margin: 0; font-size: 18px; }
+.versus { display: grid; gap: 4px; padding-top: 10px; color: var(--soft); font-size: 13.5px; }
+.versus small { color: var(--mute); }
+.versus b { color: var(--text); font-weight: 600; }
+.looking { display: grid; gap: 14px; }
+.looking ol { display: grid; max-width: 640px; margin: 0; padding: 0; list-style: none; }
+.looking li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 16px; padding: 10px 0; color: var(--soft); font-size: 14px; }
+.looking li b { color: var(--text); font-variant-numeric: tabular-nums; }
+.looking li i { grid-column: 1 / -1; height: 3px; overflow: hidden; background: var(--line); border-radius: 2px; }
+.looking li em { display: block; height: 100%; background: var(--line-2); border-radius: 2px; transition: width .5s; }
+.looking li.stop span, .looking li.stop b { color: var(--sun); }
 .proof .lock { display: flex; align-items: center; gap: 7px; color: var(--mute); font-size: 13.5px; }
 .checks { display: grid; margin: 6px 0 0; padding: 0; list-style: none; }
 .checks li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--soft); font-size: 13.5px; }

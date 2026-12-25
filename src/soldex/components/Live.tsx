@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
-import { PROFIT_FEE, STARTS, STRATEGY_NAMES, type Strategy } from '../../../convex/lib/agents'
+import { PROFIT_FEE, STARTS, STRATEGY_NAMES, type Plan } from '../../../convex/lib/agents'
 import { RECORD } from '../../../convex/lib/agentsSettings'
 import { KEEP, SMALLEST_LIVE } from '../../../convex/lib/live'
 import { allowTrading, makeWallet, refused, signIn, stopTrading, useAccount } from '../lib/account'
@@ -123,7 +123,7 @@ function TradingWallet({ mine, sol }: { mine: Mine; sol: number | null }) {
 
 // ── One agent, live ──────────────────────────────────────────────────
 
-export function LivePanel({ id, name, strategy, size, running, solUsd, now }: { id: Id<'agents'>; name: string; strategy: Strategy; size: number; running: boolean; solUsd: number; now: number }) {
+export function LivePanel({ id, name, strategy, size, running, solUsd, now }: { id: Id<'agents'>; name: string; strategy: Plan; size: number; running: boolean; solUsd: number; now: number }) {
   const { synced } = useAccount()
   const mine = useMine(), sol = useSol(mine?.purse?.ready ? mine.purse.address : undefined), gate = useGate(mine)
   const l = useQuery(api.live.of, synced ? { agent: id } : 'skip')
@@ -141,7 +141,7 @@ export function LivePanel({ id, name, strategy, size, running, solUsd, now }: { 
   )
 }
 
-function GoLive({ id, name, strategy, size, running, solUsd, sol }: { id: Id<'agents'>; name: string; strategy: Strategy; size: number; running: boolean; solUsd: number; sol: number | null }) {
+function GoLive({ id, name, strategy, size, running, solUsd, sol }: { id: Id<'agents'>; name: string; strategy: Plan; size: number; running: boolean; solUsd: number; sol: number | null }) {
   const start = useAction(api.liveTrader.start)
   const [usd, setUsd] = useState<(typeof STARTS)[number]>(STARTS[0]), [agreed, setAgreed] = useState(false)
   const { busy, problem, act } = useStep()
