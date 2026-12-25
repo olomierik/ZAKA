@@ -59,8 +59,12 @@ export default defineSchema({
   totals: defineTable({
     visitors: v.number(), checked: v.number(), pressed: v.number(), claims: v.number(), wallets: v.number(), lamports: v.number(), fees: v.number(),
     ownClaims: v.number(), ownLamports: v.number(), since: v.number(), readAt: v.number(),
+    // Claims that came through a share link, and what the people who shared them were paid.
+    sharedClaims: v.optional(v.number()), shared: v.optional(v.number()),
   }),
-  claims: defineTable({ signature: v.string(), wallet: v.string(), lamports: v.number(), fee: v.number(), accounts: v.number(), at: v.number(), own: v.boolean() })
+  // What each share link has earned.
+  sharers: defineTable({ wallet: v.string(), claims: v.number(), lamports: v.number() }).index('by_wallet', ['wallet']),
+  claims: defineTable({ signature: v.string(), wallet: v.string(), lamports: v.number(), fee: v.number(), accounts: v.number(), at: v.number(), own: v.boolean(), sharer: v.optional(v.string()), shared: v.optional(v.number()) })
     .index('by_signature', ['signature'])
     .index('by_wallet', ['wallet'])
     .index('by_own_at', ['own', 'at']),

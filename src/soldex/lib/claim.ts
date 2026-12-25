@@ -1,8 +1,8 @@
-// Claiming the SOL that SOL Finder finds. Every account pays the wallet itself, and one transfer pays SOLSENSE its share. Solana refuses to
+// Claiming the SOL that SOL Finder finds. Every account pays the wallet itself, and one transfer pays SOLSENSE its fee, shared with whoever's link was used. Solana refuses to
 // close an account that still holds coins, and each transaction is tried out first: the wallet must end up with the SOL
 // promised, or it isn't asked to sign.
 import type { VersionedTransaction } from '@solana/web3.js'
-import { FEE_PERCENT, FEE_WALLET, type Claim, type Found } from '../../../convex/lib/claim'
+import { FEE_PERCENT, FEE_WALLET, SHARER_PERCENT, type Claim, type Found } from '../../../convex/lib/claim'
 import { accounts, follow, rpc, simulate, TOKEN, TOKEN_2022 } from './chain'
 import type { Signer } from './swap'
 
@@ -16,7 +16,9 @@ const BUDGET = 'ComputeBudget111111111111111111111111111111'
 export const PER_TX = { close: 12, spare: 10 }
 /** For a wallet that refused the usual size: simpler to preview, but three times the approvals. */
 export const PER_SMALL_TX = { close: 4, spare: 3 }
-export { FEE_PERCENT, FEE_WALLET }
+/** Paying a sharer adds a wallet and a transfer, so one account fewer keeps the size, and Phantom's own checks, as they were. */
+export const PER_SHARED_TX = { close: 11, spare: 9 }
+export { FEE_PERCENT, FEE_WALLET, SHARER_PERCENT }
 /** The part of every fee SOLSENSE collects that goes to buying SENSE and burning it, in %. The owner does it by hand. */
 export const BUYBACK_PERCENT = 80
 const SYSTEM = '11111111111111111111111111111111'
@@ -37,8 +39,11 @@ export const FEE = 5_000 + Math.ceil((UNITS * UNIT_PRICE) / 1e6)
 export class ClaimError extends Error {}
 
 export const total = (claims: Claim[]) => claims.reduce((s, c) => s + c.lamports, 0)
-/** SOLSENSE's share of one transaction. Its own wallet doesn't pay itself. */
+/** The fee on one transaction. SOLSENSE's own wallet doesn't pay itself. */
 export const share = (claims: Claim[], owner: string) => (owner === FEE_WALLET ? 0 : Math.floor((total(claims) * FEE_PERCENT) / 100))
+/** The sharer's part of that fee. Nobody is paid for using their own link. */
+export const sharerCut = (claims: Claim[], owner: string, sharer?: string) =>
+  (!sharer || sharer === owner || sharer === FEE_WALLET ? 0 : Math.floor((share(claims, owner) * SHARER_PERCENT) / FEE_PERCENT))
 /** What one transaction leaves in the wallet. */
 export const net = (claims: Claim[], owner: string) => total(claims) - share(claims, owner) - FEE
 
@@ -53,8 +58,8 @@ export function split<T>(list: T[], size: number): T[][] {
  * time: Phantom let single ones through and blocked five together. Closing empty accounts comes first, apart from taking
  * surpluses: that instruction is newer, and a wallet that doesn't know it shouldn't hold up the rest.
  */
-export function rounds(claims: Claim[], together = false, small = false): Claim[][][] {
-  const size = small ? PER_SMALL_TX : PER_TX
+export function rounds(claims: Claim[], together = false, small = false, shared = false): Claim[][][] {
+  const size = small ? PER_SMALL_TX : shared ? PER_SHARED_TX : PER_TX
   return (['close', 'spare'] as const).flatMap(how => split(split(claims.filter(c => c.how === how), size[how]).filter(t => net(t, '') > 0), together ? PER_ROUND : 1))
 }
 const STORE = 'solsense:claimed'
@@ -74,10 +79,23 @@ export function without(f: Found, gone = spent): Found {
   }
   return { ...f, empty: less('close', f.empty), spare: less('spare', f.spare), claims: f.claims.filter(c => !gone.has(c.account)) }
 }
-/** What reaches the wallet, and what SOLSENSE keeps, over the whole claim. */
-export const outcome = (claims: Claim[], owner: string, small = false) => rounds(claims, false, small).flat().reduce((s, t) => ({ gets: s.gets + net(t, owner), fee: s.fee + share(t, owner) }), { gets: 0, fee: 0 })
+/** What reaches the wallet, and the fee, over the whole claim. */
+export const outcome = (claims: Claim[], owner: string, small = false, shared = false) => rounds(claims, false, small, shared).flat().reduce((s, t) => ({ gets: s.gets + net(t, owner), fee: s.fee + share(t, owner) }), { gets: 0, fee: 0 })
 
-export async function build(claims: Claim[], owner: string, blockhash: string): Promise<VersionedTransaction> {
+const able = new Set<string>()
+/**
+ * Whether a sharer's wallet can be paid. Solana refuses to put a small amount in a wallet that holds nothing, which would
+ * fail the whole claim, and an address that isn't a wallet (a coin, say) could never spend it.
+ */
+export async function canReceive(address: string): Promise<boolean> {
+  if (able.has(address)) return true
+  const [a] = await accounts([address])
+  const yes = !!a && a.lamports > 0 && a.owner === SYSTEM && !a.data[0]
+  if (yes) able.add(address)
+  return yes
+}
+
+export async function build(claims: Claim[], owner: string, blockhash: string, sharer?: string): Promise<VersionedTransaction> {
   const { PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } = await import('@solana/web3.js')
   const { Buffer } = await import('buffer')
   const me = new PublicKey(owner)
@@ -93,13 +111,14 @@ export async function build(claims: Claim[], owner: string, blockhash: string): 
     data: Buffer.from([c.how === 'close' ? 9 : 38]),
     keys: [{ pubkey: new PublicKey(c.account), isSigner: false, isWritable: true }, { pubkey: me, isSigner: false, isWritable: true }, { pubkey: me, isSigner: true, isWritable: false }],
   }))
-  const fee = share(claims, owner)
-  if (fee > 0) {
-    // The system program's transfer (2), after the accounts have paid out.
+  const theirs = sharerCut(claims, owner, sharer)
+  // The system program's transfer (2), after the accounts have paid out. SOLSENSE's comes last.
+  for (const [to, lamports] of [[sharer ?? '', theirs], [FEE_WALLET, share(claims, owner) - theirs]] as const) {
+    if (lamports <= 0) continue
     const data = Buffer.alloc(12)
     data.writeUInt32LE(2, 0)
-    data.writeBigUInt64LE(BigInt(fee), 4)
-    list.push(new TransactionInstruction({ programId: new PublicKey(SYSTEM), data, keys: [{ pubkey: me, isSigner: true, isWritable: true }, { pubkey: new PublicKey(FEE_WALLET), isSigner: false, isWritable: true }] }))
+    data.writeBigUInt64LE(BigInt(lamports), 4)
+    list.push(new TransactionInstruction({ programId: new PublicKey(SYSTEM), data, keys: [{ pubkey: me, isSigner: true, isWritable: true }, { pubkey: new PublicKey(to), isSigner: false, isWritable: true }] }))
   }
   return new VersionedTransaction(new TransactionMessage({ payerKey: me, recentBlockhash: blockhash, instructions: [budget(2, 4, UNITS), budget(3, 8, UNIT_PRICE), budget(4, 4, LOADS), ...list] }).compileToV0Message())
 }
@@ -114,10 +133,10 @@ async function trial(tx: VersionedTransaction, owner: string): Promise<Run> {
 }
 
 /** A transaction for these claims that works, leaving out any account Solana won't let go. Null when none is left. */
-export async function prepare(claims: Claim[], owner: string, blockhash: string, run = trial, wait = 1_200): Promise<Ready | null> {
+export async function prepare(claims: Claim[], owner: string, blockhash: string, run = trial, wait = 1_200, sharer?: string): Promise<Ready | null> {
   let left = claims, short = 0
   for (let tries = 0; left.length && tries < 8; tries++) {
-    const tx = await build(left, owner, blockhash)
+    const tx = await build(left, owner, blockhash, sharer)
     const { err, gained } = await run(tx, owner)
     if (!err) {
       if (gained < net(left, owner)) {
@@ -136,14 +155,14 @@ export async function prepare(claims: Claim[], owner: string, blockhash: string,
 }
 
 export type Progress = { step: 'checking' | 'signing' | 'sending'; done: number; of: number; /** Arrived so far. */ lamports: number }
-export type Result = { lamports: number; /** What SOLSENSE kept. */ fee: number; signatures: string[]; /** Sent, but Solana hasn't said either way. */ unsure: string[]; failed: number; /** Accounts not to offer again. */ gone: string[] }
+export type Result = { lamports: number; /** The whole fee. */ fee: number; /** The sharer's part of it. */ shared: number; signatures: string[]; /** Sent, but Solana hasn't said either way. */ unsure: string[]; failed: number; /** Accounts not to offer again. */ gone: string[] }
 
 /** Checks a round, asking again when a node doesn't answer. */
-async function ready(round: Claim[][], owner: string) {
+async function ready(round: Claim[][], owner: string, sharer?: string) {
   for (let tries = 1; ; tries++) {
     try {
       const { value } = await rpc<{ value: { blockhash: string; lastValidBlockHeight: number } }>('getLatestBlockhash', [{ commitment: 'confirmed' }])
-      return { until: value.lastValidBlockHeight, list: (await Promise.all(round.map(batch => prepare(batch, owner, value.blockhash)))).filter(r => r !== null) }
+      return { until: value.lastValidBlockHeight, list: (await Promise.all(round.map(batch => prepare(batch, owner, value.blockhash, undefined, undefined, sharer)))).filter(r => r !== null) }
     } catch (e) {
       if (e instanceof ClaimError || tries === 3) throw e
       await new Promise(r => setTimeout(r, 1_500 * tries))
@@ -156,15 +175,15 @@ async function ready(round: Claim[][], owner: string) {
  * and the second of each pair has nothing left to claim: Phantom blocked those as risky on 2026-12-24.
  */
 let running = false
-export async function claim(wallet: Signer, claims: Claim[], onStep: (p: Progress) => void, small = false): Promise<Result & { ended?: unknown }> {
-  const busy = () => ({ lamports: 0, fee: 0, signatures: [], unsure: [], failed: 0, gone: [], ended: new ClaimError('A claim is already running. Finish that one first.') })
+export async function claim(wallet: Signer, claims: Claim[], onStep: (p: Progress) => void, small = false, sharer?: string): Promise<Result & { ended?: unknown }> {
+  const busy = () => ({ lamports: 0, fee: 0, shared: 0, signatures: [], unsure: [], failed: 0, gone: [], ended: new ClaimError('A claim is already running. Finish that one first.') })
   if (running) return busy()
   running = true
   try {
     const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
-    if (!locks) return await claimAll(wallet, claims, onStep, small)
+    if (!locks) return await claimAll(wallet, claims, onStep, small, sharer)
     // Other tabs of this browser too.
-    return await locks.request(`claim:${wallet.address}`, { ifAvailable: true }, async lock => (lock ? await claimAll(wallet, claims, onStep, small) : busy()))
+    return await locks.request(`claim:${wallet.address}`, { ifAvailable: true }, async lock => (lock ? await claimAll(wallet, claims, onStep, small, sharer) : busy()))
   } finally { running = false }
 }
 
@@ -172,16 +191,18 @@ export async function claim(wallet: Signer, claims: Claim[], onStep: (p: Progres
  * Each request waits for the last one to arrive, so a wallet always previews it against where things stand. Stops at the
  * first refusal or failure; `ended` is why it stopped early.
  */
-async function claimAll(wallet: Signer, claims: Claim[], onStep: (p: Progress) => void, small = false): Promise<Result & { ended?: unknown }> {
+async function claimAll(wallet: Signer, claims: Claim[], onStep: (p: Progress) => void, small = false, from?: string): Promise<Result & { ended?: unknown }> {
   const [{ Buffer }, { base58 }, { VersionedTransaction }] = await Promise.all([import('buffer'), import('../../../api/_solCore'), import('@solana/web3.js')])
-  const all = rounds(claims.filter(c => !spent.has(c.account)), !!wallet.signAll, small)
-  const out: Result = { lamports: 0, fee: 0, signatures: [], unsure: [], failed: 0, gone: [] }
+  // A sharer who can't be paid doesn't hold up the claim: the whole fee is SOLSENSE's then. The same if Solana won't say.
+  const sharer = from && sharerCut(claims, wallet.address, from) > 0 && (await canReceive(from).catch(() => canReceive(from)).catch(() => false)) ? from : undefined
+  const all = rounds(claims.filter(c => !spent.has(c.account)), !!wallet.signAll, small, !!sharer)
+  const out: Result = { lamports: 0, fee: 0, shared: 0, signatures: [], unsure: [], failed: 0, gone: [] }
   let now: Omit<Progress, 'lamports'> = { step: 'checking', done: 0, of: all.length }, ended: unknown
   const say = (step: Progress['step'], done: number) => { now = { step, done, of: all.length }; onStep({ ...now, lamports: out.lamports }) }
   try {
     for (const [i, round] of all.entries()) {
       say('checking', i)
-      const { list, until } = await ready(round, wallet.address)
+      const { list, until } = await ready(round, wallet.address, sharer)
       if (!list.length) continue
       say('signing', i)
       const raw = list.map(r => r.tx.serialize())
@@ -192,7 +213,7 @@ async function claimAll(wallet: Signer, claims: Claim[], onStep: (p: Progress) =
       await Promise.all(signed.map(async (bytes, n) => {
         const signature = base58(VersionedTransaction.deserialize(bytes).signatures[0])
         const end = await follow(Buffer.from(bytes).toString('base64'), signature, until)
-        if (end === 'landed') { out.lamports += net(list[n].claims, wallet.address); out.fee += share(list[n].claims, wallet.address); out.signatures.push(signature) }
+        if (end === 'landed') { out.lamports += net(list[n].claims, wallet.address); out.fee += share(list[n].claims, wallet.address); out.shared += sharerCut(list[n].claims, wallet.address, sharer); out.signatures.push(signature) }
         else if (end === 'unknown') out.unsure.push(signature)
         else { out.failed++; for (const c of list[n].claims) spent.delete(c.account); keep(); return }
         out.gone.push(...list[n].claims.map(c => c.account))

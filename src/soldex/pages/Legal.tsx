@@ -2,7 +2,7 @@
 // service for something, change them with it, and move the date.
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { FEE_PERCENT } from '../../../convex/lib/claim'
+import { FEE_PERCENT, SHARER_PERCENT } from '../../../convex/lib/claim'
 import { useTitle } from '../lib/hooks'
 
 const UPDATED = '25 December 2026'
@@ -37,10 +37,10 @@ export function Privacy() {
 
       <h2>How we count visitors</h2>
       <p>The first time you visit, your browser makes up a random number and keeps it. It sends us that number once a day, and when you first check a wallet or press Claim in SOL Finder. We store the number, the last day it came, and those two facts. We don’t store your name, IP address or wallet address with it, and we don’t use it for anything else.</p>
-      <p>The totals are on our <Link to="/analytics">analytics page</Link>, along with claims made through SOL Finder, which we read from Solana’s public record and keep a copy of, including the wallet that claimed. You won’t be counted if your browser sends “Do Not Track” or a Global Privacy Control signal.</p>
+      <p>The totals are on our <Link to="/analytics">analytics page</Link>, along with claims made through SOL Finder, which we read from Solana’s public record and keep a copy of, including the wallet that claimed and the wallet whose share link it used. You won’t be counted if your browser sends “Do Not Track” or a Global Privacy Control signal.</p>
 
       <h2>What stays in your browser</h2>
-      <p>Your watchlist before you sign in, the address of the wallet you picked last, whether you were signed in, the last coin lists you saw, and the random number we count visitors by, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
+      <p>Your watchlist before you sign in, the address of the wallet you picked last, whether you were signed in, the last coin lists you saw, the wallet address in the last share link you opened (used for 30 days), and the random number we count visitors by, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
 
       <h2>Services your browser contacts</h2>
       <p>Like any website, these services can see your IP address and basic browser details when your browser contacts them:</p>
@@ -99,7 +99,8 @@ export function Terms() {
 
       <h2>Fees</h2>
       <p>Jupiter’s fee and Solana’s network costs apply to trades. The trading fee is shown with each quote before you trade. SOLSENSE doesn’t add its own fee to trades today. If that changes, it will be included in the fee shown.</p>
-      <p>SOL Finder is free to check. If you claim, SOLSENSE keeps {FEE_PERCENT}% of the SOL claimed, taken inside each claim and shown before you approve it. </p>
+      <p>SOL Finder is free to check. If you claim, the fee is {FEE_PERCENT}% of the SOL claimed, taken inside each claim and shown before you approve it.</p>
+      <p>Anyone can share a link to SOL Finder. When someone else claims through it, {SHARER_PERCENT}% of what they claim goes from our fee to the wallet in the link, in the same transaction. It’s paid only if that wallet already holds some SOL, and using your own link pays nothing. If you share one, say that you earn from it, and don’t spam people or mislead them about what they’ll get. We may change or stop share links, but payments already made are yours.</p>
       <p>We use 80% of the fees SOLSENSE collects to buy the SENSE token and burn it. We do this by hand, at times we choose, and may change or stop it. It’s no promise about the token’s price, and it gives nobody a right to payment.</p>
 
       <h2>Market data</h2>

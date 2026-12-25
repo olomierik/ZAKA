@@ -5,6 +5,7 @@ import { internal } from './_generated/api'
 import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from './_generated/server'
 import type { Doc } from './_generated/dataModel'
 import { FEE_WALLET } from './lib/claim'
+import { isAddress } from './lib/market'
 import { dayOf, isVisitor, toClaim, type Claimed, type RawTx } from './lib/stats'
 import { solana } from './wallet'
 
@@ -21,11 +22,12 @@ type Sums = { [K in keyof Totals]?: number }
 
 async function addTotals(ctx: MutationCtx, more: Sums, set: { readAt?: number } = {}) {
   const doc = await ctx.db.query('totals').first()
-  const now = doc ?? { visitors: 0, checked: 0, pressed: 0, claims: 0, wallets: 0, lamports: 0, fees: 0, ownClaims: 0, ownLamports: 0, since: Date.now(), readAt: 0 }
+  const now: Totals = doc ?? { visitors: 0, checked: 0, pressed: 0, claims: 0, wallets: 0, lamports: 0, fees: 0, ownClaims: 0, ownLamports: 0, since: Date.now(), readAt: 0 }
   const next: Totals = {
     visitors: now.visitors + (more.visitors ?? 0), checked: now.checked + (more.checked ?? 0), pressed: now.pressed + (more.pressed ?? 0),
     claims: now.claims + (more.claims ?? 0), wallets: now.wallets + (more.wallets ?? 0), lamports: now.lamports + (more.lamports ?? 0), fees: now.fees + (more.fees ?? 0),
     ownClaims: now.ownClaims + (more.ownClaims ?? 0), ownLamports: now.ownLamports + (more.ownLamports ?? 0), since: now.since, readAt: set.readAt ?? now.readAt,
+    sharedClaims: (now.sharedClaims ?? 0) + (more.sharedClaims ?? 0), shared: (now.shared ?? 0) + (more.shared ?? 0),
   }
   if (doc) await ctx.db.replace(doc._id, next)
   else await ctx.db.insert('totals', next)
@@ -86,6 +88,15 @@ export const report = query({
   },
 })
 
+/** What a wallet's share link has earned. Every payment is on Solana's public record. */
+export const earned = query({
+  args: { address: v.string() },
+  handler: async (ctx, { address }) => {
+    const s = isAddress(address) ? await ctx.db.query('sharers').withIndex('by_wallet', q => q.eq('wallet', address)).unique() : null
+    return { claims: s?.claims ?? 0, lamports: s?.lamports ?? 0 }
+  },
+})
+
 export const readTo = internalQuery({
   args: {},
   handler: async ctx => (await ctx.db.query('settings').withIndex('by_key', q => q.eq('key', SEEN)).unique())?.value ?? null,
@@ -93,11 +104,11 @@ export const readTo = internalQuery({
 
 export const saveClaims = internalMutation({
   args: {
-    claims: v.array(v.object({ signature: v.string(), wallet: v.string(), lamports: v.number(), fee: v.number(), accounts: v.number(), at: v.number() })),
+    claims: v.array(v.object({ signature: v.string(), wallet: v.string(), lamports: v.number(), fee: v.number(), accounts: v.number(), at: v.number(), sharer: v.optional(v.string()), shared: v.optional(v.number()) })),
     readTo: v.union(v.string(), v.null()),
   },
   handler: async (ctx, { claims, readTo }) => {
-    const more = { claims: 0, wallets: 0, lamports: 0, fees: 0, ownClaims: 0, ownLamports: 0 }
+    const more = { claims: 0, wallets: 0, lamports: 0, fees: 0, ownClaims: 0, ownLamports: 0, sharedClaims: 0, shared: 0 }
     for (const c of claims) {
       if (await ctx.db.query('claims').withIndex('by_signature', q => q.eq('signature', c.signature)).unique()) continue
       const own = c.wallet === FEE_WALLET
@@ -110,6 +121,13 @@ export const saveClaims = internalMutation({
         more.lamports += c.lamports
         more.fees += c.fee
         await addDay(ctx, dayOf(c.at), { claims: 1, lamports: c.lamports })
+        if (c.sharer) {
+          more.sharedClaims++
+          more.shared += c.shared ?? 0
+          const was = await ctx.db.query('sharers').withIndex('by_wallet', q => q.eq('wallet', c.sharer!)).unique()
+          if (was) await ctx.db.patch(was._id, { claims: was.claims + 1, lamports: was.lamports + (c.shared ?? 0) })
+          else await ctx.db.insert('sharers', { wallet: c.sharer, claims: 1, lamports: c.shared ?? 0 })
+        }
       }
       await ctx.db.insert('claims', { ...c, own })
     }

@@ -47,6 +47,12 @@ land and move the header price and the chart's newest candles.
 - **The fee:** 5% of each transaction (20% until 25 December 2026, when the owner lowered it), sent by a transfer at its end to `FEE_WALLET` (`lib/claim.ts`). That wallet pays none.
   80% of every fee (4% of a claim) goes to buying and burning SENSE, the owner's decision on 2026-12-24 (it was half).
   **That is done by hand by the owner; nothing in the code buys or burns.** The wallet also gets other SOL, so the claims are what to add up.
+- **Share links** (`/claim?ref=<wallet>`, `lib/sharer.ts`; the owner's decision on 2026-12-25): half the fee, 2.5% of the claim, goes to
+  the wallet in the link, by a second transfer in the same transaction. The claimer pays 5% either way and is told whose link
+  it is. The last link opened counts for 30 days. Nobody is paid for their own link, and the fee wallet's has none.
+  A wallet that holds no SOL can't be sent a small amount (the whole claim would fail), so `canReceive` checks first and
+  the fee stays whole. Those claims take 11 accounts or 9 surpluses, so they're no larger than the ones Phantom accepts.
+  `stats.earned` says what a link has earned, read from Solana with the other claims.
 - **Before signing:** each transaction is tried out on Solana, and the wallet must gain the SOL promised. An account
   Solana won't let go is dropped and the rest tried again.
 - A transaction closes 12 accounts or takes 10 surpluses, never both. Wallets that ask their owner get one transaction per

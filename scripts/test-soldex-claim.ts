@@ -5,7 +5,8 @@ import { Buffer } from 'buffer'
 import { PROGRAMS, WSOL } from '../api/_solCore'
 import { claimOf, find, MOST, needed, type Claim, type RawAccount } from '../convex/lib/claim'
 import { TOKEN, TOKEN_2022 } from '../src/soldex/lib/chain'
-import { build, claim, ClaimError, FEE, FEE_WALLET, net, outcome, PER_TX, prepare, rounds, share, split, total, without } from '../src/soldex/lib/claim'
+import { build, canReceive, claim, ClaimError, FEE, FEE_WALLET, net, outcome, PER_SHARED_TX, PER_TX, prepare, rounds, share, sharerCut, split, total, without } from '../src/soldex/lib/claim'
+import { linkOf, sharerFrom } from '../src/soldex/lib/sharer'
 import { shapeOf } from '../src/soldex/lib/swap'
 
 let fails = 0
@@ -66,8 +67,27 @@ check(Buffer.from(s.instructions[2].data).readUInt32LE(1) >= 5_000_000, 'with ro
   same([last.program, last.accounts, d.readUInt32LE(0), Number(d.readBigUInt64LE(4))], ['11111111111111111111111111111111', [owner, '9ZL4E7WLXx1c4Qxqmtd9E7VEhGVa13DoUu3Gw6CXrnrA'], 2, Math.floor(total(claims) / 20)], 'and SOLSENSE’s 5%, to its own wallet, last')
   same([(await shapeOf(await build(claims, FEE_WALLET, BLOCK))).instructions.length, share(claims, FEE_WALLET), net(claims, owner)], [PER_TX.close + 3, 0, total(claims) - share(claims, owner) - FEE], 'which that wallet doesn’t pay itself')
 }
+const friend = Keypair.generate().publicKey.toBase58()
+{
+  const some = claims.slice(0, PER_SHARED_TX.close), sharedTx = await build(some, owner, BLOCK, friend)
+  const x = await shapeOf(sharedTx), pays = x.instructions.slice(-2).map(ix => [ix.program, ix.accounts, Number(Buffer.from(ix.data).readBigUInt64LE(4))])
+  const all = Math.floor(total(some) / 20), half = Math.floor(all / 2)
+  same(pays, [['11111111111111111111111111111111', [owner, friend], half], ['11111111111111111111111111111111', [owner, FEE_WALLET], all - half]], 'through a share link, half the fee goes to the sharer and half to SOLSENSE')
+  same([x.signers, x.instructions.length, net(some, owner)], [[owner], some.length + 5, total(some) - all - FEE], 'and the claimer gets exactly what they would have without it')
+  check(sharedTx.serialize().length <= 845, `in a transaction about as small (${sharedTx.serialize().length} bytes)`)
+  same([sharerCut(some, owner, owner), sharerCut(some, owner, FEE_WALLET), sharerCut(some, FEE_WALLET, friend), sharerCut(some, owner)], [0, 0, 0, 0], 'your own link, the fee wallet’s, and the fee wallet’s own claims pay no sharer')
+  same((await shapeOf(await build(some, owner, BLOCK, owner))).instructions.slice(-1).map(ix => [ix.accounts, Number(Buffer.from(ix.data).readBigUInt64LE(4))]), [[[owner, FEE_WALLET], all]], 'so the whole fee is SOLSENSE’s then')
+}
+console.log('whose link it was')
+{
+  const day = 86_400_000, kept = JSON.stringify({ address: friend, at: 1_000 })
+  same([sharerFrom(`?ref=${friend}`, null, 0), sharerFrom(`?ref=${owner}`, kept, 2_000), sharerFrom('', kept, 1_000 + 29 * day), sharerFrom('', kept, 1_000 + 31 * day)], [friend, owner, friend, null], 'the newest link counts, for 30 days')
+  same([sharerFrom('?ref=not-an-address', null, 0), sharerFrom(`?ref=${FEE_WALLET}`, kept, 2_000), sharerFrom('', '{broken', 0), sharerFrom('', '{"address":"x","at":1}', 2), sharerFrom('', null, 0)], [null, null, null, null, null], 'anything else is nobody’s')
+  same([linkOf(friend), linkOf(FEE_WALLET), linkOf()], [`https://arcsense.site/claim?ref=${friend}`, 'https://arcsense.site/claim', 'https://arcsense.site/claim'], 'each wallet has its own link')
+}
 const lots = (close: number, spare: number): Claim[] => Array.from({ length: close + spare }, (_, i) => ({ ...claims[0], account: String(i), how: i < close ? 'close' : 'spare' }))
 same([rounds(lots(30, 15)), rounds(lots(80, 15), true), rounds([])].map(r => r.map(x => x.map(t => `${t[0].how} ${t.length}`))), [[['close 12'], ['close 12'], ['close 6'], ['spare 10'], ['spare 5']], [Array(5).fill('close 12'), ['close 12', 'close 8'], ['spare 10', 'spare 5']], []], 'one transaction per approval, more only for wallets that don’t ask')
+same(rounds(lots(30, 15), false, false, true).map(r => r.map(t => `${t[0].how} ${t.length}`)), [['close 11'], ['close 11'], ['close 8'], ['spare 9'], ['spare 6']], 'one account fewer each when a sharer is paid')
 check(rounds(lots(95, 15)).flat().every(t => new Set(t.map(c => c.how)).size === 1) && rounds(lots(95, 15)).flat(2).length === 110, 'and nothing is left out')
 same([split([1, 2, 3, 4, 5], 2), outcome(claims, owner).gets, outcome([{ ...claims[0], lamports: 10 }], owner)], [[[1, 2], [3, 4], [5]], total(claims) - rounds(claims).flat().reduce((x, t) => x + share(t, owner) + FEE, 0), { gets: 0, fee: 0 }], 'shares and fees')
 
@@ -102,15 +122,16 @@ console.log('a whole claim, on a stand-in network')
   const list = [...holds.values()]
   let wallet = 5_000_000, blocks = 0
   let refuses = false
+  const aCoin = Keypair.generate().publicKey.toBase58(), empty = Keypair.generate().publicKey.toBase58()
   const leaves = (sum: number) => sum - Math.floor(sum / 20) - FEE
   const seenTx: string[] = [], landed = new Set<string>()
   const worth = (raw: string) => { const t = VersionedTransaction.deserialize(Buffer.from(raw, 'base64')); return { t, sum: t.message.staticAccountKeys.reduce((s, k) => s + (holds.get(k.toBase58())?.lamports ?? 0), 0) } }
   globalThis.fetch = (async (_: string, o: { body: string }) => {
     const { method, params } = JSON.parse(o.body)
-    const me = (lamports: number) => ({ lamports, owner: '1', data: ['', 'base64'] })
+    const me = (lamports: number) => ({ lamports, owner: '11111111111111111111111111111111', data: ['', 'base64'] })
     const answers: Record<string, () => unknown> = {
       getLatestBlockhash: () => ({ value: { blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 9 + blocks++ } }),
-      getMultipleAccounts: () => ({ value: [me(wallet)] }),
+      getMultipleAccounts: () => ({ value: (params[0] as string[]).map(a => (a === owner ? me(wallet) : a === friend ? me(1_000_000) : a === aCoin ? { ...me(1_000_000), owner: TOKEN } : null)) }),
       simulateTransaction: () => ({ value: { err: null, logs: [], accounts: [me(wallet + leaves(worth(params[0]).sum))] } }),
       sendTransaction: () => { const { t, sum } = worth(params[0]); const s = Buffer.from(t.signatures[0]).toString('hex'); if (!landed.has(s)) { landed.add(s); seenTx.push(s); wallet += leaves(sum); for (const k of t.message.staticAccountKeys) holds.delete(k.toBase58()) } return s },
       getSignatureStatuses: () => ({ value: [{ err: refuses ? 'refused' : null, confirmationStatus: 'confirmed' }] }),
@@ -127,6 +148,17 @@ console.log('a whole claim, on a stand-in network')
   const second = await claim(signer(0), left, () => {})
   same([first.fee, second.fee], [list.slice(0, 24), list.slice(24)].map(x => rounds(x).flat().reduce((n, t) => n + share(t, owner), 0)), 'and says what SOLSENSE kept')
   same([asked, second.gone.length, second.failed, second.ended ?? null, holds.size, seenTx.length], [3, 18, 0, null, 0, 5], 'pressing Claim again takes everything that was left')
+  // Through a share link, on wallets that can and can't be paid.
+  same([await canReceive(friend), await canReceive(empty), await canReceive(aCoin)], [true, false, false], 'only a wallet that already holds SOL can be paid')
+  for (const [from, pays, name] of [[friend, true, 'a sharer is paid in every transaction'], [empty, false, 'one who can’t be paid doesn’t stop the claim']] as const) {
+    const through = lots(14, 0).map((c, i) => ({ ...c, account: Keypair.generate().publicKey.toBase58(), lamports: 4_000_000 + i }))
+    for (const c of through) holds.set(c.account, c)
+    const sent: Uint8Array[] = [], w = signer(0)
+    const r = await claim({ address: owner, sign: async b => { sent.push(b); return w.sign(b) } }, through, () => {}, false, from)
+    const to = (await Promise.all(sent.map(b => shapeOf(VersionedTransaction.deserialize(b))))).map(x => x.instructions.filter(ix => ix.program === '11111111111111111111111111111111').map(ix => ix.accounts[1]))
+    const parts = rounds(through, false, false, pays).flat()
+    same([r.gone.length, r.ended ?? null, r.shared, to], [14, null, pays ? parts.reduce((n, t) => n + Math.floor(share(t, owner) / 2), 0) : 0, parts.map(() => (pays ? [friend, FEE_WALLET] : [FEE_WALLET]))], name)
+  }
   // Two taps on Claim, before the first has begun.
   const more = lots(20, 0).map((c, i) => ({ ...c, account: Keypair.generate().publicKey.toBase58(), lamports: 2_000_000 + i }))
   for (const c of more) holds.set(c.account, c)

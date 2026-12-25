@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import { age } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
+import { paid } from '../lib/sharer'
 
 const count = (n: number) => n.toLocaleString('en-US')
 const sol = (lamports: number) => `${(lamports / 1e9).toFixed(lamports >= 1e10 ? 2 : 4)} SOL`
@@ -64,6 +65,7 @@ export function Analytics() {
             <h2>How we count</h2>
             <p><b>Visitors:</b> each browser counts once, by a random number, since {date(r.since, true)}. One person using two devices counts twice. Browsers that ask not to be tracked aren’t counted.</p>
             <p><b>Claims:</b> read from Solana{r.readAt ? `, last checked ${age(r.readAt, now)} ago` : ''}. {r.ownClaims > 0 && `Our own wallet has claimed ${sol(r.ownLamports)} in ${plural(r.ownClaims, 'claim', 'claims')}, which isn’t counted above.`}</p>
+            {(r.sharedClaims ?? 0) > 0 && <p><b>Share links:</b> {plural(r.sharedClaims ?? 0, 'claim', 'claims')} came through someone’s link, which paid the people who shared them {paid(r.shared ?? 0)}.</p>}
             <p>Days start at midnight UTC.</p>
           </section>
         </>

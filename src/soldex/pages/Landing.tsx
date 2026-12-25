@@ -62,7 +62,7 @@ export function Landing() {
         <div>
           <h2>There may be SOL stuck in your wallet</h2>
           <p>Every coin you’ve bought left a small deposit behind, and Solana now asks for less than it used to. SOL Finder shows what you can claim back, on any wallet, without connecting it.</p>
-          <p>Checking is free. If you claim, SOLSENSE keeps {FEE_PERCENT}%, and {BUYBACK_PERCENT}% of that fee goes to buying SENSE and burning it.</p>
+          <p>Checking is free. If you claim, the fee is {FEE_PERCENT}%. <Link className="link" to="/claim#share">Share your link</Link> and half of that fee is yours on every claim it brings. {BUYBACK_PERCENT}% of what SOLSENSE keeps goes to buying SENSE and burning it.</p>
         </div>
         <Link className="btn primary" to="/claim">Check a wallet <ArrowRight size={16} /></Link>
       </section>

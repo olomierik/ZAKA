@@ -29,7 +29,17 @@ check(toClaim('sig', tx({ wallet: FEE_WALLET, fee: 0, ix: [budget, close()] }))?
 
 check(toClaim('sig', tx({ fee: Math.floor(OUT * 0.2) }))?.fee === Math.floor(OUT * 0.2), 'one from a page still open at the old 20% counts too')
 
+const FRIEND = 'BWSoUNGXHiUSsVzExdsv5WMk73mPrG15ycJ1Srcj7gXs', HALF = Math.floor(FEE / 2)
+const through = (theirs: number, ours: number, more: ReturnType<typeof pay>[] = []) => toClaim('sig', tx({ ix: [budget, close(), close(), pay(theirs, FRIEND), ...more, pay(ours)], gain: OUT - NET - theirs - ours }))
+{
+  const s = through(HALF, FEE - HALF)
+  check(s?.sharer === FRIEND && s.shared === HALF && s.fee === FEE - HALF && s.lamports === OUT - NET - FEE && s.accounts === 2, 'one through a share link: who shared it, and what each side got')
+  check(c !== null && !('sharer' in c), 'one without a link names no sharer')
+}
+
 console.log('not claims')
+check(through(FEE, FEE) === null && through(HALF, HALF * 2) === null && through(1, FEE - 1) === null, 'a split SOL Finder doesn’t make')
+check(through(HALF, FEE - HALF, [pay(5, TOKEN)]) === null, 'one that pays someone else as well')
 check(toClaim('sig', tx({ fee: Math.floor(OUT * 0.1) })) === null, 'a share SOL Finder never charged')
 check(toClaim('sig', tx({ err: { InstructionError: [3, 'x'] } })) === null, 'one that failed')
 check(toClaim('sig', tx({ ix: [budget, pay(149_181_070)], gain: -149_190_070 })) === null, 'an ordinary payment to our wallet')

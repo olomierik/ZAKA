@@ -1,10 +1,10 @@
 // Reading SOL Finder's claims off Solana, for the analytics page.
-import { FEE_PERCENT, FEE_WALLET, OLD_FEE_PERCENT } from './claim'
+import { FEE_PERCENT, FEE_WALLET, OLD_FEE_PERCENT, SHARER_PERCENT } from './claim'
 
 const BUDGET = 'ComputeBudget111111111111111111111111111111'
 const TOKENS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']
 
-export type Claimed = { signature: string; wallet: string; lamports: number; fee: number; accounts: number; at: number }
+export type Claimed = { signature: string; wallet: string; lamports: number; /** What reached SOLSENSE. */ fee: number; accounts: number; at: number; /** Whose link it came through, and what they got. */ sharer?: string; shared?: number }
 
 type Instruction = { programId?: string; data?: string; parsed?: { type?: string; info?: Record<string, unknown> } }
 export type RawTx = {
@@ -28,12 +28,16 @@ export function toClaim(signature: string, tx: RawTx): Claimed | null {
   if (!accounts || !message.instructions.some(x => x.programId === BUDGET)) return null
   const lamports = meta.postBalances[0] - meta.preBalances[0]
   if (lamports <= 0) return null
-  const fee = message.instructions.reduce((sum, x) => sum + (x.parsed?.type === 'transfer' && x.parsed.info?.destination === FEE_WALLET ? Number(x.parsed.info.lamports ?? 0) : 0), 0)
-  if (wallet !== FEE_WALLET) {
-    const out = lamports + fee + meta.fee
-    if (![FEE_PERCENT, OLD_FEE_PERCENT].some(rate => Math.abs(fee - (out * rate) / 100) <= (out * rate * 0.02) / 100)) return null
-  }
-  return { signature, wallet, lamports, fee, accounts, at: tx.blockTime * 1000 }
+  const paid = message.instructions.flatMap(x => (x.parsed?.type === 'transfer' && x.parsed.info?.lamports ? [{ to: String(x.parsed.info.destination), lamports: Number(x.parsed.info.lamports) }] : []))
+  const fee = paid.filter(p => p.to === FEE_WALLET).reduce((sum, p) => sum + p.lamports, 0)
+  const claim = { signature, wallet, lamports, fee, accounts, at: tx.blockTime * 1000 }
+  if (wallet === FEE_WALLET) return claim
+  const others = paid.filter(p => p.to !== FEE_WALLET), shared = others[0]?.lamports ?? 0
+  const out = lamports + fee + shared + meta.fee
+  const near = (got: number, rate: number) => Math.abs(got - (out * rate) / 100) <= (out * rate * 0.02) / 100
+  if (!others.length) return near(fee, FEE_PERCENT) || near(fee, OLD_FEE_PERCENT) ? claim : null
+  if (others.length > 1 || others[0].to === wallet || !near(shared, SHARER_PERCENT) || !near(fee, FEE_PERCENT - SHARER_PERCENT)) return null
+  return { ...claim, sharer: others[0].to, shared }
 }
 
 /** The day a moment falls on, in UTC: 2026-12-24. */

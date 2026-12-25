@@ -25,8 +25,10 @@ export type Found = {
 export const MOST = 1_000
 /** Where SOLSENSE's share of each claim goes. */
 export const FEE_WALLET = '9ZL4E7WLXx1c4Qxqmtd9E7VEhGVa13DoUu3Gw6CXrnrA'
-/** SOLSENSE's share of what's claimed, in %. */
+/** The fee on what's claimed, in %. All SOLSENSE's, unless the claim came through a share link. */
 export const FEE_PERCENT = 5
+/** The part of a claim, in %, that goes to whoever shared the link it came through. It comes out of the fee: the claimer pays no more. */
+export const SHARER_PERCENT = 2.5
 /** What it was until 25 December 2026. A page opened before the change still charges it, and its claims still count. */
 export const OLD_FEE_PERCENT = 20
 /** A surplus under this isn't worth its place in a transaction. */

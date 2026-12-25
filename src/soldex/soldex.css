@@ -464,6 +464,10 @@ ul.terms { color: var(--soft); }
 .found > img { width: 100%; height: auto; border: 1px solid var(--line-2); border-radius: var(--r); }
 .found .fine { font-size: 13px; }
 .share { display: flex; flex-wrap: wrap; gap: 8px; }
+.finder-share { scroll-margin-top: 130px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; justify-items: start; padding-top: 22px; border-top: 1px solid var(--line); }
+.finder-share h2 { font-size: 20px; }
+.finder-share > p { max-width: 62ch; color: var(--soft); }
+.finder-share .address { max-width: 100%; font-size: 14px; color: var(--text); padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r); }
 .finder-how { display: grid; gap: 16px; padding-top: 22px; border-top: 1px solid var(--line); }
 .finder-how h2 { font-size: 20px; }
 .finder-how dl { display: grid; gap: 16px; }
