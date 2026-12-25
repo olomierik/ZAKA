@@ -60,7 +60,7 @@ console.log('making a vault')
 const a = await make(5n * SOL)
 check(state(a.at)?.next === 0 && balance(a.at) === 5n * SOL, 'coins sent before it was made stay in it')
 check(error(run([await createIx(program, thief.publicKey, a.key.publicKey)]), W.made), 'it can’t be made again, which would restart its keys')
-{ const ix = await createIx(program, thief.publicKey, newVaultKey().publicKey); ix.keys[1].pubkey = Keypair.generate().publicKey; check(!run([ix]).ok, 'nor at another address') }
+{ const ix = await createIx(program, thief.publicKey, newVaultKey().publicKey); ix.keys[1].pubkey = Keypair.generate().publicKey; const r = run([ix]); check(!r.ok && /seeds do not result/i.test(r.why), 'nor at another address', r.why) }
 
 console.log('sending SOL')
 const friend = Keypair.generate().publicKey
@@ -126,6 +126,11 @@ for (const [name, owner] of [['ordinary', 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss62
   check(r.ok && held(source) === 500n && held(to) === 400n && state(v.at)?.next === 1, `${name}: the genuine one works`, r.why)
   check(!run([await actIx(program, v.at, v.key, 1, { ...act, amount: 501n })]).ok && state(v.at)?.next === 1 && held(source) === 500n, `${name}: more than it holds is refused, and nothing changes`)
   check(error(run([await actIx(program, v.at, v.key, 1, { ...act, to: source })]), W.self), `${name}: sending it to where it already is is refused`)
+  // Even a signature its owner was tricked into: a made-up coin whose "token program" is somebody else's program.
+  const trap = Keypair.generate().publicKey
+  put(trap, mintData, program)
+  const tricked = run([await actIx(program, v.at, v.key, 1, { ...act, mint: trap, program })])
+  check(!tricked.ok && /incorrect program id/i.test(tricked.why), `${name}: a made-up coin can’t bring its own program`, tricked.why)
   // Signed for the right accounts, but the account it's taken from is somebody else's.
   const notOurs = await actIx(program, v.at, v.key, 1, { ...act, source: theirs, amount: 0n })
   check(!run([notOurs]).ok && state(v.at)?.next === 1, `${name}: it can’t reach into another person’s account`)
