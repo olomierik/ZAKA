@@ -312,12 +312,12 @@ languages. Their code is still in the repository (`src/arcdex`, `engine`, `api`)
 - **Tests:** `scripts/test-soldex-stats.ts`, part of `bun run test:soldex`.
 - The privacy page describes this. Change them together.
 
-## Trading agents (/agents), pretend SOL only
+## Trading agents (/agents)
 
 Five agents work a shared line once a minute (`convex/crons.ts` → `agents.run`): Scout (Jupiter's busiest graduated pump.fun
 coins), Guard (`refuse`), Analyst (`score`), Risk Manager (`hold`, `sizeOf`) and Trader (`shouldEnd`). Three SOLSENSE
-wallets, one a strategy, and the agents people make (3 each, 100 running) all go through it. No key, signature or real
-trade is anywhere in this code.
+wallets, one a strategy, and the agents people make (3 each, 100 running) all go through it, always with pretend SOL. Real
+money only follows these trades, in code of its own: see "Live trading" below.
 
 - **One set of rules:** `convex/lib/agents.ts` has no network in it and is what runs live, in the backtest and in the tests.
   `LIMITS` can't be passed by a person or by learning.
@@ -333,21 +333,47 @@ trade is anywhere in this code.
   at that price, with the same share of its own money. All copies together put in at most 1% of the pool (`CROWD`) and pay for the
   push of everyone's order. 5% of each winning trade's profit is kept (`settle`), nothing of a loss. A copy down 30% from its best
   stops; stopping never sells, it only takes no new trades; when an agent is deleted its copies sell and stop. Five copies a
-  person, 300 an agent. Pretend like the rest: with real money, the 5% would go to SOLSENSE's fee wallet.
+  person, 300 an agent. Pretend like the rest.
 - **Learning:** every signal is kept, traded or not, with the coin's next three hours (`readCalls`). Daily, `review` tries other
   stops, holds and scores on the older 60% of them and keeps one only if it also wins on the newer 40%. It never changes the
   target or the size.
 - **Proof meter:** `agentProof` keeps what every signal made under the house rules in force when it came, and `proof()` checks it
   against `PASS`: 300 trades, 28 days, a profit after costs, factor 1.2, no loss without the best 5%, drop under 20%. Six out of
-  six unlocks a strategy for real money. **Real trading isn't built**: the lock has no switch behind it.
+  six is what the pages call proven. The owner chose on 25 December 2026 to open live trading before any strategy is, so the pages
+  say plainly that none is proven, and what each lost in the test.
 - **Backtest:** `bun scripts/backtest-agents.ts <folder> [--search]`. Settings are chosen on one half of the coins, judged on the
   other. Result of 25 December 2026 with a 10% target, on 21.8 million trades of 15 October: **none passes** (momentum −4.6% a
   trade, steady trend −2.1%, dip rebound in coins of a million dollars or more +1.6% and +1.5% on the two halves, but on 128 trades in
   all, and the floor was picked after seeing both; floors from 1 to 4 million were all ahead on both). Entries at random reached +10% within an hour about 13% of the time and lost 3.4% on average. A search of about 278,000 combinations of conditions found none that clearly held on other coins.
   Buying after a pump was the worst thing found. `RECORD` in `agentsSettings.ts` is what the page shows: update it after a new test.
-- **Before real money:** a strategy that `passes()` on days it hasn't seen, four weeks of matching pretend results, legal advice on
-  taking a share of profits, and a security review.
+- **Still advised before many people use real money:** a strategy that `passes()` on days it hasn't seen, legal advice on trading for
+  others and taking a share of profits, and an outside security review of live trading.
 - **Start and stop:** `npx convex run agents:open --prod` makes SOLSENSE's three wallets once; with `'{"fresh":true}'` it
   deletes them, their trades and the proof record, and starts over. Setting `agents` = `off`
   (`settings` table) pauses everything within a minute.
 - **Tests:** `bun scripts/test-soldex-agents.ts`.
+
+### Live trading
+
+The Simulation / LIVE switch on an agent's page. LIVE is a real budget (`agentLives`) that follows one agent, the person's own or
+somebody else's: when the agent's pretend buy fills, or it decides to sell, the same is done with real SOL.
+
+- **Whose money:** each person has one trading wallet at Privy (`purses`), separate from their everyday wallet and theirs to export or
+  empty. They add SOLSENSE's key to it as a signer and can take that back. Nothing is pooled and SOLSENSE never holds it.
+- **What the key can do (`policyOf` in `convex/lib/live.ts`):** a rule set at Privy for each wallet. SOL may only go to the wallet's own
+  wrapping account or to the fee wallet; coins only move through Jupiter. `liveTrader.confirm` proves it before anything starts: a
+  payment to a stranger must be refused. What it can't rule out: someone with SOLSENSE's Privy keys could still make bad swaps.
+- **A trade (`convex/liveTrader.ts`):** Jupiter's order, checked (`swapProblem`: one signer, one swap, no SOL or coins to anyone else),
+  tried out on Solana, signed by Privy, sent by Jupiter. `live.leaving` writes the signature down before it's sent, and nothing else is
+  signed for that trade until Solana says how it ended, so nothing is bought or sold twice. Amounts are read from Solana's record.
+- **The fee:** 5% of what a trade made after every cost, sent from the trading wallet to `FEE_WALLET` in the transaction that also closes
+  the coin's account. If it doesn't land it's tried again. Nothing on a loss.
+- **Limits:** $10, $50 or $100 an agent, 3 agents a wallet, 40 followed at once by everybody (`EVERYBODY`), trades of 0.02 SOL or more, the
+  same daily and 30% stops. If prices stop for 15 minutes, everything open is sold.
+- **Keys (Convex, production):** `PRIVY_APP_SECRET` (Privy, App settings), `PRIVY_SIGNER_ID` and `PRIVY_SIGNER_KEY` (Privy, Wallets,
+  Authorization keys: the key quorum's id, and its private key, which Privy shows once), and optionally `JUPITER_API_KEY`
+  (developers.jup.ag), without which Jupiter allows about one order every two seconds.
+- **The switch:** `npx convex run live:turn '{"to":"on"}' --prod`, `"off"` (no new buys at once; what's open is still sold), or one
+  account's token identifier to try it alone first. It refuses until the three keys are set.
+- **Tests:** `bun scripts/test-soldex-live.ts` runs whole trades against stand-ins for Privy, Jupiter and Solana, lost answers and
+  tampered orders included. No real trade has been made by the tests.

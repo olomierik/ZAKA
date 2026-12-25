@@ -184,8 +184,11 @@ const held = (address: string, made: boolean) => ({ address, made, name: '', ico
 const [own, made] = [held('own', false), held('made', true)]
 check(A.activeWallet([made, own], '') === own, 'someone who brought a wallet trades with it, not the one Privy made')
 check(A.activeWallet([made, own], 'made') === made && A.activeWallet([made], 'gone') === made && A.activeWallet([], 'gone') === null, 'a picked wallet wins while it is connected')
+const agents = { ...made, address: 'agents', trading: true }
+check(A.activeWallet([agents, made], '') === made && A.activeWallet([agents], '') === null && A.activeWallet([agents, made], 'agents') === agents, 'the agents’ trading wallet is only used when it’s picked')
 const opened: unknown[] = []
-const acts = { login: (way?: unknown) => { opened.push(way) }, logout: async () => {}, exportKey: async () => {}, connectWallet: () => {}, linkWallet: () => {} }
+const MORE = { makeWallet: async () => '', allow: async () => {}, disallow: async () => {} }
+const acts = { ...MORE, login: (way?: unknown) => { opened.push(way) }, logout: async () => {}, exportKey: async () => {}, connectWallet: () => {}, linkWallet: () => {} }
 A.signIn()
 check(opened.length === 0 && A.accountState().signing === 'open', 'while Privy loads, sign-in opens SOLSENSE’s own window at once')
 A.setActions(acts); A.setAccount({ ready: true })

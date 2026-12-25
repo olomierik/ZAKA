@@ -59,6 +59,7 @@ export function Backup() {
       <p>Your private key is the one thing that opens this wallet without SOLSENSE. Save it somewhere safe, and you can always reach your coins.</p>
       {made.map(w => (
         <section key={w.address} className="backup-key" aria-label="Private key">
+          {made.length > 1 && <h2>{w.name}</h2>}
           <Address value={w.address} full />
           {fresh ? (
             <>

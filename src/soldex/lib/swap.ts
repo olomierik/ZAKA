@@ -68,7 +68,7 @@ function whyNot(router: string, code: number, message: string): string {
 export function checkOrder(raw: unknown, a: Ask, referral = REFERRAL): Order {
   const refuse = (why: string): never => { throw new SwapError(`SOLSENSE stopped this trade: ${why}.`) }
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  if (!o.requestId) throw new SwapError(typeof o.error === 'string' ? noRoute(o.error) : 'Jupiter sent an empty answer. Try again.')
+  if (!o.requestId || (!o.inputMint && typeof o.error === 'string')) throw new SwapError(typeof o.error === 'string' ? noRoute(o.error) : 'Jupiter sent an empty answer. Try again.')
   if (o.inputMint !== a.inputMint || o.outputMint !== a.outputMint) refuse('the quote is for different coins')
   if (whole(o.inAmount) !== a.amount || (o.swapMode ?? 'ExactIn') !== 'ExactIn') refuse('the quote is for a different amount')
   const out = whole(o.outAmount) ?? 0n, minOut = whole(o.otherAmountThreshold) ?? 0n
@@ -95,7 +95,7 @@ export function checkOrder(raw: unknown, a: Ask, referral = REFERRAL): Order {
     transaction,
   }
 }
-const noRoute = (error: string) => (/route|not tradable|no liquidity/i.test(error) ? 'Nobody is trading this coin at this size right now.' : error.slice(0, 160))
+const noRoute = (error: string) => (/route|not tradable|no liquidity|failed to get quotes/i.test(error) ? 'Nobody is trading this coin at this size right now.' : error.slice(0, 160))
 
 export async function getOrder(a: Ask, f: typeof fetch = fetch): Promise<Order> {
   let res: Response

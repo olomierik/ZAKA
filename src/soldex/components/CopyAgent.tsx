@@ -51,7 +51,7 @@ export function CopyAgent({ id, name, running, copiers, solUsd, now }: { id: Id<
           <StartWith value={usd} onChange={setUsd} name="copy-usd" />
           {problem && <p className="problem" role="alert">{problem}</p>}
           <button className="btn primary" disabled={busy} onClick={go}><Copy size={16} />{busy ? 'Copying…' : signedIn ? `Copy with $${usd}` : 'Sign in to copy'}</button>
-          <p className="fine">This is pretend money at real prices. SOLSENSE keeps {PROFIT_FEE}% of the profit on each winning trade, and nothing from a losing one.{!running && ` ${name} isn’t trading right now, so your copy will wait.`}</p>
+          <p className="fine">This is pretend money at real prices. For real money, press LIVE above. SOLSENSE keeps {PROFIT_FEE}% of the profit on each winning trade, and nothing from a losing one.{!running && ` ${name} isn’t trading right now, so your copy will wait.`}</p>
         </>
       )}
       {others > 0 && <p className="fine">{others.toLocaleString('en-US')} {mine ? 'other ' : ''}{others === 1 ? 'wallet copies' : 'wallets copy'} this agent.</p>}

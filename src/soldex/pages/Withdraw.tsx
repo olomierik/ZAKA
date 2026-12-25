@@ -18,7 +18,8 @@ const SOL_ROW = { mint: SOL_MINT, symbol: 'SOL', price: 0 }
 
 export function Withdraw() {
   useTitle('Send | SENSE Wallet')
-  const { wallet, signedIn, restoring } = useAccount()
+  const { wallet: active, wallets, signedIn, restoring } = useAccount(), [params] = useSearchParams()
+  const wallet = wallets.find(w => w.address === params.get('from')) ?? active
   if (restoring) return <main className="coin coin-wait" role="status" aria-label="Loading your wallet"><span /><span /></main>
   if (!wallet) return <main className="empty"><h1>Send to another wallet</h1><p>Sign in or connect your wallet to send SOL and coins to any Solana address.</p><button className="btn primary" onClick={() => (signedIn ? openAccount(true) : signIn())}>Connect wallet</button></main>
   return <Form key={wallet.address} wallet={wallet} />
@@ -28,7 +29,7 @@ function Form({ wallet }: { wallet: Held }) {
   const [params] = useSearchParams()
   const [mint, setMint] = useState(params.get('coin') || SOL_MINT)
   const [text, setText] = useState('')
-  const [to, setTo] = useState('')
+  const [to, setTo] = useState(params.get('to') ?? '')
   const [held, setHeld] = useState<{ mint: string; sol: bigint; coin: bigint; decimals: number } | null>(null)
   const [review, setReview] = useState<{ plan: Plan; gets: bigint; cost: bigint; fresh: boolean } | null>(null)
   const [busy, setBusy] = useState<Step | 'review' | null>(null)

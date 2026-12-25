@@ -650,6 +650,36 @@ ul.terms { color: var(--soft); }
 .my-copies { display: grid; justify-items: start; gap: 8px; margin: 4px 0 14px; }
 .my-copies h3 { font-size: 16px; }
 .mine small { color: var(--mute); }
+.money { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 14px; scroll-margin-top: 90px; }
+.money > .copy-agent { width: 100%; }
+.money-switch { display: inline-grid; grid-template-columns: 1fr 1fr; padding: 4px; background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--r); }
+.money-switch button { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 128px; height: 40px; padding: 0 18px; color: var(--soft); background: none; border: 0; border-radius: calc(var(--r) - 3px); font: inherit; font-weight: 650; cursor: pointer; }
+.money-switch button:hover { color: var(--text); }
+.money-switch [aria-pressed="true"] { color: var(--text); background: var(--raise); }
+.money-switch .live[aria-pressed="true"] { color: var(--bg); background: var(--sun); }
+.live-panel { border-color: var(--sun); gap: 20px; }
+.go-live, .purse { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 14px; width: 100%; }
+.go-live > p, .purse > p { max-width: 62ch; color: var(--soft); }
+.go-live .risk { padding: 12px 14px; color: var(--text); background: color-mix(in oklab, var(--sun) 9%, transparent); border-radius: var(--r); }
+.go-live .note { padding: 0; }
+.live-panel .purse { padding-top: 20px; border-top: 1px solid var(--line); }
+.purse h3 { margin: 0; font-size: 16px; }
+.purse .purse-sol { color: var(--text); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.purse .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.go-live .problem, .purse .problem { color: var(--down); }
+.allows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; color: var(--soft); }
+.allows li { display: grid; grid-template-columns: 16px minmax(0, 60ch); gap: 10px; }
+.allows svg { margin-top: 3px; color: var(--sun); } .allows b { color: var(--text); }
+.agent-trades .txs { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.live-room { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px clamp(28px, 5vw, 72px); padding: 28px var(--pad) 32px; border-top: 1px solid var(--line); }
+.live-room > div { display: grid; align-content: start; justify-items: start; gap: 14px; }
+.live-room > div > p { max-width: 60ch; color: var(--soft); }
+.live-room > section { align-content: start; }
+.live-list { display: grid; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.live-list a { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto 16px; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--line-2); border-radius: var(--r); }
+.live-list a:hover { background: var(--raise); }
+.live-list span { min-width: 0; } .live-list small { display: block; color: var(--mute); }
+@media (max-width: 800px) { .live-room { grid-template-columns: minmax(0, 1fr); } .money-switch { width: 100%; } .money-switch button { min-width: 0; } }
 .real { padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
 .real summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; list-style: none; }
 .real summary::-webkit-details-marker { display: none; }

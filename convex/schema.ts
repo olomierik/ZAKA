@@ -88,6 +88,8 @@ export default defineSchema({
     start: v.optional(v.number()), gain: v.optional(v.number()),
     // How many people's wallets copy it now.
     copiers: v.optional(v.number()),
+    // How many trading wallets follow it with real money.
+    lives: v.optional(v.number()),
     recent: v.array(v.object({ mint: v.string(), at: v.number() })), notes: v.array(v.object({ at: v.number(), text: v.string() })), createdAt: v.number(),
   }).index('by_owner', ['owner']).index('by_running', ['running']).index('by_gain', ['gain']).index('by_name', ['nameKey']),
   // Copies of an agent (copies.ts): a person's own pretend wallet, and its share of each trade the agent made.
@@ -101,6 +103,29 @@ export default defineSchema({
     ended: v.optional(v.union(v.literal('take'), v.literal('stop'), v.literal('trail'), v.literal('time'), v.literal('pool'))),
     got: v.optional(v.number()), fee: v.optional(v.number()), profit: v.optional(v.number()), percent: v.optional(v.number()),
   }).index('by_copy_state', ['copy', 'state']).index('by_trade_state', ['trade', 'state']),
+  // Real money (live.ts, liveTrader.ts). A purse is a person's own trading wallet at Privy: SOLSENSE may trade from it
+  // while its owner allows that, and only as `policy` says. `ready` is set once Privy has shown the rules hold.
+  purses: defineTable({ owner: v.string(), address: v.string(), walletId: v.string(), policy: v.string(), ready: v.boolean(), checkedAt: v.number(), createdAt: v.number() }).index('by_owner', ['owner']),
+  // A budget from that wallet that follows one agent, the owner's own or somebody else's. In SOL, except in `liveTrades`.
+  agentLives: defineTable({
+    owner: v.string(), purse: v.id('purses'), agent: v.id('agents'), name: v.string(), face: v.number(), running: v.boolean(), stopped: v.optional(v.string()),
+    start: v.number(), cash: v.number(), peak: v.number(), day: v.string(), dayStart: v.number(), losses: v.number(), lastLossAt: v.number(),
+    trades: v.number(), won: v.number(), profit: v.number(), fees: v.number(), agreedAt: v.number(), createdAt: v.number(),
+  }).index('by_owner_agent', ['owner', 'agent']).index('by_agent_running', ['agent', 'running']).index('by_running', ['running']),
+  // One real trade. It's worked on when `next` has passed. Amounts that end in a comment are lamports, read from Solana.
+  liveTrades: defineTable({
+    live: v.id('agentLives'), purse: v.id('purses'), trade: v.id('agentTrades'), mint: v.string(), symbol: v.string(), icon: v.optional(v.string()),
+    // 'last' is closing the coin's account and paying the fee.
+    state: v.union(v.literal('buying'), v.literal('open'), v.literal('selling'), v.literal('last'), v.literal('closed'), v.literal('skipped')),
+    at: v.number(), closedAt: v.optional(v.number()), next: v.number(), tries: v.number(),
+    /** SOL put in, and the agent's price then. */
+    sol: v.number(), price: v.number(),
+    // A signed transaction on its way. Nothing else is signed for this trade until Solana says how it ended.
+    sent: v.optional(v.object({ signature: v.string(), until: v.number(), at: v.number(), kind: v.union(v.literal('buy'), v.literal('sell'), v.literal('last')) })),
+    units: v.optional(v.string()), spent: v.optional(v.number()), got: v.optional(v.number()), back: v.optional(v.number()), fee: v.optional(v.number()), kept: v.optional(v.number()), percent: v.optional(v.number()),
+    buy: v.optional(v.string()), sell: v.optional(v.string()), last: v.optional(v.string()),
+    ended: v.optional(v.string()), note: v.optional(v.string()),
+  }).index('by_live_at', ['live', 'at']).index('by_state_next', ['state', 'next']).index('by_live_state', ['live', 'state']).index('by_trade', ['trade']),
   agentCurves: defineTable({ agent: v.id('agents'), points: v.array(v.object({ at: v.number(), worth: v.number() })) }).index('by_agent', ['agent']),
   agentTrades: defineTable({
     agent: v.id('agents'), mint: v.string(), symbol: v.string(), icon: v.optional(v.string()), strategy, score: v.number(), why: v.string(),

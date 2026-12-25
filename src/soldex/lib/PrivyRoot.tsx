@@ -1,7 +1,7 @@
 // Privy itself, in its own file: main.tsx loads it beside the page. It draws only Privy's own windows (sign-in, wallet
 // approvals, key export) and keeps lib/account.ts up to date.
-import { PrivyProvider, useConnectWallet, useLinkAccount, useLogin, useLogout, usePrivy, type PrivyClientConfig } from '@privy-io/react-auth'
-import { defaultSolanaRpcsPlugin, toSolanaWalletConnectors, useExportWallet, useSignTransaction, useWallets } from '@privy-io/react-auth/solana'
+import { PrivyProvider, useConnectWallet, useLinkAccount, useLogin, useLogout, usePrivy, useSigners, type PrivyClientConfig } from '@privy-io/react-auth'
+import { defaultSolanaRpcsPlugin, toSolanaWalletConnectors, useCreateWallet, useExportWallet, useSignTransaction, useWallets } from '@privy-io/react-auth/solana'
 import { useEffect, useMemo, useRef } from 'react'
 import { PRIVY_APP_ID, setAccount, setActions, type Held } from './account'
 import { client } from './session'
@@ -41,20 +41,22 @@ function Bridge() {
   const { wallets } = useWallets()
   const { exportWallet } = useExportWallet()
   const { signTransaction } = useSignTransaction()
+  const { createWallet } = useCreateWallet()
+  const { addSigners, removeSigners } = useSigners()
 
   // Only wallets that belong to this account: another one open in the browser never trades by itself.
   const mine = useMemo(() => {
-    const linked = new Map((user?.linkedAccounts ?? []).flatMap(a => (a.type === 'wallet' && a.chainType === 'solana' ? [[a.address, a.walletClientType === 'privy'] as const] : [])))
-    return authenticated ? wallets.filter(w => linked.has(w.address)).map(w => ({ w, made: linked.get(w.address)! })) : []
+    const linked = new Map((user?.linkedAccounts ?? []).flatMap(a => (a.type === 'wallet' && a.chainType === 'solana' ? [[a.address, { made: a.walletClientType === 'privy', trading: a.walletClientType === 'privy' && (a.delegated || (a.walletIndex ?? 0) > 0) }] as const] : [])))
+    return authenticated ? wallets.filter(w => linked.has(w.address)).map(w => ({ w, ...linked.get(w.address)! })) : []
   }, [authenticated, user, wallets])
 
   // Privy hands out new functions and wallet objects as it redraws; a trade in progress always uses the latest.
   const latest = useRef({ mine, signTransaction })
   latest.current = { mine, signTransaction }
-  const key = mine.map(m => `${m.w.address}:${m.made}`).join()
-  const held = useMemo<Held[]>(() => latest.current.mine.map(({ w, made }) => ({
-    address: w.address, made,
-    name: made ? 'SOLSENSE wallet' : w.standardWallet.name,
+  const key = mine.map(m => `${m.w.address}:${m.made}:${m.trading}`).join()
+  const held = useMemo<Held[]>(() => latest.current.mine.map(({ w, made, trading }) => ({
+    address: w.address, made, trading,
+    name: trading ? 'Trading wallet' : made ? 'SOLSENSE wallet' : w.standardWallet.name,
     icon: made ? '/solsense.svg' : w.standardWallet.icon,
     sign: async tx => {
       const wallet = latest.current.mine.find(m => m.w.address === w.address)?.w
@@ -83,14 +85,17 @@ function Bridge() {
     setAccount({ ready, signedIn: ready && authenticated, email: user?.email?.address ?? user?.google?.email ?? '', wallets: held })
   }, [ready, authenticated, user, held])
 
-  const does = useRef({ login, logout, linkWallet, connectWallet, exportWallet })
-  does.current = { login, logout, linkWallet, connectWallet, exportWallet }
+  const does = useRef({ login, logout, linkWallet, connectWallet, exportWallet, createWallet, addSigners, removeSigners })
+  does.current = { login, logout, linkWallet, connectWallet, exportWallet, createWallet, addSigners, removeSigners }
   useEffect(() => {
     setActions({
       login: way => does.current.login(!way ? undefined : way.by === 'email' ? { loginMethods: ['email'], prefill: { type: 'email', value: way.email } } : { loginMethods: ['wallet'], walletChainType: 'solana-only' }),
       logout: () => does.current.logout(),
       linkWallet: () => does.current.linkWallet({ walletChainType: 'solana-only' }),
       connectWallet: () => does.current.connectWallet({ walletChainType: 'solana-only' }),
+      makeWallet: async () => (await does.current.createWallet({ createAdditional: true })).wallet.address,
+      allow: async (address, signerId, policy) => { await does.current.addSigners({ address, signers: [{ signerId, policyIds: [policy] }] }) },
+      disallow: async address => { await does.current.removeSigners({ address }) },
       exportKey: async address => {
         // Right after signing in, Privy may need a moment before it can open the key's window.
         for (let i = 0; ; i++) {

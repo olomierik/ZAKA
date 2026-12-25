@@ -12,6 +12,8 @@ export type Held = Signer & {
   icon: string
   /** Privy made it for this account, rather than the person bringing their own. */
   made: boolean
+  /** The wallet agents trade from. It's never picked for anything else unless the person picks it. */
+  trading?: boolean
 }
 type State = {
   /** Privy has answered whether someone is signed in. */
@@ -36,7 +38,14 @@ type State = {
 /** How someone wants to sign in. Without one, Privy asks. */
 export type Way = { by: 'email'; email: string } | { by: 'wallet' }
 /** What PrivyRoot can do once it's up. */
-export type Actions = { login: (way?: Way) => void; logout: () => Promise<void>; exportKey: (address: string) => Promise<void>; connectWallet: () => void; linkWallet: () => void }
+export type Actions = {
+  login: (way?: Way) => void; logout: () => Promise<void>; exportKey: (address: string) => Promise<void>; connectWallet: () => void; linkWallet: () => void
+  /** Makes one more wallet for this account, and answers with its address. */
+  makeWallet: () => Promise<string>
+  /** Lets SOLSENSE's key sign with a wallet, under that wallet's rules only. */
+  allow: (address: string, signer: string, policy: string) => Promise<void>
+  disallow: (address: string) => Promise<void>
+}
 
 const PICKED = 'solsense:wallet'
 const SIGNED = 'solsense:signed-in'
@@ -119,6 +128,10 @@ export async function exportKey(address: string) {
   if (!actions) throw new Error('Your wallet is still loading. Try again in a moment.')
   await actions.exportKey(address)
 }
+const ready = () => { if (!actions) throw new Error('Your wallet is still loading. Try again in a moment.'); return actions }
+export const makeWallet = () => ready().makeWallet()
+export const allowTrading = (address: string, signer: string, policy: string) => ready().allow(address, signer, policy)
+export const stopTrading = (address: string) => ready().disallow(address)
 /** Reconnects a wallet the account signed up with. */
 export const reconnect = () => { setAccount({ open: false }); actions?.connectWallet() }
 /** Adds another wallet to the account. */
@@ -128,9 +141,9 @@ export function pickWallet(address: string) {
   try { localStorage.setItem(PICKED, address) } catch { /* private mode: kept until the page closes */ }
   setAccount({ picked: address })
 }
-/** The wallet that trades: the one picked, else the person's own, else the one Privy made. */
+/** The wallet in use: the one picked, else the person's own, else the one Privy made. Never the agents' by itself. */
 export const activeWallet = (wallets: Held[], picked: string): Held | null =>
-  wallets.find(w => w.address === picked) ?? wallets.find(w => !w.made) ?? wallets[0] ?? null
+  wallets.find(w => w.address === picked) ?? wallets.find(w => !w.made) ?? wallets.find(w => !w.trading) ?? null
 
 export function useAccount() {
   const s = useSyncExternalStore(subscribe, accountState)

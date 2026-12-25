@@ -1,6 +1,6 @@
 // The account corner, the first sign-in window and the account window. Privy does the signing in itself, wallet approvals
 // and key export, in its own windows.
-import { ArrowUpRight, KeyRound, LogOut, Mail, Plus, UserRound, Wallet, X } from 'lucide-react'
+import { ArrowUpRight, Bot, KeyRound, LogOut, Mail, Plus, UserRound, Wallet, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { addWallet, openAccount, pickWallet, reconnect, signIn, signInBy, signOut, stopSigning, useAccount } from '../lib/account'
@@ -85,14 +85,15 @@ export function AccountWindow() {
             {email && <p>Signed in as {email}.</p>}
             {wallet ? (
               <>
-                {wallets.length > 1 && (
+                {wallets.filter(w => !w.trading).length > 1 && (
                   <div className="wallet-list" role="group" aria-label="Wallet to trade with">
-                    {wallets.map(w => <button key={w.address} className="btn wide wallet-pick" aria-pressed={w.address === wallet.address} onClick={() => pickWallet(w.address)}><img src={w.icon} alt="" width={22} height={22} /> <span>{w.name}</span> <small>{short(w.address)}</small></button>)}
+                    {wallets.filter(w => !w.trading).map(w => <button key={w.address} className="btn wide wallet-pick" aria-pressed={w.address === wallet.address} onClick={() => pickWallet(w.address)}><img src={w.icon} alt="" width={22} height={22} /> <span>{w.name}</span> <small>{short(w.address)}</small></button>)}
                   </div>
                 )}
                 <p>{wallet.made ? 'To start trading, send SOL to your wallet’s address on the Solana network:' : `Trading with ${wallet.name}:`}</p>
                 <Address value={wallet.address} full />
                 <Link className="btn primary wide" to="/withdraw" onClick={() => openAccount(false)}><ArrowUpRight size={16} /> Send</Link>
+                {wallets.some(w => w.trading) && <Link className="btn wide" to="/agents?live" onClick={() => openAccount(false)}><Bot size={15} /> Agents’ trading wallet</Link>}
                 {wallets.some(w => w.made) && <Link className="btn wide" to="/wallet/backup" onClick={() => openAccount(false)}><KeyRound size={15} /> Back up or export key</Link>}
               </>
             ) : (

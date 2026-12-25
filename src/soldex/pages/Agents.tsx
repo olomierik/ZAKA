@@ -1,10 +1,10 @@
-// The control room: five agents at work, live, with pretend SOL. Everything that moves here is something an agent really
+// The control room: five agents at work in simulation, and the way to have their trades made with real SOL. Everything that moves here is something an agent really
 // did in the last minute; nothing is staged.
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { ArrowRight, Check, Dices, Lock } from 'lucide-react'
+import { ArrowRight, Check, Dices } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import { LIMITS, PROFIT_FEE, STARTS, STRATEGIES, STRATEGY_NAMES, type Settings, type Strategy } from '../../../convex/lib/agents'
 import { DEFAULTS, RECORD, TESTED_ON } from '../../../convex/lib/agentsSettings'
@@ -12,6 +12,7 @@ import { AgentLines, LINE_COLORS } from '../components/AgentLines'
 import { Bot, CREW, Face, type Who } from '../components/AgentFace'
 import { Change, Icon } from '../components/Bits'
 import { MyCopies, StartWith } from '../components/CopyAgent'
+import { LiveRoom, MoneySwitch } from '../components/Live'
 import { signIn, useAccount } from '../lib/account'
 import { age, percent } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
@@ -31,24 +32,27 @@ export function Agents() {
   const board = useQuery(api.agents.board, {})
   const now = useNow(1_000)
   const late = room ? now - room.at > 180_000 : false
+  const [params, setParams] = useSearchParams(), live = params.has('live')
   return (
     <main className="agents">
       <header className="agents-head">
         <div>
           <h1>Five agents. One control room.</h1>
-          <p>They hunt Solana coins day and night, and trade them with <b>pretend SOL</b> at real prices, so you can see whether it works before anyone risks real money.</p>
+          <p>{live ? <>Follow an agent with <b>real SOL</b>, from a trading wallet that’s yours. Each time it buys or sells, so do you.</> : <>They hunt Solana coins day and night, and trade them with <b>pretend SOL</b> at real prices, so you can see how they do before you risk real money.</>}</p>
+          <MoneySwitch value={live ? 'live' : 'sim'} onChange={m => setParams(m === 'live' ? { live: '' } : {}, { replace: true })} />
         </div>
         <p className={'agents-pulse' + (late ? ' late' : '')} role="status">
           <i />{!room ? 'Starting up' : late ? `Paused. Last looked ${age(room.at, now)} ago` : `Working. Last looked ${age(room.at, now)} ago`}
         </p>
       </header>
+      {live && <LiveRoom />}
       <Floor room={room ?? undefined} />
       <div className="agents-mid">
         <Wallets board={board} now={now} />
         <Feed log={room?.log} now={now} />
       </div>
       <Proof board={board} />
-      <Ranking board={board} />
+      <Ranking board={board} live={live} />
       <Make />
     </main>
   )
@@ -180,10 +184,10 @@ function Feed({ log, now }: { log?: Entry[]; now: number }) {
   )
 }
 
-// ── The honest part ──────────────────────────────────────────────────
+// ── What they've shown ──────────────────────────────────────────────────
 
 export type Proofs = NonNullable<Board>['proofs'][number]
-/** What a strategy has shown on live prices against what it must show. Nothing on this page can open the lock early. */
+/** What a strategy has shown on live prices, against what it must show before it's called proven. */
 export function Checks({ proof }: { proof: Proofs }) {
   return (
     <ul className="checks">
@@ -196,8 +200,8 @@ function Proof({ board }: { board?: Board }) {
   return (
     <section className="proof" aria-labelledby="proof">
       <div className="proof-head">
-        <h2 id="proof">Real money stays locked until it’s earned</h2>
-        <p>Each strategy is judged on every signal it gives at live prices, after trading costs. It has to pass all six checks. Until then, agents only get pretend SOL.</p>
+        <h2 id="proof">{board?.proofs.some(p => p.passed) ? 'What each strategy has proven' : 'None of them is proven yet'}</h2>
+        <p>Each strategy is judged on every signal it gives at live prices, after trading costs. We call it proven when it passes all six checks. Look here before you go LIVE.</p>
       </div>
       {!board ? <p className="note" role="status">Loading the results…</p> : (
         <ol className="locks">
@@ -206,7 +210,7 @@ function Proof({ board }: { board?: Board }) {
             return (
               <li key={p.strategy} style={{ '--of': LINE_COLORS[p.strategy] } as CSSProperties}>
                 <h3>{STRATEGY_NAMES[p.strategy]}</h3>
-                <p className="lock"><Lock size={15} />{p.passed ? 'All checks passed' : `Locked. ${done} of ${p.checks.length} passed`}</p>
+                <p className="lock">{p.passed ? 'Proven: every check passed' : `Not proven. ${done} of ${p.checks.length} passed`}</p>
                 <Checks proof={p} />
               </li>
             )
@@ -226,11 +230,11 @@ function Proof({ board }: { board?: Board }) {
   )
 }
 
-function Ranking({ board }: { board?: Board }) {
+function Ranking({ board, live }: { board?: Board; live: boolean }) {
   return (
     <section className="ranking" aria-labelledby="ranking">
       <h2 id="ranking">Best agents</h2>
-      <p>Copy any of them and your own pretend wallet makes the same trades. Ranked by how far each one is from its start, so a $10 agent can beat a $100 one. If enough of them make a steady profit, they’ll meet in a tournament.</p>
+      <p>{live ? 'Go LIVE with any of them and your trading wallet makes the same trades with real SOL. These results are from simulation.' : 'Copy any of them and your own wallet makes the same trades, with pretend money or real.'} Ranked by how far each one is from its start, so a $10 agent can beat a $100 one. If enough of them make a steady profit, they’ll meet in a tournament.</p>
       <MyCopies />
       {!board ? <p className="note" role="status">Loading the ranking…</p> : (
         <div className="table-wrap"><table className="agents-table">
@@ -238,7 +242,7 @@ function Ranking({ board }: { board?: Board }) {
           <tbody>{board.best.map((a, i) => (
             <tr key={a.id}><td>{i + 1}</td><th scope="row"><Link to={`/agents/${a.id}`}><Face n={a.face} size={30} />{a.name}{a.house && <small>SOLSENSE</small>}{!a.running && <small>Stopped</small>}</Link></th>
               <td>{STRATEGY_NAMES[a.strategy]}</td><td><Change n={a.gain} /></td><td>{a.trades}</td><td>{a.trades ? `${Math.round((a.won / a.trades) * 100)}%` : '–'}</td>
-              <td>{a.copiers}</td><td>{a.running && <Link className="btn small" to={`/agents/${a.id}#copy`} aria-label={`Copy ${a.name}`}>Copy</Link>}</td></tr>
+              <td>{a.copiers}</td><td>{a.running && (live ? <Link className="btn small" to={`/agents/${a.id}#live`} aria-label={`Go live with ${a.name}`}>Go LIVE</Link> : <Link className="btn small" to={`/agents/${a.id}#copy`} aria-label={`Copy ${a.name}`}>Copy</Link>)}</td></tr>
           ))}</tbody>
         </table></div>
       )}
@@ -297,7 +301,7 @@ function Make() {
       </div>
       <form onSubmit={e => { e.preventDefault(); void submit() }}>
         <h2 id="make-title">Make your own agent</h2>
-        <p>It gets pretend money and the crew’s help, and trades around the clock, even with this page closed.</p>
+        <p>It starts in simulation, with pretend money and the crew’s help, and trades around the clock, even with this page closed. You can switch it to LIVE on its page.</p>
         {!!mine?.length && <ul className="mine" aria-label="Your agents">{mine.map(a => <li key={a.id}><Link to={`/agents/${a.id}`}><Face n={a.face} size={34} /><b>{a.name}</b><Change n={a.gain} /><ArrowRight size={15} /></Link></li>)}</ul>}
         <label className="field">Name<input value={name} onChange={e => setName(e.target.value)} maxLength={20} placeholder="Night Owl" autoComplete="off" required /></label>
         <fieldset className="plans">
@@ -314,7 +318,7 @@ function Make() {
         <label className="tick"><input type="checkbox" checked={learns} onChange={e => setLearns(e.target.checked)} /><span><b>Let it learn.</b> Once a day it may change when it sells, if that did better on newer signals. Your profit target stays yours.</span></label>
         {problem && <p className="problem" role="alert">{problem}</p>}
         <button className="btn primary" disabled={busy}>{busy ? 'Making it…' : signedIn ? 'Make this agent' : 'Sign in to make it'}</button>
-        <p className="fine">SOLSENSE keeps {PROFIT_FEE}% of the profit on each winning trade. That’s pretend too, for now. No agent can touch your wallet.</p>
+        <p className="fine">SOLSENSE keeps {PROFIT_FEE}% of the profit on each winning trade, pretend in simulation and real when LIVE. No agent can touch your everyday wallet.</p>
       </form>
     </section>
   )

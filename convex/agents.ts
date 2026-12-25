@@ -1,6 +1,7 @@
 // The five agents, at work once a minute (convex/crons.ts), and the pretend wallets they trade: SOLSENSE's own and the
 // ones people make. Scout finds coins, Guard refuses the dangerous ones, Analyst scores what's left, Risk Manager sizes
-// or vetoes, Trader buys and sells. The rules are in lib/agents.ts. No real money moves anywhere in here.
+// or vetoes, Trader buys and sells. The rules are in lib/agents.ts. No real money moves in here: live.ts follows these
+// trades with it, for people who chose to.
 import { v } from 'convex/values'
 import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
@@ -12,6 +13,7 @@ import {
 import { DEFAULTS } from './lib/agentsSettings'
 import { cleanName, pathOf, snapsOf, solPriceOf, type Seen } from './lib/agentsFeed'
 import { letGo } from './copies'
+import { letLiveGo } from './live'
 import { jupiter } from './launches'
 import { isAddress } from './lib/market'
 import { dexPairs, getGecko } from './market'
@@ -140,6 +142,7 @@ export const tick = internalMutation({
           worth.set(agent._id, (worth.get(agent._id) ?? 0) + (t.sol / paid) * sellPrice(price, cost))
           today.buys++
           if (agent.copiers) await ctx.scheduler.runAfter(0, internal.copies.opened, { trade: t._id, price, liquidity: coin.liquidity, marketCap: coin.marketCap, solUsd: a.solUsd })
+          if (agent.lives) await ctx.scheduler.runAfter(0, internal.live.opened, { trade: t._id, price, liquidity: coin.liquidity, solUsd: a.solUsd })
           await saidFor(agent, ctx, now, 'trader', `Bought for ${t.sol.toFixed(3)} SOL`, about)
         } else {
           agent.cash += t.sol + NETWORK_FEE
@@ -171,6 +174,8 @@ export const tick = internalMutation({
       const end = coin ? shouldEnd(agent.settings, up, high, (now - (t.openedAt ?? t.at)) / MIN, { then: t.poolThen ?? coin.liquidity, now: coin.liquidity }) : null
       await ctx.db.patch(t._id, { best, price, up: round(up, 2), high: round(high, 2), ...(coin ? { seenAt: now, liquidity: coin.liquidity, marketCap: coin.marketCap } : {}), ...(end ? { state: 'selling' as const, ended: end } : {}) })
       worth.set(agent._id, (worth.get(agent._id) ?? 0) + t.units * sellPrice(price, cost))
+      // Real money sells now, rather than a minute later like the pretend trade.
+      if (end && agent.lives) await ctx.scheduler.runAfter(0, internal.live.ending, { trade: t._id })
     }
 
     // Analyst's new signals, then Risk Manager's say for each agent that follows the strategy.
@@ -359,6 +364,7 @@ const blank = (owner: string, name: string, face: number, settings: Settings, le
 }
 async function erase(ctx: MutationCtx, id: Id<'agents'>) {
   await letGo(ctx, id)
+  await letLiveGo(ctx, id)
   for (const t of await ctx.db.query('agentTrades').withIndex('by_agent_at', q => q.eq('agent', id)).take(1_000)) await ctx.db.delete(t._id)
   const curve = await ctx.db.query('agentCurves').withIndex('by_agent', q => q.eq('agent', id)).unique()
   if (curve) await ctx.db.delete(curve._id)
@@ -368,7 +374,7 @@ async function erase(ctx: MutationCtx, id: Id<'agents'>) {
 // ── What the page shows ──────────────────────────────────────────────
 
 const card = (a: Doc<'agents'>) => ({
-  id: a._id, name: a.name, face: a.face, house: a.owner === HOUSE, strategy: a.settings.strategy, running: a.running, stopped: a.stopped, worth: a.worth, start: a.start ?? OLD_START, gain: gainOf(a), trades: a.trades, won: a.won, profit: a.profit, fees: a.fees, copiers: a.copiers ?? 0, version: a.version, createdAt: a.createdAt,
+  id: a._id, name: a.name, face: a.face, house: a.owner === HOUSE, strategy: a.settings.strategy, running: a.running, stopped: a.stopped, worth: a.worth, start: a.start ?? OLD_START, gain: gainOf(a), trades: a.trades, won: a.won, profit: a.profit, fees: a.fees, copiers: a.copiers ?? 0, lives: a.lives ?? 0, version: a.version, createdAt: a.createdAt,
 })
 const tradeCard = (t: Doc<'agentTrades'>) => ({
   id: t._id, mint: t.mint, symbol: t.symbol, icon: t.icon, why: t.why, score: t.score, state: t.state, at: t.at, sol: t.sol, ended: t.ended, closedAt: t.closedAt, profit: t.profit, percent: t.percent,
