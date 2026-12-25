@@ -52,4 +52,16 @@ export default defineSchema({
     .index('by_user', ['userId'])
     .index('by_user_mint', ['userId', 'mint']),
   settings: defineTable({ key: v.string(), value: v.string() }).index('by_key', ['key']),
+  // The analytics page (stats.ts). A visitor is a random number from one browser, with the last day it came.
+  visitors: defineTable({ key: v.string(), day: v.string(), checked: v.boolean(), pressed: v.boolean() }).index('by_key', ['key']),
+  days: defineTable({ day: v.string(), visitors: v.number(), claims: v.number(), lamports: v.number() }).index('by_day', ['day']),
+  // One document. `own` numbers are the fee wallet's own claims, kept out of the others.
+  totals: defineTable({
+    visitors: v.number(), checked: v.number(), pressed: v.number(), claims: v.number(), wallets: v.number(), lamports: v.number(), fees: v.number(),
+    ownClaims: v.number(), ownLamports: v.number(), since: v.number(), readAt: v.number(),
+  }),
+  claims: defineTable({ signature: v.string(), wallet: v.string(), lamports: v.number(), fee: v.number(), accounts: v.number(), at: v.number(), own: v.boolean() })
+    .index('by_signature', ['signature'])
+    .index('by_wallet', ['wallet'])
+    .index('by_own_at', ['own', 'at']),
 })

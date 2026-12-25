@@ -2,7 +2,7 @@
 // close an account that still holds coins, and each transaction is tried out first: the wallet must end up with the SOL
 // promised, or it isn't asked to sign.
 import type { VersionedTransaction } from '@solana/web3.js'
-import type { Claim, Found } from '../../../convex/lib/claim'
+import { FEE_PERCENT, FEE_WALLET, type Claim, type Found } from '../../../convex/lib/claim'
 import { accounts, follow, rpc, simulate, TOKEN, TOKEN_2022 } from './chain'
 import type { Signer } from './swap'
 
@@ -16,10 +16,7 @@ const BUDGET = 'ComputeBudget111111111111111111111111111111'
 export const PER_TX = { close: 12, spare: 10 }
 /** For a wallet that refused the usual size: simpler to preview, but three times the approvals. */
 export const PER_SMALL_TX = { close: 4, spare: 3 }
-/** Where SOLSENSE's share of each claim goes. */
-export const FEE_WALLET = '9ZL4E7WLXx1c4Qxqmtd9E7VEhGVa13DoUu3Gw6CXrnrA'
-/** SOLSENSE's share of what's claimed, in %. */
-export const FEE_PERCENT = 20
+export { FEE_PERCENT, FEE_WALLET }
 /** The part of every fee SOLSENSE collects that goes to buying SENSE and burning it, in %. The owner does it by hand. */
 export const BUYBACK_PERCENT = 80
 const SYSTEM = '11111111111111111111111111111111'

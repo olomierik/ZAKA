@@ -10,6 +10,7 @@ import { AccountButton, AccountWindow, SignInWindow } from './components/Wallet'
 import { setAccount } from './lib/account'
 import { firstData } from './lib/hooks'
 import { Session } from './lib/session'
+import { useVisit } from './lib/visit'
 import { Launchpads } from './pages/Launchpads'
 import { Landing } from './pages/Landing'
 import { Privacy, Terms } from './pages/Legal'
@@ -20,6 +21,7 @@ import './soldex.css'
 const Token = lazy(() => import('./pages/Token').then(m => ({ default: m.Token })))
 const Portfolio = lazy(() => import('./pages/Portfolio').then(m => ({ default: m.Portfolio })))
 const Finder = lazy(() => import('./pages/Finder').then(m => ({ default: m.Finder })))
+const Analytics = lazy(() => import('./pages/Analytics').then(m => ({ default: m.Analytics })))
 const Withdraw = lazy(() => import('./pages/Withdraw').then(m => ({ default: m.Withdraw })))
 const TokenWait = () => <main className="coin coin-wait" role="status" aria-label="Loading coin"><span /><span /></main>
 
@@ -37,6 +39,7 @@ class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
 function Shell() {
   const { pathname, hash } = useLocation()
   const official = useQuery(api.settings.officialToken, {})
+  useVisit()
   useEffect(() => {
     const target = hash ? document.getElementById(hash.slice(1)) : null
     if (target) target.scrollIntoView()
@@ -66,6 +69,7 @@ function Shell() {
         <Route path="/withdraw" element={<Suspense fallback={<TokenWait />}><Withdraw /></Suspense>} />
         <Route path="/watchlist" element={<Watchlist />} />
         <Route path="/token/:mint" element={<Suspense fallback={<TokenWait />}><Token /></Suspense>} />
+        <Route path="/analytics" element={<Suspense fallback={<TokenWait />}><Analytics /></Suspense>} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="*" element={<main className="empty"><h1>There’s no page here</h1><Link className="btn primary" to="/screener">Open the screener</Link></main>} />
@@ -74,7 +78,7 @@ function Shell() {
       <AccountWindow />
       <footer className="foot">
         <p>Market data from DexScreener, GeckoTerminal and Jupiter. Trades run through Jupiter and are signed in your own wallet; SOLSENSE never holds your coins. New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
-        <nav aria-label="More"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><a href={X_URL} target="_blank" rel="me noopener noreferrer">@{X_HANDLE} on X</a></nav>
+        <nav aria-label="More"><Link to="/analytics">Analytics</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><a href={X_URL} target="_blank" rel="me noopener noreferrer">@{X_HANDLE} on X</a></nav>
       </footer>
     </>
   )

@@ -19,7 +19,7 @@ export function Privacy() {
 
       <h2>In short</h2>
       <ul>
-        <li>We don’t sell your data, show ads or run tracking or analytics tools.</li>
+        <li>We don’t sell your data, show ads or use other companies’ tracking or analytics tools. We count visitors ourselves, without names or wallet addresses.</li>
         <li>We never see or hold your wallet’s keys or your coins.</li>
         <li>If you sign in, your account details, your wallet’s public address and your watchlist are kept.</li>
       </ul>
@@ -34,8 +34,12 @@ export function Privacy() {
       <p>Your wallet shares its public address with the page. We use it to show your balances, prepare trades and check them before you sign. To do that, the address is sent to Jupiter, which builds and sends trades, and to Solana network nodes, which report balances. Our server keeps a temporary copy of what an address holds, so the page loads faster, and normally clears it within a few hours. Privy links the address to your account; our own database doesn’t.</p>
       <p>Trades are recorded on Solana, which is public and permanent. We can’t change or remove them.</p>
 
+      <h2>How we count visitors</h2>
+      <p>The first time you visit, your browser makes up a random number and keeps it. It sends us that number once a day, and when you first check a wallet or press Claim in SOL Finder. We store the number, the last day it came, and those two facts. We don’t store your name, IP address or wallet address with it, and we don’t use it for anything else.</p>
+      <p>The totals are on our <Link to="/analytics">analytics page</Link>, along with claims made through SOL Finder, which we read from Solana’s public record and keep a copy of, including the wallet that claimed. You won’t be counted if your browser sends “Do Not Track” or a Global Privacy Control signal.</p>
+
       <h2>What stays in your browser</h2>
-      <p>Your watchlist before you sign in, the address of the wallet you picked last, whether you were signed in, and the last coin lists you saw, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
+      <p>Your watchlist before you sign in, the address of the wallet you picked last, whether you were signed in, the last coin lists you saw, and the random number we count visitors by, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
 
       <h2>Services your browser contacts</h2>
       <p>Like any website, these services can see your IP address and basic browser details when your browser contacts them:</p>

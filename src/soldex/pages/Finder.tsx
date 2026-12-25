@@ -12,6 +12,7 @@ import { detailFirst } from '../lib/direct'
 import { compact, short, usd } from '../lib/format'
 import { usePoll, useTitle } from '../lib/hooks'
 import { foundCard } from '../lib/shareCard'
+import { useDid } from '../lib/visit'
 
 const sol = (lamports: number) => (lamports / 1e9).toFixed(lamports >= 1e10 ? 2 : 4)
 const LINK = 'https://arcsense.site/claim'
@@ -28,6 +29,7 @@ export function Finder() {
   // Smaller requests, for a wallet that refused the usual ones.
   const [small, setSmall] = useState(false), [stuck, setStuck] = useState(false)
   const latest = useRef('')
+  const did = useDid()
   // Set at once: the button only goes grey on the next redraw, and a second tap can come before it.
   const busy = useRef(false)
 
@@ -39,12 +41,13 @@ export function Finder() {
     setChecked({ address })
     try {
       const found = await look({ address })
+      if (found) did('checked')
       if (latest.current === address) setChecked(found ? { address, found: without(found) } : { address, error: 'That isn’t a Solana address.' })
     } catch (e) {
       console.warn('wallet not checked', e)
       if (latest.current === address) setChecked({ address, error: 'Solana didn’t answer for this wallet. Wait a moment, then try again.' })
     }
-  }, [look])
+  }, [look, did])
 
   // A connected wallet is checked by itself, once.
   const mine = wallet?.address ?? ''
@@ -58,6 +61,7 @@ export function Finder() {
   const go = async () => {
     if (!wallet || !found || !checked || busy.current) return
     busy.current = true
+    did('pressed')
     setProgress({ step: 'checking', done: 0, of: approvals, lamports: 0 })
     const before = result
     setResult(null)

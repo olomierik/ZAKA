@@ -245,3 +245,12 @@ copied into Convex.
 
 Futures, predictions, the bridge, bots, copy trading, clans, the feed, alerts, other chains and
 languages. Their code is still in the repository (`src/arcdex`, `engine`, `api`) but the site no longer builds it.
+
+## Analytics
+
+`/analytics` (public, linked in the footer) shows visitors, SOL Finder use and claims. `convex/stats.ts` keeps the numbers.
+
+- **Visitors:** each browser makes a random number (`src/soldex/lib/visit.ts`) and sends it once a day, and when it first checks a wallet or presses Claim. No wallet, name or IP address is stored with it. Browsers sending Do Not Track or Global Privacy Control are not counted. `NEW_PER_MINUTE` limits how fast a script could raise the count.
+- **Claims:** a cron reads the fee wallet's transactions from Solana every 5 minutes. `convex/lib/stats.ts` decides what is a claim: the fee has to match what came out. The fee wallet's own claims are kept apart and shown separately.
+- **Tests:** `scripts/test-soldex-stats.ts`, part of `bun run test:soldex`.
+- The privacy page describes this. Change them together.

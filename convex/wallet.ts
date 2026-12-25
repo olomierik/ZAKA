@@ -13,7 +13,7 @@ export type Holding = { mint: string; amount: number }
 const NODES = [...(process.env.HELIUS_API_KEY ? [`https://mainnet.helius-rpc.com/?api-key=${process.env.HELIUS_API_KEY}`] : []), ...SOL_RPC_SERVER]
 
 /** Solana's answer from the first node that gives one. */
-async function solana<T>(method: string, params: unknown[]): Promise<T> {
+export async function solana<T>(method: string, params: unknown[]): Promise<T> {
   let last = 'no node answered'
   for (const url of NODES) {
     try {

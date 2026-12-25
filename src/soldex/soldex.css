@@ -411,6 +411,36 @@ button:disabled { cursor: not-allowed; }
 .to-address { display: grid; gap: 6px; color: var(--mute); font-size: 13px; }
 .to-address code { padding: 12px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r); color: var(--text); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; user-select: all; }
 ul.terms { color: var(--soft); }
+/* Analytics */
+.stats { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 40px; max-width: 860px; margin: 0 auto; padding: 48px var(--pad) 72px; }
+.stats header { display: grid; gap: 12px; }
+.stats h1 { font-size: clamp(30px, 5.4vw, 46px); font-weight: 750; font-stretch: 112%; letter-spacing: -.01em; }
+.stats header p { color: var(--soft); font-size: 16px; }
+.stats h2 { font-size: 20px; }
+.stats section { display: grid; gap: 14px; }
+.stats .note { padding: 0; }
+.stats-main { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line-2); border-radius: var(--r); background: var(--panel); }
+.stats-main div { display: grid; gap: 6px; align-content: start; padding: 20px; }
+.stats-main div + div { border-left: 1px solid var(--line-2); }
+.stats-main dt { color: var(--soft); }
+.stats-main dd { font-size: 32px; font-weight: 700; line-height: 1.15; }
+.stats-main .stats-sub { font-size: 14px; font-weight: 400; color: var(--mute); }
+.stats-steps, .stats-claims { list-style: none; margin: 0; padding: 0; }
+.stats-steps li, .stats-claims li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.stats-steps li:last-child, .stats-claims li:last-child { border-bottom: 1px solid var(--line); }
+.stats-steps span, .stats-claims span { color: var(--soft); }
+.stats table { width: 100%; border-collapse: collapse; }
+.stats table :is(th, td) { padding: 12px 0; text-align: right; font-weight: 400; border-top: 1px solid var(--line); }
+.stats thead th { color: var(--mute); border-top: 0; }
+.stats table th:first-child { text-align: left; }
+.stats tbody tr:last-child :is(th, td) { border-bottom: 1px solid var(--line); }
+.stats-how p { max-width: 66ch; color: var(--soft); }
+.stats-how b { color: var(--text); }
+@media (max-width: 720px) {
+  .stats { gap: 32px; padding-top: 32px; }
+  .stats-main { grid-template-columns: minmax(0, 1fr); }
+  .stats-main div + div { border-left: 0; border-top: 1px solid var(--line-2); }
+}
 /* SOL Finder */
 .finder { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 22px; max-width: 680px; margin: 0 auto; padding: 48px var(--pad) 72px; }
 .finder header { display: grid; gap: 12px; }
