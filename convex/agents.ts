@@ -1,0 +1,443 @@
+// The five agents, at work once a minute (convex/crons.ts), and the pretend wallets they trade: SOLSENSE's own and the
+// ones people make. Scout finds coins, Guard refuses the dangerous ones, Analyst scores what's left, Risk Manager sizes
+// or vetoes, Trader buys and sells. The rules are in lib/agents.ts. No real money moves anywhere in here.
+import { v } from 'convex/values'
+import { internal } from './_generated/api'
+import type { Doc, Id } from './_generated/dataModel'
+import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from './_generated/server'
+import {
+  buyPrice, costOf, DRIFT, END_WORDS, hold, learn, LIMITS, NETWORK_FEE, PROFIT_FEE, refuse, safeSettings, score, sellPrice, shouldEnd, sizeOf,
+  STRATEGIES, STRATEGY_NAMES, type Settings, type Snap,
+} from './lib/agents'
+import { DEFAULTS } from './lib/agentsSettings'
+import { cleanName, pathOf, snapsOf, solPriceOf, type Seen } from './lib/agentsFeed'
+import { jupiter } from './launches'
+import { isAddress } from './lib/market'
+import { dexPairs, getGecko } from './market'
+import { agentSettings, signalFields } from './schema'
+
+/** Every agent starts with this much pretend SOL, so their results can be compared. */
+export const START = 10
+const HOUSE = 'house'
+/** Agents one person may have, and how many may run at once altogether, so a minute's work always fits in a minute. */
+const PER_PERSON = 3
+const RUNNING = 100
+/** Every trade there could be at once: no open one is ever left unwatched. */
+const MOST_OPEN = RUNNING * LIMITS.maxOpen[1] + 100
+const MIN = 60_000
+/** A coin nobody can price for this long is counted as worth nothing. */
+const LOST = 30 * MIN
+const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
+const round = (n: number, places = 6) => Math.round(n * 10 ** places) / 10 ** places
+
+// ── A minute's work ──────────────────────────────────────────────────
+
+/** Takes the minute, unless the last one is still running or the agents are switched off (setting `agents` = `off`). */
+export const begin = internalMutation({
+  args: {},
+  handler: async ctx => {
+    if ((await ctx.db.query('settings').withIndex('by_key', q => q.eq('key', 'agents')).unique())?.value === 'off') return null
+    const now = Date.now()
+    const lease = await ctx.db.query('leases').withIndex('by_key', q => q.eq('key', 'agents')).unique()
+    if (lease && now - lease.at < 45_000) return null
+    if (lease) await ctx.db.patch(lease._id, { at: now, count: lease.count + 1 })
+    else await ctx.db.insert('leases', { key: 'agents', at: now, count: 0 })
+    const live = await unfinished(ctx)
+    const memory = await ctx.db.query('agentMemory').first()
+    return { held: [...new Set(live.map(t => t.mint))], coins: memory?.coins ?? [], seen: memory?.seen ?? [] }
+  },
+})
+
+const unfinished = async (ctx: MutationCtx) => (await Promise.all((['buying', 'open', 'selling'] as const).map(s => ctx.db.query('agentTrades').withIndex('by_state', q => q.eq('state', s)).take(MOST_OPEN)))).flat()
+
+export const run = internalAction({
+  args: {},
+  handler: async ctx => {
+    const start: { held: string[]; coins: string[]; seen: Seen[] } | null = await ctx.runMutation(internal.agents.begin, {})
+    if (!start) return
+    // Scout: the busiest graduated pump.fun coins right now. When Jupiter is busy, the last list again.
+    const lists = await Promise.allSettled([jupiter('/toptrending/5m?limit=100'), jupiter('/toptraded/1h?limit=100')])
+    type Listed = { id?: string; launchpad?: string; graduatedAt?: string }
+    const found = lists.flatMap(l => (l.status === 'fulfilled' && Array.isArray(l.value) ? (l.value as Listed[]) : [])).filter(t => t.launchpad === 'pump.fun' && t.graduatedAt && t.id && isAddress(t.id)).map(t => t.id!)
+    const coins = [...new Set(found.length ? found : start.coins)].slice(0, 150)
+    if (!found.length) console.warn('agents: no new list this minute')
+    const pairs = await dexPairs([...new Set([...start.held, ...coins])])
+    const solUsd = solPriceOf(pairs)
+    if (!solUsd) { console.warn('agents: no prices this minute'); return }
+    const now = Date.now()
+    const snaps = snapsOf(pairs, now)
+    // Guard, then Analyst.
+    const before = new Map(start.seen.map(s => [s.mint, s.why]))
+    const seen: Seen[] = [], blocked: (Seen & { symbol: string; icon?: string })[] = [], signals: (Snap & { pair: string; strategy: Settings['strategy']; score: number; why: string })[] = []
+    let refused = 0
+    for (const s of snaps.values()) {
+      const why = refuse(s)
+      if (why) {
+        refused++
+        seen.push({ mint: s.mint, why })
+        if (before.get(s.mint) !== why) blocked.push({ mint: s.mint, why, symbol: s.symbol, ...(s.icon ? { icon: s.icon } : {}) })
+        continue
+      }
+      for (const strategy of STRATEGIES) {
+        const r = score(strategy, s)
+        if (r && r.score >= LIMITS.minScore[0]) signals.push({ ...s, strategy, score: r.score, why: r.why })
+      }
+    }
+    await ctx.runMutation(internal.agents.tick, {
+      solUsd, watching: snaps.size, refused, coins, seen,
+      held: start.held.flatMap(mint => { const s = snaps.get(mint); return s ? [{ mint, price: s.price / solUsd, liquidity: s.liquidity, marketCap: s.marketCap }] : [] }),
+      newlyRefused: blocked.length, blocked: blocked.slice(0, 4),
+      signals: signals.sort((a, b) => b.score - a.score).slice(0, 12).map(({ m5: _m5, h1: _h1, vol5: _v5, vol60: _v60, age: _age, buys5: _b, sells5: _s, ...s }) => ({ ...s, price: s.price / solUsd })),
+    })
+  },
+})
+
+type Who = Doc<'agentLog'>['who']
+const said = (ctx: MutationCtx, at: number, who: Who, text: string, more: Partial<Pick<Doc<'agentLog'>, 'mint' | 'symbol' | 'icon' | 'tone' | 'agent'>> = {}) =>
+  ctx.db.insert('agentLog', { at, who, text, ...more })
+/** The same, for what's done with SOLSENSE's own wallets. People's agents have their own pages; in here they'd drown the crew. */
+const saidFor = async (agent: Doc<'agents'>, ...a: Parameters<typeof said>) => { if (agent.owner === HOUSE) await said(...a) }
+
+const NOTHING = { looks: 0, refused: 0, signals: 0, vetoes: 0, buys: 0, sells: 0 }
+
+export const tick = internalMutation({
+  args: {
+    solUsd: v.number(), watching: v.number(), refused: v.number(), newlyRefused: v.number(), coins: v.array(v.string()), seen: v.array(v.object({ mint: v.string(), why: v.string() })),
+    held: v.array(v.object({ mint: v.string(), price: v.number(), liquidity: v.number(), marketCap: v.number() })),
+    blocked: v.array(v.object({ mint: v.string(), why: v.string(), symbol: v.string(), icon: v.optional(v.string()) })),
+    signals: v.array(v.object(signalFields)),
+  },
+  handler: async (ctx, a) => {
+    const now = Date.now(), day = dayOf(now)
+    const crew = await ctx.db.query('agentCrew').first()
+    const today = crew?.day === day ? { ...crew.today } : { ...NOTHING }
+    let fees = crew?.fees ?? 0
+    const agents = new Map<Id<'agents'>, Doc<'agents'>>()
+    const get = async (id: Id<'agents'>) => { let d = agents.get(id) ?? null; if (!d) { d = await ctx.db.get(id); if (d) agents.set(id, roll(d, day)) } return d ? agents.get(id)! : null }
+
+    today.looks++
+    today.refused += a.newlyRefused
+    for (const b of a.blocked) await said(ctx, now, 'guard', `Refused: ${b.why}`, { mint: b.mint, symbol: b.symbol, icon: b.icon })
+
+    // Trader first settles what was decided a minute ago, then looks at what's open.
+    const prices = new Map(a.held.map(h => [h.mint, h]))
+    const live = await unfinished(ctx)
+    const worth = new Map<Id<'agents'>, number>(), closed = new Set<Id<'agents'>>()
+    for (const t of live) {
+      const agent = await get(t.agent)
+      if (!agent) { await ctx.db.delete(t._id); continue }
+      const coin = prices.get(t.mint)
+      const lost = !coin && now - t.seenAt > LOST
+      const price = coin?.price ?? (lost ? 0 : t.price), cost = costOf(t.sol, a.solUsd, coin?.liquidity ?? t.liquidity, coin?.marketCap ?? t.marketCap)
+      const about = { mint: t.mint, symbol: t.symbol, icon: t.icon, agent: agent.name }
+      if (t.state === 'buying') {
+        const moved = (price / t.signalPrice - 1) * 100
+        if (coin && Math.abs(moved) <= DRIFT) {
+          const paid = buyPrice(price, cost)
+          await ctx.db.patch(t._id, { state: 'open', paid, units: t.sol / paid, best: price, price, seenAt: now, openedAt: now, poolThen: coin.liquidity, liquidity: coin.liquidity, marketCap: coin.marketCap })
+          worth.set(agent._id, (worth.get(agent._id) ?? 0) + (t.sol / paid) * sellPrice(price, cost))
+          today.buys++
+          await saidFor(agent, ctx, now, 'trader', `Bought for ${t.sol.toFixed(3)} SOL`, about)
+        } else {
+          agent.cash += t.sol + NETWORK_FEE
+          await ctx.db.delete(t._id)
+          await saidFor(agent, ctx, now, 'trader', coin ? `Didn’t buy: the price moved ${moved.toFixed(0)}% first` : 'Didn’t buy: no price', about)
+        }
+        continue
+      }
+      // No price this minute: nothing is sold at an old one. It waits, up to LOST.
+      if (!coin && !lost) { worth.set(agent._id, (worth.get(agent._id) ?? 0) + t.units * sellPrice(price, cost)); continue }
+      if (t.state === 'selling' || lost) {
+        const got = Math.max(0, t.units * sellPrice(price, cost) - NETWORK_FEE)
+        const profit = got - t.sol - NETWORK_FEE
+        const fee = profit > 0 ? (profit * PROFIT_FEE) / 100 : 0
+        const kept = profit - fee, ended = lost ? 'pool' : t.ended ?? 'time'
+        await ctx.db.patch(t._id, { state: 'closed', ended, price, got: round(got), fee: round(fee), profit: round(kept), percent: round((kept / t.sol) * 100, 2), closedAt: now, best: Math.max(t.best, price) })
+        agent.cash += got - fee
+        agent.trades++
+        agent.profit += kept
+        agent.fees += fee
+        fees += fee
+        if (profit > 0) { agent.won++; agent.losses = 0 } else { agent.losses++; agent.lastLossAt = now }
+        agent.recent = [...agent.recent.filter(r => r.mint !== t.mint && now - r.at < LIMITS.again * MIN), { mint: t.mint, at: now }].slice(-30)
+        closed.add(agent._id)
+        today.sells++
+        await saidFor(agent, ctx, now, 'trader', `Sold, ${kept >= 0 ? 'made' : 'lost'} ${Math.abs(kept).toFixed(4)} SOL: it ${END_WORDS[ended]}`, { ...about, tone: kept >= 0 ? 'up' : 'down' })
+        continue
+      }
+      const best = Math.max(t.best, price)
+      const end = coin ? shouldEnd(agent.settings, t.paid, best, price, (now - (t.openedAt ?? t.at)) / MIN, { then: t.poolThen ?? coin.liquidity, now: coin.liquidity }) : null
+      await ctx.db.patch(t._id, { best, price, ...(coin ? { seenAt: now, liquidity: coin.liquidity, marketCap: coin.marketCap } : {}), ...(end ? { state: 'selling' as const, ended: end } : {}) })
+      worth.set(agent._id, (worth.get(agent._id) ?? 0) + t.units * sellPrice(price, cost))
+    }
+
+    // Analyst's new signals, then Risk Manager's say for each agent that follows the strategy.
+    const orders = new Map<Id<'agents'>, { mint: string }[]>()
+    if (a.signals.length) {
+      for (const t of await unfinished(ctx)) orders.set(t.agent, [...(orders.get(t.agent) ?? []), { mint: t.mint }])
+      const running = await ctx.db.query('agents').withIndex('by_running', q => q.eq('running', true)).take(RUNNING)
+      for (const s of a.signals) {
+        const last = await ctx.db.query('agentCalls').withIndex('by_mint_strategy_at', q => q.eq('mint', s.mint).eq('strategy', s.strategy)).order('desc').first()
+        if (last && now - last.at < 30 * MIN) continue
+        const { liquidity, marketCap, icon, ...rest } = s
+        await ctx.db.insert('agentCalls', { ...rest, cost: round(costOf(START * 0.05, a.solUsd, liquidity, marketCap), 3), at: now, done: false })
+        today.signals++
+        await said(ctx, now, 'analyst', `${STRATEGY_NAMES[s.strategy]} ${s.score}/100: ${s.why}`, { mint: s.mint, symbol: s.symbol, icon })
+        for (const doc of running) {
+          if (doc.settings.strategy !== s.strategy || s.score < doc.settings.minScore) continue
+          const agent = (await get(doc._id))!
+          const open = orders.get(agent._id) ?? []
+          const about = { mint: s.mint, symbol: s.symbol, icon, agent: agent.name }
+          const veto = hold({ ...agent, open }, agent.settings, s.mint, now)
+          const sol = veto ? 0 : sizeOf({ ...agent, open }, agent.settings, liquidity, a.solUsd)
+          if (veto || sol < 0.02) {
+            today.vetoes++
+            await saidFor(agent, ctx, now, 'risk', `Said no: ${veto ?? 'too little SOL to spend'}`, about)
+            continue
+          }
+          agent.cash -= sol + NETWORK_FEE
+          await ctx.db.insert('agentTrades', {
+            agent: agent._id, mint: s.mint, symbol: s.symbol, ...(icon ? { icon } : {}), strategy: s.strategy, score: s.score, why: s.why, state: 'buying', at: now, seenAt: now,
+            signalPrice: s.price, sol, units: 0, paid: 0, best: s.price, price: s.price, liquidity, marketCap,
+          })
+          orders.set(agent._id, [...open, { mint: s.mint }])
+          await saidFor(agent, ctx, now, 'risk', `Allowed ${sol.toFixed(3)} SOL, ${((sol / agent.worth) * 100).toFixed(1)}% of the wallet`, about)
+        }
+      }
+    }
+
+    // Each agent's wallet, counted again.
+    const waiting = new Map<Id<'agents'>, number>()
+    for (const t of await ctx.db.query('agentTrades').withIndex('by_state', q => q.eq('state', 'buying')).take(MOST_OPEN)) waiting.set(t.agent, (waiting.get(t.agent) ?? 0) + t.sol + NETWORK_FEE)
+    for (const agent of agents.values()) {
+      agent.worth = agent.cash + (worth.get(agent._id) ?? 0) + (waiting.get(agent._id) ?? 0)
+      agent.peak = Math.max(agent.peak, agent.worth)
+      if (agent.running && agent.worth <= agent.peak * (1 - LIMITS.drop / 100)) {
+        agent.running = false
+        agent.stopped = `Down ${LIMITS.drop}% from its best, so it stopped itself`
+        await saidFor(agent, ctx, now, 'risk', `Stopped ${agent.name}: down ${LIMITS.drop}% from its best`, { agent: agent.name, tone: 'down' })
+      }
+      const { _id, _creationTime, ...doc } = agent
+      await ctx.db.replace(_id, { ...doc, cash: round(agent.cash), worth: round(agent.worth), peak: round(agent.peak), profit: round(agent.profit), fees: round(agent.fees) })
+      await mark(ctx, _id, now, round(agent.worth), closed.has(_id))
+    }
+
+    const memory = await ctx.db.query('agentMemory').first()
+    if (memory) await ctx.db.replace(memory._id, { coins: a.coins, seen: a.seen })
+    else await ctx.db.insert('agentMemory', { coins: a.coins, seen: a.seen })
+    const next = { at: now, day, solUsd: a.solUsd, watching: a.watching, refusedNow: a.refused, today, fees: round(fees), since: crew?.since ?? now }
+    if (crew) await ctx.db.replace(crew._id, next)
+    else await ctx.db.insert('agentCrew', next)
+  },
+})
+
+const roll = (d: Doc<'agents'>, day: string): Doc<'agents'> => (d.day === day ? { ...d } : { ...d, day, dayStart: d.worth })
+
+/** A point on the agent's line: one an hour, and one when a trade closes. */
+async function mark(ctx: MutationCtx, agent: Id<'agents'>, at: number, worth: number, now: boolean) {
+  const doc = await ctx.db.query('agentCurves').withIndex('by_agent', q => q.eq('agent', agent)).unique()
+  if (!doc) { await ctx.db.insert('agentCurves', { agent, points: [{ at, worth }] }); return }
+  const last = doc.points[doc.points.length - 1]
+  if (last && !now && at - last.at < 60 * MIN) return
+  const points = [...doc.points, { at, worth }]
+  // Past 300, every second one of the older half goes.
+  await ctx.db.patch(doc._id, { points: points.length > 300 ? points.filter((_, i) => i > 150 || i % 2 === 0) : points })
+}
+
+// ── Learning ─────────────────────────────────────────────────────────
+
+export const unread = internalQuery({
+  args: {},
+  handler: async ctx => (await ctx.db.query('agentCalls').withIndex('by_done_at', q => q.eq('done', false).lt('at', Date.now() - (LIMITS.hold[1] + 8) * MIN)).take(6)).map(c => ({ id: c._id, pair: c.pair, at: c.at, tries: c.tries ?? 0 })),
+})
+export const saveCall = internalMutation({
+  args: { id: v.id('agentCalls'), path: v.union(v.array(v.number()), v.null()) },
+  handler: async (ctx, { id, path }) => {
+    const doc = await ctx.db.get(id)
+    if (!doc) return
+    // Three tries, then it's left out rather than guessed.
+    if (path) await ctx.db.patch(id, { path, done: true })
+    else if ((doc.tries ?? 0) >= 2) await ctx.db.patch(id, { done: true })
+    else await ctx.db.patch(id, { tries: (doc.tries ?? 0) + 1 })
+  },
+})
+
+/** What each signal's coin did afterwards, traded or not: the lessons. */
+export const readCalls = internalAction({
+  args: {},
+  handler: async ctx => {
+    const calls: { id: Id<'agentCalls'>; pair: string; at: number }[] = await ctx.runQuery(internal.agents.unread, {})
+    for (const c of calls) {
+      const minutes = LIMITS.hold[1] + 3, from = Math.floor(c.at / MIN)
+      const path = await getGecko(`/pools/${c.pair}/ohlcv/minute?aggregate=1&limit=${minutes + 5}&currency=usd&before_timestamp=${(from + minutes) * 60}`)
+        .then(raw => pathOf(raw, from, minutes)).catch(() => null)
+      await ctx.runMutation(internal.agents.saveCall, { id: c.id, path })
+    }
+  },
+})
+
+/** Once a day each agent that learns gets its lesson. One at a time, so a hundred of them fit. */
+export const review = internalMutation({
+  args: {},
+  handler: async ctx => {
+    const running = await ctx.db.query('agents').withIndex('by_running', q => q.eq('running', true)).take(RUNNING)
+    for (const [i, a] of running.filter(a => a.learns).entries()) await ctx.scheduler.runAfter(i * 2_000, internal.agents.teach, { id: a._id })
+  },
+})
+
+/** An agent looks at how every recent signal of its strategy turned out, and may take one small step. */
+export const teach = internalMutation({
+  args: { id: v.id('agents') },
+  handler: async (ctx, { id }) => {
+    const agent = await ctx.db.get(id), now = Date.now()
+    if (!agent?.running || !agent.learns) return
+    const calls = await ctx.db.query('agentCalls').withIndex('by_strategy_done_at', q => q.eq('strategy', agent.settings.strategy).eq('done', true)).order('desc').take(250)
+    const got = learn(calls.reverse().flatMap(c => (c.path ? [{ score: c.score, cost: c.cost, path: c.path }] : [])), agent.settings, agent.previous)
+    if (!got) return
+    const text = got.note.charAt(0).toUpperCase() + got.note.slice(1)
+    await ctx.db.patch(id, { settings: got.settings, previous: agent.settings, version: agent.version + 1, notes: [{ at: now, text }, ...agent.notes].slice(0, 12) })
+    await saidFor(agent, ctx, now, 'analyst', `Learned. ${text}`, { agent: agent.name })
+  },
+})
+
+/** Old log lines and lessons, a batch at a time. */
+export const sweep = internalMutation({
+  args: {},
+  handler: async ctx => {
+    const logs = await ctx.db.query('agentLog').withIndex('by_at', q => q.lt('at', Date.now() - 2 * 1440 * MIN)).take(300)
+    for (const d of logs) await ctx.db.delete(d._id)
+    const calls = await ctx.db.query('agentCalls').withIndex('by_done_at', q => q.eq('done', true).lt('at', Date.now() - 30 * 1440 * MIN)).take(100)
+    for (const d of calls) await ctx.db.delete(d._id)
+    if (logs.length === 300 || calls.length === 100) await ctx.scheduler.runAfter(0, internal.agents.sweep, {})
+  },
+})
+
+/** SOLSENSE's own agents, one for each strategy. Run once: `npx convex run agents:open`. */
+export const open = internalMutation({
+  args: {},
+  handler: async ctx => {
+    const had = await ctx.db.query('agents').withIndex('by_owner', q => q.eq('owner', HOUSE)).collect()
+    for (const [i, strategy] of STRATEGIES.entries()) {
+      if (had.some(a => a.settings.strategy === strategy)) continue
+      await ctx.db.insert('agents', blank(HOUSE, `Sense ${STRATEGY_NAMES[strategy].split(' ').pop()!.replace(/^./, c => c.toUpperCase())}`, i, DEFAULTS[strategy], true))
+    }
+  },
+})
+
+const blank = (owner: string, name: string, face: number, settings: Settings, learns: boolean) => ({
+  owner, name, face, settings: safeSettings(settings), learns, running: true, cash: START, worth: START, peak: START, day: dayOf(Date.now()), dayStart: START,
+  losses: 0, lastLossAt: 0, trades: 0, won: 0, profit: 0, fees: 0, recent: [], version: 1, notes: [], createdAt: Date.now(),
+})
+
+// ── What the page shows ──────────────────────────────────────────────
+
+const card = (a: Doc<'agents'>) => ({
+  id: a._id, name: a.name, face: a.face, house: a.owner === HOUSE, strategy: a.settings.strategy, running: a.running, stopped: a.stopped, worth: a.worth, trades: a.trades, won: a.won, profit: a.profit, fees: a.fees, version: a.version, createdAt: a.createdAt,
+})
+const tradeCard = (t: Doc<'agentTrades'>) => ({
+  id: t._id, mint: t.mint, symbol: t.symbol, icon: t.icon, why: t.why, score: t.score, state: t.state, at: t.at, sol: t.sol, ended: t.ended, closedAt: t.closedAt, profit: t.profit, percent: t.percent,
+  /** What an open trade would make if sold now, in percent. */
+  now: t.state === 'open' || t.state === 'selling' ? (sellPrice(t.price, 0) / t.paid - 1) * 100 : undefined,
+})
+
+/** The control room: the crew's numbers and what each agent just did. */
+export const room = query({
+  args: {},
+  handler: async ctx => {
+    const crew = await ctx.db.query('agentCrew').first()
+    if (!crew) return null
+    const { _id, _creationTime, ...rest } = crew
+    const log = await ctx.db.query('agentLog').withIndex('by_at').order('desc').take(40)
+    return { ...rest, log: log.map(({ _creationTime: _t, _id: id, ...l }) => ({ id, ...l })) }
+  },
+})
+
+/** Everyone's agents, best first, and the lines of SOLSENSE's own. */
+export const board = query({
+  args: {},
+  handler: async ctx => {
+    const best = await ctx.db.query('agents').withIndex('by_worth').order('desc').take(20)
+    const house = await ctx.db.query('agents').withIndex('by_owner', q => q.eq('owner', HOUSE)).collect()
+    const lines = await Promise.all(house.map(async a => ({ ...card(a), open: (await openOf(ctx, a._id)).map(tradeCard), points: (await ctx.db.query('agentCurves').withIndex('by_agent', q => q.eq('agent', a._id)).unique())?.points ?? [] })))
+    return { best: best.map(card), house: lines }
+  },
+})
+const openOf = async (ctx: { db: MutationCtx['db'] | import('./_generated/server').QueryCtx['db'] }, agent: Id<'agents'>) =>
+  (await ctx.db.query('agentTrades').withIndex('by_agent_at', q => q.eq('agent', agent)).order('desc').take(12)).filter(t => t.state !== 'closed')
+
+export const one = query({
+  args: { id: v.string() },
+  handler: async (ctx, { id }) => {
+    const key = ctx.db.normalizeId('agents', id)
+    const a = key && (await ctx.db.get(key))
+    if (!a) return null
+    const user = await ctx.auth.getUserIdentity()
+    const trades = await ctx.db.query('agentTrades').withIndex('by_agent_at', q => q.eq('agent', a._id)).order('desc').take(40)
+    const curve = await ctx.db.query('agentCurves').withIndex('by_agent', q => q.eq('agent', a._id)).unique()
+    return { ...card(a), mine: !!user && user.tokenIdentifier === a.owner, settings: a.settings, learns: a.learns, notes: a.notes, cash: a.cash, trades: trades.map(tradeCard), count: a.trades, points: curve?.points ?? [] }
+  },
+})
+
+export const mine = query({
+  args: {},
+  handler: async ctx => {
+    const user = await ctx.auth.getUserIdentity()
+    if (!user) return []
+    return (await ctx.db.query('agents').withIndex('by_owner', q => q.eq('owner', user.tokenIdentifier)).take(PER_PERSON)).map(card)
+  },
+})
+
+// ── People's own agents ──────────────────────────────────────────────
+
+async function ownerOf(ctx: MutationCtx): Promise<string> {
+  const user = await ctx.auth.getUserIdentity()
+  if (!user) throw new Error('Sign in to make an agent')
+  return user.tokenIdentifier
+}
+async function owned(ctx: MutationCtx, id: Id<'agents'>) {
+  const owner = await ownerOf(ctx), a = await ctx.db.get(id)
+  if (!a || a.owner !== owner) throw new Error('That isn’t your agent')
+  return a
+}
+async function roomToRun(ctx: MutationCtx) {
+  if ((await ctx.db.query('agents').withIndex('by_running', q => q.eq('running', true)).take(RUNNING)).length >= RUNNING) throw new Error('Every place is taken right now. Try again later.')
+}
+
+/** Answers with what went wrong in words, or the new agent. */
+export const create = mutation({
+  args: { name: v.string(), face: v.number(), settings: agentSettings, learns: v.boolean() },
+  handler: async (ctx, { name, face, settings, learns }): Promise<{ id?: string; problem?: string }> => {
+    const owner = await ownerOf(ctx), clean = cleanName(name)
+    if (!clean) return { problem: 'Pick a name of 2 to 20 letters or numbers' }
+    if ((await ctx.db.query('agents').withIndex('by_owner', q => q.eq('owner', owner)).take(PER_PERSON)).length >= PER_PERSON) return { problem: `You can have ${PER_PERSON} agents. Delete one to make another.` }
+    if (/^sense\b/i.test(clean) || (await ctx.db.query('agents').withIndex('by_name', q => q.eq('nameKey', clean.toLowerCase())).first())) return { problem: 'That name is taken' }
+    try { await roomToRun(ctx) } catch (e) { return { problem: (e as Error).message } }
+    const id = await ctx.db.insert('agents', { ...blank(owner, clean, Number.isFinite(face) ? Math.abs(Math.floor(face)) % 1000 : 0, settings, learns), nameKey: clean.toLowerCase() })
+    return { id }
+  },
+})
+
+/** Settings change for the next trades; an open one follows the new exits too. */
+export const change = mutation({
+  args: { id: v.id('agents'), settings: v.optional(agentSettings), learns: v.optional(v.boolean()), running: v.optional(v.boolean()) },
+  handler: async (ctx, { id, settings, learns, running }) => {
+    const a = await owned(ctx, id)
+    if (running && !a.running) await roomToRun(ctx)
+    await ctx.db.patch(id, {
+      ...(settings ? { settings: safeSettings(settings), version: a.version + 1, previous: undefined } : {}), ...(learns === undefined ? {} : { learns }),
+      // Starting again after a stop counts from here, or it would stop at once.
+      ...(running === undefined ? {} : { running, stopped: undefined, ...(running ? { peak: a.worth, losses: 0 } : {}) }),
+    })
+  },
+})
+
+export const remove = mutation({
+  args: { id: v.id('agents') },
+  handler: async (ctx, { id }) => {
+    await owned(ctx, id)
+    for (const t of await ctx.db.query('agentTrades').withIndex('by_agent_at', q => q.eq('agent', id)).take(1000)) await ctx.db.delete(t._id)
+    const curve = await ctx.db.query('agentCurves').withIndex('by_agent', q => q.eq('agent', id)).unique()
+    if (curve) await ctx.db.delete(curve._id)
+    await ctx.db.delete(id)
+  },
+})

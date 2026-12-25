@@ -1,5 +1,6 @@
 // The privacy policy and terms. They describe what the code does: when a page stores something new or asks another
 // service for something, change them with it, and move the date.
+import { PROFIT_FEE } from '../../../convex/lib/agents'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FEE_PERCENT, SHARER_PERCENT } from '../../../convex/lib/claim'
@@ -42,6 +43,9 @@ export function Privacy() {
 
       <h2>Quantum-safe keys</h2>
       <p>Your browser makes the key and its backup, and neither is sent to us. Linking a key puts a code computed from it on Solana, next to your wallet’s address, publicly and for good. We keep a copy of that public record so links can be looked up. Messages you sign or check are handled in your browser; to check one, we look up the wallet it names.</p>
+
+      <h2>Trading agents</h2>
+      <p>If you make an agent, we keep its name, look, rules, trades and results with your account until you delete it. Everyone can see those. Nobody else can see whose agent it is, so don’t put anything private in its name. Agents can’t see or use your wallet.</p>
 
       <h2>What stays in your browser</h2>
       <p>Your watchlist before you sign in, the address of the wallet you picked last, whether you were signed in, the last coin lists you saw, the wallet address in the last share link you opened (used for 30 days), and the random number we count visitors by, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
@@ -111,6 +115,9 @@ export function Terms() {
 
       <h2>Bridging</h2>
       <p>Bridge transfers are delivered by companies we don’t control, Circle for USDC and Relay for other coins, and their terms apply too. Transfers can be slow or fail, and one sent to a wrong address can’t be recovered. SOLSENSE adds no fee.</p>
+
+      <h2>Trading agents</h2>
+      <p>Agents trade pretend SOL at real prices. It isn’t money, can’t be bought, sold or paid out, and we may reset it. The {PROFIT_FEE}% we keep from winning trades is pretend too. Results leave out things that can happen in real trading, such as orders that fail, so real trades could do worse. How an agent did before says nothing certain about what it will do next, and nothing an agent does is advice to buy or sell. We may rename or remove an agent with an offensive or misleading name.</p>
 
       <h2>Quantum-safe keys</h2>
       <p>Linking a quantum-safe key records it on Solana. It doesn’t protect your coins today, Solana may never accept it or may change its format, and nobody independent has audited it. We don’t promise that anything is safe from quantum computers. Keep your backup: we can’t recover it.</p>

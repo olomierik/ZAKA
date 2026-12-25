@@ -306,3 +306,27 @@ languages. Their code is still in the repository (`src/arcdex`, `engine`, `api`)
 - **How claims end:** `stats.tried` counts each press of Claim by day, wallet app and outcome (`started`, `claimed`, `refused`, `no-sol`, `nothing`, `checks`, `wallet`, `failed`, `unsure`), with no browser number or wallet. It isn't on the public page: read it with `npx convex data tries --prod`. More `started` than the rest together means pages closed or wallets that never answered. Added on 2026-12-25, after a visitor pressed Claim and nothing said why it stopped.
 - **Tests:** `scripts/test-soldex-stats.ts`, part of `bun run test:soldex`.
 - The privacy page describes this. Change them together.
+
+## Trading agents (/agents), pretend SOL only
+
+Five agents work a shared line once a minute (`convex/crons.ts` → `agents.run`): Scout (Jupiter's busiest graduated pump.fun
+coins), Guard (`refuse`), Analyst (`score`), Risk Manager (`hold`, `sizeOf`) and Trader (`shouldEnd`). Three SOLSENSE
+wallets, one a strategy, and the agents people make (3 each, 100 running) all go through it. No key, signature or real
+trade is anywhere in this code.
+
+- **One set of rules:** `convex/lib/agents.ts` has no network in it and is what runs live, in the backtest and in the tests.
+  `LIMITS` can't be passed by a person or by learning.
+- **Fills are a minute late on purpose:** the crew looks once a minute, so orders fill at the next minute's price, and a buy is
+  dropped when the price has moved more than `DRIFT`. Costs are PumpSwap's own fee for the coin's size, the trade's push on the
+  pool and the network fee. The platform's 5% comes off each winning trade.
+- **Learning:** every signal is kept, traded or not, with the coin's next four hours (`readCalls`). Daily, `review` tries small
+  changes on the older 60% of them and keeps one only if it also wins on the newer 40%. The last settings are always tried too.
+- **Backtest:** `bun scripts/backtest-agents.ts <folder> [--search]`. Settings are chosen on one half of the coins, judged on the
+  other. Result of 25 December 2026, on 21.8 million trades of 15 October: **none passes** (momentum −5.1% a trade, dip rebound
+  −1.1%, steady trend −1.7%). A search of about 278,000 combinations of conditions found none that clearly held on other coins.
+  Buying after a pump was the worst thing found. `RECORD` in `agentsSettings.ts` is what the page shows: update it after a new test.
+- **Before real money:** a strategy that `passes()` on days it hasn't seen, four weeks of matching pretend results, legal advice on
+  taking a share of profits, and a security review.
+- **Start and stop:** `npx convex run agents:open --prod` makes SOLSENSE's three wallets once. Setting `agents` = `off`
+  (`settings` table) pauses everything within a minute.
+- **Tests:** `bun scripts/test-soldex-agents.ts`.

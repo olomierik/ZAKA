@@ -1,0 +1,293 @@
+// The control room: five agents at work, live, with pretend SOL. Everything that moves here is something an agent really
+// did in the last minute; nothing is staged.
+import { useMutation, useQuery } from 'convex/react'
+import type { FunctionReturnType } from 'convex/server'
+import { ArrowRight, Dices } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { api } from '../../../convex/_generated/api'
+import { LIMITS, PASS, PROFIT_FEE, STRATEGIES, STRATEGY_NAMES, type Settings, type Strategy } from '../../../convex/lib/agents'
+import { DEFAULTS, RECORD, TESTED_ON } from '../../../convex/lib/agentsSettings'
+import { AgentLines, LINE_COLORS } from '../components/AgentLines'
+import { Bot, CREW, Face, type Who } from '../components/AgentFace'
+import { Change, Icon } from '../components/Bits'
+import { signIn, useAccount } from '../lib/account'
+import { age, percent } from '../lib/format'
+import { useNow, useTitle } from '../lib/hooks'
+
+type Room = NonNullable<FunctionReturnType<typeof api.agents.room>>
+type Entry = Room['log'][number]
+export const START = 10
+export const gain = (worth: number) => (worth / START - 1) * 100
+
+const PLANS: Record<Strategy, string> = {
+  momentum: 'Buys coins that are shooting up. Exciting, and the worst in our tests.',
+  rebound: 'Buys bigger coins after a small dip, once they stop falling.',
+  trend: 'Buys bigger coins that climb slowly, without a spike.',
+}
+
+export function Agents() {
+  useTitle('Trading agents | SOLSENSE')
+  const room = useQuery(api.agents.room, {})
+  const board = useQuery(api.agents.board, {})
+  const now = useNow(1_000)
+  const late = room ? now - room.at > 180_000 : false
+  return (
+    <main className="agents">
+      <header className="agents-head">
+        <div>
+          <h1>Five agents. One control room.</h1>
+          <p>They hunt Solana coins day and night, and trade them with <b>pretend SOL</b> at real prices, so you can see whether it works before anyone risks real money.</p>
+        </div>
+        <p className={'agents-pulse' + (late ? ' late' : '')} role="status">
+          <i />{!room ? 'Starting up' : late ? `Paused. Last looked ${age(room.at, now)} ago` : `Working. Last looked ${age(room.at, now)} ago`}
+        </p>
+      </header>
+      <Floor room={room ?? undefined} />
+      <div className="agents-mid">
+        <Wallets board={board} now={now} />
+        <Feed log={room?.log} now={now} />
+      </div>
+      <Proof />
+      <Ranking board={board} />
+      <Make />
+    </main>
+  )
+}
+
+// ── The floor ────────────────────────────────────────────────────────
+
+const STEP = 1_100
+/** New log lines, one at a time, in the order they happened. A minute's work arrives together; this only spaces it out. */
+function usePlay(log: Entry[] | undefined) {
+  const seen = useRef<Set<string> | null>(null)
+  const queue = useRef<Entry[]>([])
+  const [active, setActive] = useState<Entry | null>(null)
+  const [last, setLast] = useState<Partial<Record<Who, Entry>>>({})
+  useEffect(() => {
+    if (!log) return
+    if (!seen.current) {
+      seen.current = new Set(log.map(l => l.id))
+      const first: Partial<Record<Who, Entry>> = {}
+      for (const l of log) first[l.who] ??= l
+      setLast(first)
+      return
+    }
+    const order: Who[] = ['guard', 'analyst', 'risk', 'trader']
+    const fresh = log.filter(l => !seen.current!.has(l.id)).sort((a, b) => a.at - b.at || order.indexOf(a.who) - order.indexOf(b.who))
+    fresh.forEach(l => seen.current!.add(l.id))
+    // A tab left in the background comes back to the newest, not to an hour of them.
+    queue.current = [...queue.current, ...fresh].slice(-24)
+  }, [log])
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const next = queue.current.shift()
+      setActive(next ?? null)
+      if (next) setLast(l => ({ ...l, [next.who]: next }))
+    }, STEP)
+    return () => clearInterval(timer)
+  }, [])
+  return { active, last }
+}
+
+function Floor({ room }: { room?: Room }) {
+  const { active, last } = usePlay(room?.log)
+  // Scout has no line of its own in the log: it works the moment a new look at the market arrives.
+  const [looking, setLooking] = useState(false)
+  useEffect(() => {
+    if (!room?.at) return
+    setLooking(true)
+    const timer = setTimeout(() => setLooking(false), 2_600)
+    return () => clearTimeout(timer)
+  }, [room?.at])
+  const t = room?.today
+  const count: Record<Who, [number, string]> = {
+    scout: [t?.looks ?? 0, 'looks at the market today'], guard: [t?.refused ?? 0, 'refusals today'], analyst: [t?.signals ?? 0, 'signals today'], risk: [t?.vetoes ?? 0, 'vetoes today'], trader: [(t?.buys ?? 0) + (t?.sells ?? 0), 'orders filled today'],
+  }
+  const idle: Record<Who, string> = {
+    scout: room ? `Watching ${room.watching} coins right now` : 'Looking for coins…', guard: room ? `${room.refusedNow} of ${room.watching} refused right now` : 'Waiting for coins…',
+    analyst: 'No setup worth a trade yet', risk: 'Nothing to decide yet', trader: 'No orders yet',
+  }
+  return (
+    <ol className="floor" aria-label="The five agents">
+      {CREW.map(({ who, name, role, job }) => {
+        const e = who === 'scout' ? undefined : last[who], busy = who === 'scout' ? looking : active?.who === who
+        return (
+          <li key={who} className={`station s-${who}` + (busy ? ' busy' : '')}>
+            <div className="station-bot"><Bot who={who} busy={busy} /></div>
+            <div className="station-who"><h2>{name}</h2><p>{role}</p></div>
+            <p className="station-job">{job}</p>
+            <div className="station-say" key={e?.id ?? idle[who]}>
+              {e?.symbol && <Link to={`/token/${e.mint}`}><Icon src={e.icon} symbol={e.symbol} size={18} />{e.symbol}</Link>}
+              <span className={e?.tone}>{e?.text ?? idle[who]}</span>
+            </div>
+            <p className="station-count"><b>{count[who][0].toLocaleString('en-US')}</b> {count[who][1]}</p>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+// ── Wallets and the feed ─────────────────────────────────────────────
+
+type Board = FunctionReturnType<typeof api.agents.board>
+function Wallets({ board, now }: { board?: Board; now: number }) {
+  // The line is redrawn once a minute, not every second.
+  const minute = Math.floor(now / 60_000) * 60_000
+  const lines = useMemo(() => board?.house.map(a => ({ name: STRATEGY_NAMES[a.strategy], color: LINE_COLORS[a.strategy], points: a.points, worth: a.worth })) ?? [], [board])
+  const open = board?.house.flatMap(a => a.open.map(t => ({ ...t, strategy: a.strategy }))) ?? []
+  return (
+    <section className="agents-wallets" aria-labelledby="wallets">
+      <h2 id="wallets">Their wallets</h2>
+      {!board ? <p className="note" role="status">Loading the wallets…</p> : !board.house.length ? <p className="note">The agents haven’t been given their pretend SOL yet.</p> : (
+        <>
+          <AgentLines lines={lines} start={START} now={minute} />
+          <table className="agents-table">
+            <thead><tr><th scope="col">Agent</th><th scope="col">Result</th><th scope="col">Trades</th><th scope="col">Won</th></tr></thead>
+            <tbody>{board.house.map(a => (
+              <tr key={a.id}>
+                <th scope="row"><Link to={`/agents/${a.id}`}><Face n={a.face} size={30} />{a.name}</Link></th>
+                <td><Change n={gain(a.worth)} /></td><td>{a.trades}</td><td>{a.trades ? `${Math.round((a.won / a.trades) * 100)}%` : '–'}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+          <h3>Holding now</h3>
+          {open.length ? <ul className="holding">{open.map(t => (
+            <li key={t.id}><Link to={`/token/${t.mint}`}><Icon src={t.icon} symbol={t.symbol} size={24} /><b>{t.symbol}</b></Link><span>{t.sol.toFixed(2)} SOL, {STRATEGY_NAMES[t.strategy].toLowerCase()}</span>{t.now === undefined ? <em>Buying</em> : <Change n={t.now} />}</li>
+          ))}</ul> : <p className="note">Nothing. They wait until a coin passes every check.</p>}
+        </>
+      )}
+    </section>
+  )
+}
+
+const ROLE = Object.fromEntries(CREW.map(c => [c.who, c.name])) as Record<Who, string>
+function Feed({ log, now }: { log?: Entry[]; now: number }) {
+  return (
+    <section className="agents-feed" aria-labelledby="feed">
+      <h2 id="feed">Live log</h2>
+      {!log ? <p className="note" role="status">Waiting for the first line…</p> : (
+        <ol tabIndex={0} aria-label="What the agents did, newest first">
+          {log.map(l => (
+            <li key={l.id}>
+              <time dateTime={new Date(l.at).toISOString()}>{age(l.at, now)}</time><b className={`w-${l.who}`}>{ROLE[l.who]}</b>
+              <p>{l.symbol && <><Link to={`/token/${l.mint}`}>{l.symbol}</Link>. </>}<span className={l.tone}>{l.text}</span>{l.agent && <small> for {l.agent}</small>}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  )
+}
+
+// ── The honest part ──────────────────────────────────────────────────
+
+function Proof() {
+  return (
+    <section className="proof" aria-labelledby="proof">
+      <div>
+        <h2 id="proof">Does it make money? Not yet.</h2>
+        <p>We replayed {(TESTED_ON.trades / 1e6).toFixed(1)} million real trades from {TESTED_ON.day}. After trading costs, all three strategies lost on coins they hadn’t seen before.</p>
+        <p>So the agents only get pretend SOL. Once a day they compare small changes to their own rules, and keep one only if it also does better on newer signals.</p>
+        <p className="fine">Trades from <a className="link" href="https://huggingface.co/datasets/pumpdatafun/pump-fun-trades-sample" target="_blank" rel="noopener noreferrer">pumpdata.fun’s free day</a>, CC BY 4.0. Settings were picked on half the coins and judged on the other half.</p>
+        <p>To pass, a strategy needs at least {PASS.trades} trades it hasn’t seen, a profit after costs, and no single lucky win carrying it.</p>
+      </div>
+      <table className="agents-table">
+        <caption>On trades they’d never seen</caption>
+        <thead><tr><th scope="col">Strategy</th><th scope="col">Trades</th><th scope="col">Won</th><th scope="col">Average trade</th></tr></thead>
+        <tbody>{STRATEGIES.map(s => <tr key={s}><th scope="row"><i style={{ background: LINE_COLORS[s] }} />{STRATEGY_NAMES[s]}</th><td>{RECORD[s].trades}</td><td>{RECORD[s].won}%</td><td><Change n={RECORD[s].percent} /></td></tr>)}</tbody>
+      </table>
+    </section>
+  )
+}
+
+function Ranking({ board }: { board?: Board }) {
+  return (
+    <section className="ranking" aria-labelledby="ranking">
+      <h2 id="ranking">Best agents</h2>
+      <p>Everyone starts with {START} pretend SOL. If enough agents make a steady profit, they’ll meet in a tournament.</p>
+      {!board ? <p className="note" role="status">Loading the ranking…</p> : (
+        <div className="table-wrap"><table className="agents-table">
+          <thead><tr><th scope="col">Place</th><th scope="col">Agent</th><th scope="col">Strategy</th><th scope="col">Result</th><th scope="col">Trades</th><th scope="col">Won</th></tr></thead>
+          <tbody>{board.best.map((a, i) => (
+            <tr key={a.id}><td>{i + 1}</td><th scope="row"><Link to={`/agents/${a.id}`}><Face n={a.face} size={30} />{a.name}{a.house && <small>SOLSENSE</small>}{!a.running && <small>Stopped</small>}</Link></th>
+              <td>{STRATEGY_NAMES[a.strategy]}</td><td><Change n={gain(a.worth)} /></td><td>{a.trades}</td><td>{a.trades ? `${Math.round((a.won / a.trades) * 100)}%` : '–'}</td></tr>
+          ))}</tbody>
+        </table></div>
+      )}
+    </section>
+  )
+}
+
+// ── Making one ───────────────────────────────────────────────────────
+
+const KNOBS: { key: 'size' | 'take' | 'stop' | 'hold' | 'minScore'; label: string; unit: string }[] = [
+  { key: 'size', label: 'Money in each trade', unit: '%' }, { key: 'take', label: 'Take the profit at', unit: '%' }, { key: 'stop', label: 'Cut the loss at', unit: '%' },
+  { key: 'hold', label: 'Hold at most', unit: ' min' }, { key: 'minScore', label: 'Lowest score to trade', unit: '/100' },
+]
+export function Knobs({ value, onChange }: { value: Settings; onChange: (s: Settings) => void }) {
+  return (
+    <div className="knobs">
+      {KNOBS.map(({ key, label, unit }) => (
+        <label key={key}><span>{label} <b>{value[key]}{unit}</b></span><input type="range" min={LIMITS[key][0]} max={LIMITS[key][1]} step={key === 'hold' || key === 'take' ? 5 : 1} value={value[key]} onChange={e => onChange({ ...value, [key]: Number(e.target.value) })} /></label>
+      ))}
+    </div>
+  )
+}
+
+const anyFace = () => Math.floor(Math.random() * 1000)
+function Make() {
+  const { signedIn, synced } = useAccount()
+  const mine = useQuery(api.agents.mine, synced ? {} : 'skip')
+  const create = useMutation(api.agents.create)
+  const go = useNavigate()
+  const [name, setName] = useState('')
+  const [face, setFace] = useState(anyFace)
+  const [settings, setSettings] = useState<Settings>(DEFAULTS.rebound)
+  const [learns, setLearns] = useState(true)
+  const [problem, setProblem] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    if (!signedIn) { signIn(); return }
+    if (!synced) { setProblem('Still signing you in. Try again in a moment.'); return }
+    setBusy(true)
+    setProblem('')
+    try {
+      const r = await create({ name, face, settings, learns })
+      if (r.id) go(`/agents/${r.id}`)
+      else setProblem(r.problem ?? 'It wasn’t made. Try again.')
+    } catch (e) {
+      console.error('agent not made', e)
+      setProblem('It wasn’t made. Check your connection and try again.')
+    } finally { setBusy(false) }
+  }
+  return (
+    <section className="make" id="make" aria-labelledby="make-title">
+      <div className="make-face">
+        <Face n={face} size={168} busy />
+        <button type="button" className="btn small" onClick={() => setFace(anyFace())}><Dices size={16} />Another look</button>
+      </div>
+      <form onSubmit={e => { e.preventDefault(); void submit() }}>
+        <h2 id="make-title">Make your own agent</h2>
+        <p>It gets {START} pretend SOL and the crew’s help, and trades around the clock, even with this page closed.</p>
+        {!!mine?.length && <ul className="mine" aria-label="Your agents">{mine.map(a => <li key={a.id}><Link to={`/agents/${a.id}`}><Face n={a.face} size={34} /><b>{a.name}</b><Change n={gain(a.worth)} /><ArrowRight size={15} /></Link></li>)}</ul>}
+        <label className="field">Name<input value={name} onChange={e => setName(e.target.value)} maxLength={20} placeholder="Night Owl" autoComplete="off" required /></label>
+        <fieldset className="plans">
+          <legend>Strategy</legend>
+          {STRATEGIES.map(s => (
+            <label key={s} className={settings.strategy === s ? 'on' : ''}>
+              <input type="radio" name="strategy" checked={settings.strategy === s} onChange={() => setSettings(DEFAULTS[s])} />
+              <b>{STRATEGY_NAMES[s]}</b><span>{PLANS[s]}</span><small>In our tests: {percent(RECORD[s].percent)} a trade</small>
+            </label>
+          ))}
+        </fieldset>
+        <details><summary>Change its rules</summary><Knobs value={settings} onChange={setSettings} /></details>
+        <label className="tick"><input type="checkbox" checked={learns} onChange={e => setLearns(e.target.checked)} /><span><b>Let it learn.</b> Once a day it may change one rule a little, if that did better on newer signals.</span></label>
+        {problem && <p className="problem" role="alert">{problem}</p>}
+        <button className="btn primary" disabled={busy}>{busy ? 'Making it…' : signedIn ? 'Make this agent' : 'Sign in to make it'}</button>
+        <p className="fine">SOLSENSE keeps {PROFIT_FEE}% of the profit on each winning trade. That’s pretend too, for now. No agent can touch your wallet.</p>
+      </form>
+    </section>
+  )
+}

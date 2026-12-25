@@ -1,0 +1,86 @@
+// One agent: how it's doing, every trade with why it was made and how it ended, and what it has learned.
+import { useMutation, useQuery } from 'convex/react'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { api } from '../../../convex/_generated/api'
+import type { Id } from '../../../convex/_generated/dataModel'
+import { END_WORDS, STRATEGY_NAMES, type Settings } from '../../../convex/lib/agents'
+import { AgentLines, LINE_COLORS } from '../components/AgentLines'
+import { Face } from '../components/AgentFace'
+import { Change, Icon } from '../components/Bits'
+import { age } from '../lib/format'
+import { useNow, useTitle } from '../lib/hooks'
+import { gain, Knobs, START } from './Agents'
+
+export function Agent() {
+  const { id = '' } = useParams()
+  const a = useQuery(api.agents.one, { id })
+  const now = useNow()
+  useTitle(a ? `${a.name} | SOLSENSE agents` : 'Agent | SOLSENSE')
+  if (a === undefined) return <main className="coin coin-wait" role="status" aria-label="Loading the agent"><span /><span /></main>
+  if (a === null) return <main className="empty"><h1>This agent isn’t here</h1><p>Its owner may have deleted it.</p><Link className="btn primary" to="/agents">See the agents</Link></main>
+  const s = a.settings
+  return (
+    <main className="agent">
+      <header>
+        <Face n={a.face} size={104} busy={a.running} />
+        <div>
+          <h1>{a.name}</h1>
+          <p>{STRATEGY_NAMES[a.strategy]}, {a.running ? `trading for ${age(a.createdAt, now)}` : a.stopped ?? 'stopped'}. Pretend SOL.</p>
+        </div>
+        <dl>
+          <div><dt>Wallet</dt><dd>{a.worth.toFixed(3)} SOL</dd></div>
+          <div><dt>Result</dt><dd><Change n={gain(a.worth)} /></dd></div>
+          <div><dt>Trades won</dt><dd>{a.won} of {a.count}</dd></div>
+          <div><dt>Fees to SOLSENSE</dt><dd>{a.fees.toFixed(4)} SOL</dd></div>
+        </dl>
+      </header>
+      <AgentLines lines={[{ name: a.name, color: LINE_COLORS[a.strategy], points: a.points, worth: a.worth }]} start={START} now={Math.floor(now / 60_000) * 60_000} />
+      {a.mine && <Controls id={a.id} running={a.running} learns={a.learns} settings={s} />}
+      <div className="agent-cols">
+        <section>
+          <h2>Trades</h2>
+          {a.trades.length ? (
+            <ol className="agent-trades">{a.trades.map(t => (
+              <li key={t.id}>
+                <Link to={`/token/${t.mint}`}><Icon src={t.icon} symbol={t.symbol} size={28} /><b>{t.symbol}</b></Link>
+                <p>{t.why} <small>Score {t.score}. {t.sol.toFixed(3)} SOL, {age(t.at, now)} ago.</small></p>
+                <div>{t.state === 'closed' ? <><Change n={t.percent ?? 0} /><small>It {END_WORDS[t.ended ?? 'time']}</small></> : t.now === undefined ? <small>Buying</small> : <><Change n={t.now} /><small>{t.state === 'selling' ? 'Selling' : 'Holding'}</small></>}</div>
+              </li>
+            ))}</ol>
+          ) : <p className="note">No trades yet. It waits for a coin that scores {s.minScore} or more.</p>}
+        </section>
+        <section>
+          <h2>Its rules</h2>
+          <dl className="facts">
+            <div><dt>Money in each trade</dt><dd>{s.size}%</dd></div><div><dt>Takes profit at</dt><dd>{s.take}%</dd></div><div><dt>Cuts losses at</dt><dd>{s.stop}%</dd></div>
+            <div><dt>Holds at most</dt><dd>{s.hold} min</dd></div><div><dt>Lowest score</dt><dd>{s.minScore}</dd></div><div><dt>Coins at once</dt><dd>{s.maxOpen}</dd></div><div><dt>Version</dt><dd>{a.version}</dd></div>
+          </dl>
+          <h2>What it learned</h2>
+          {a.notes.length ? <ul className="agent-notes">{a.notes.map(n => <li key={n.at}>{n.text}<small>{age(n.at, now)} ago</small></li>)}</ul>
+            : <p className="fine">{a.learns ? 'Nothing yet. It needs about 60 finished signals before it changes anything.' : 'Learning is off.'}</p>}
+        </section>
+      </div>
+    </main>
+  )
+}
+
+function Controls({ id, running, learns, settings }: { id: Id<'agents'>; running: boolean; learns: boolean; settings: Settings }) {
+  const change = useMutation(api.agents.change), remove = useMutation(api.agents.remove), go = useNavigate()
+  const [draft, setDraft] = useState<Settings | null>(null)
+  const [sure, setSure] = useState(false)
+  const [problem, setProblem] = useState('')
+  const act = async (work: () => Promise<unknown>) => { setProblem(''); try { await work() } catch (e) { console.error('agent change failed', e); setProblem('That didn’t work. Try again.') } }
+  return (
+    <section className="agent-controls" aria-label="Your agent">
+      <div className="row">
+        <button className="btn small" onClick={() => act(() => change({ id, running: !running }))}>{running ? 'Stop trading' : 'Start trading'}</button>
+        <button className="btn small" aria-expanded={!!draft} onClick={() => setDraft(d => (d ? null : settings))}>{draft ? 'Keep the old rules' : 'Change its rules'}</button>
+        <button className="btn small" aria-pressed={learns} onClick={() => act(() => change({ id, learns: !learns }))}>Learning: {learns ? 'on' : 'off'}</button>
+        <button className="btn small" onClick={() => (sure ? act(async () => { await remove({ id }); go('/agents') }) : setSure(true))} onBlur={() => setSure(false)}>{sure ? 'Delete it and its trades?' : 'Delete'}</button>
+      </div>
+      {draft && <><Knobs value={draft} onChange={setDraft} /><button className="btn primary small" onClick={() => act(async () => { await change({ id, settings: draft }); setDraft(null) })}>Save rules</button></>}
+      {problem && <p className="problem" role="alert">{problem}</p>}
+    </section>
+  )
+}

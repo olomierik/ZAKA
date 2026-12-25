@@ -8,9 +8,13 @@
  * @module
  */
 
+import type * as agents from "../agents.js";
 import type * as bridge from "../bridge.js";
 import type * as crons from "../crons.js";
 import type * as launches from "../launches.js";
+import type * as lib_agents from "../lib/agents.js";
+import type * as lib_agentsFeed from "../lib/agentsFeed.js";
+import type * as lib_agentsSettings from "../lib/agentsSettings.js";
 import type * as lib_claim from "../lib/claim.js";
 import type * as lib_launch from "../lib/launch.js";
 import type * as lib_market from "../lib/market.js";
@@ -30,9 +34,13 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  agents: typeof agents;
   bridge: typeof bridge;
   crons: typeof crons;
   launches: typeof launches;
+  "lib/agents": typeof lib_agents;
+  "lib/agentsFeed": typeof lib_agentsFeed;
+  "lib/agentsSettings": typeof lib_agentsSettings;
   "lib/claim": typeof lib_claim;
   "lib/launch": typeof lib_launch;
   "lib/market": typeof lib_market;

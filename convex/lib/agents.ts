@@ -1,0 +1,273 @@
+// The agents' trading rules: what they look at, what they refuse, what they score, how trades fill and how they end.
+// No Convex and no network in here, so the live crew (convex/agents.ts), the backtester (scripts/backtest-agents.ts) and
+// the tests all run exactly these rules. All money is SOL, and all of it is pretend.
+
+/** One coin at one minute. Live it's read from DexScreener; in a backtest it's rebuilt from recorded trades. */
+export type Snap = {
+  mint: string
+  symbol: string
+  /** Dollars, or any unit that stays the same: only ratios are used. */
+  price: number
+  /** Percent. */
+  m5: number
+  h1: number
+  /** Dollars traded. */
+  vol5: number
+  vol60: number
+  liquidity: number
+  marketCap: number
+  /** Minutes since the coin's pool opened. */
+  age: number
+  buys5?: number
+  sells5?: number
+  icon?: string
+}
+
+export const STRATEGIES = ['momentum', 'rebound', 'trend'] as const
+export type Strategy = (typeof STRATEGIES)[number]
+export const STRATEGY_NAMES: Record<Strategy, string> = { momentum: 'Momentum', rebound: 'Dip rebound', trend: 'Steady trend' }
+
+export type Exits = {
+  /** Percent above what was paid at which everything is sold. */
+  take: number
+  /** Percent below what was paid at which everything is sold. */
+  stop: number
+  /** Sold once the price is this many percent under its best since the buy, after it has been at least that far up. 0: off. */
+  trail: number
+  /** Minutes held at most. */
+  hold: number
+}
+export type Settings = Exits & {
+  strategy: Strategy
+  /** The lowest score that's traded, 0 to 100. */
+  minScore: number
+  /** Percent of the agent's money in one trade. */
+  size: number
+  maxOpen: number
+}
+
+// ── Limits nobody can loosen: not a user, not the learner ───────────
+
+export const LIMITS = {
+  take: [5, 200], stop: [5, 40], trail: [0, 50], hold: [5, 240], minScore: [40, 95], size: [2, 20], maxOpen: [1, 5],
+  /** Percent of the day's starting money. Past it an agent opens nothing until midnight UTC. */
+  dayLoss: 10,
+  /** Percent of the highest the agent's money has been. Past it the agent stops until its owner starts it again. */
+  drop: 30,
+  /** Losses in a row, then a rest of this many minutes. */
+  streak: 4, rest: 60,
+  /** Minutes before the same coin may be bought again. */
+  again: 240,
+  /** No trade is bigger than this share of what's in the coin's pool. */
+  poolShare: 0.005,
+} as const
+
+const clamp = (n: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, n))
+/** Any settings, made safe. */
+export function safeSettings(s: Settings): Settings {
+  const n = (v: number, r: readonly [number, number]) => clamp(Number.isFinite(v) ? Math.round(v) : r[0], r)
+  return {
+    strategy: STRATEGIES.includes(s.strategy) ? s.strategy : 'momentum',
+    take: n(s.take, LIMITS.take), stop: n(s.stop, LIMITS.stop), trail: n(s.trail, LIMITS.trail), hold: n(s.hold, LIMITS.hold),
+    minScore: n(s.minScore, LIMITS.minScore), size: n(s.size, LIMITS.size), maxOpen: n(s.maxOpen, LIMITS.maxOpen),
+  }
+}
+
+// ── Guard: reasons a coin is refused, whatever its score ─────────────
+
+export const GUARD = { liquidity: 10_000, marketCap: 20_000, vol60: 5_000, minAge: 5, crash5: -35, thin: 0.02, wash: 60 } as const
+
+export function refuse(s: Snap): string | null {
+  if (!(s.price > 0)) return 'no price'
+  if (s.liquidity < GUARD.liquidity) return 'too little money in its pool'
+  if (s.marketCap < GUARD.marketCap) return 'market cap too small'
+  if (s.vol60 < GUARD.vol60) return 'hardly trading'
+  if (s.age < GUARD.minAge) return 'its pool just opened'
+  if (s.m5 < GUARD.crash5) return 'crashing'
+  if (s.liquidity / s.marketCap < GUARD.thin) return 'pool too thin for its size'
+  if (s.vol60 / s.liquidity > GUARD.wash) return 'trading looks faked'
+  return null
+}
+
+// ── Analyst: a score for each strategy, or null when it isn't that setup ─
+
+/** 0 at `a`, 1 at `b`, straight between. */
+const ramp = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)))
+/** How fast it's trading now against its last hour. 1 is the same pace. */
+export const pace = (s: Snap) => (s.vol60 > 0 ? (s.vol5 * Math.min(12, Math.max(1, s.age / 5))) / s.vol60 : 0)
+
+export type Score = { score: number; why: string }
+
+export function score(strategy: Strategy, s: Snap): Score | null {
+  const p = pace(s)
+  const deep = 20 * ramp(Math.log10(s.liquidity), 4, 5)
+  if (strategy === 'momentum') {
+    if (s.m5 < 4 || s.h1 < 5 || p < 1.2) return null
+    const v = 25 * ramp(s.m5, 4, 15) + 20 * ramp(s.h1, 5, 60) + 25 * ramp(p, 1.2, 3) + deep + 10 * (1 - ramp(s.m5, 25, 60))
+    return { score: Math.round(v), why: `up ${s.m5.toFixed(0)}% in 5 minutes, trading ${p.toFixed(1)}× faster than its hour` }
+  }
+  // The other two keep to bigger coins: they cost less to trade, and they were the ones that didn't sink afterwards.
+  const big = 20 * ramp(Math.log10(s.marketCap), 5.7, 7.3)
+  if (strategy === 'rebound') {
+    if (s.age < 60 || s.h1 > -4 || s.h1 < -25 || s.m5 < -1.5 || s.m5 > 4) return null
+    const v = 30 * ramp(-s.h1, 4, 14) + 20 * ramp(s.m5, -1.5, 1) + deep + big + 10 * ramp(p, 0.3, 1)
+    return { score: Math.round(v), why: `down ${(-s.h1).toFixed(0)}% this hour and no longer falling` }
+  }
+  if (s.age < 60 || s.h1 < 2 || s.h1 > 15 || s.m5 < -1 || s.m5 > 2) return null
+  const v = 30 * ramp(s.h1, 2, 8) + 20 * (1 - ramp(Math.abs(s.m5 - 0.3), 0.3, 1.7)) + deep + big + 10 * ramp(p, 0.3, 1)
+  return { score: Math.round(v), why: `up ${s.h1.toFixed(0)}% over the hour, without a spike` }
+}
+
+// ── Costs ────────────────────────────────────────────────────────────
+
+/** Percent the pool takes on each side: PumpSwap's own steps, by market cap in SOL, as recorded trades paid them. */
+const FEES: [number, number][] = [[420, 1.25], [1_470, 1.2], [2_460, 1.15], [4_420, 1.08], [9_820, 1], [14_740, 0.95], [24_560, 0.88], [34_380, 0.78], [49_120, 0.67], [63_860, 0.55], [98_240, 0.45]]
+export const poolFee = (capSol: number) => FEES.find(([below]) => capSol < below)?.[1] ?? 0.3
+/** What sending a transaction costs, in SOL. */
+export const NETWORK_FEE = 0.0005
+/** What SOLSENSE takes of a winning trade's profit. */
+export const PROFIT_FEE = 5
+/** The price has moved this many percent since the signal: too late, skip it. */
+export const DRIFT = 6
+
+/** Percent the trade itself moves the price: its size against the SOL side of the pool. */
+export const impact = (sol: number, solUsd: number, liquidity: number) => (liquidity > 0 ? ((sol * solUsd) / (liquidity / 2)) * 100 : 100)
+
+/** Percent lost on one side of a trade of this size: the pool's fee and the push. */
+export const costOf = (sol: number, solUsd: number, liquidity: number, marketCap: number) => Math.min(99, poolFee(marketCap / solUsd) + impact(sol, solUsd, liquidity))
+/** What one buy costs per unit, and what a sale brings. `cost` is costOf's percent. */
+export const buyPrice = (price: number, cost: number) => price * (1 + cost / 100)
+export const sellPrice = (price: number, cost: number) => price * (1 - cost / 100)
+
+// ── Trader: when a trade ends ────────────────────────────────────────
+
+export type End = 'take' | 'stop' | 'trail' | 'time' | 'pool'
+export const END_WORDS: Record<End, string> = {
+  take: 'reached its target', stop: 'hit its stop', trail: 'fell back from its high', time: 'ran out of time', pool: 'money left its pool',
+}
+
+/** Whether to sell now. `paid` is the price per unit after costs, `best` the highest price seen since. */
+export function shouldEnd(e: Exits, paid: number, best: number, price: number, minutes: number, pool?: { then: number; now: number }): End | null {
+  // Rounded, so that exactly 20% up isn't read as 19.99999%.
+  const up = Math.round((price / paid - 1) * 1e8) / 1e6
+  if (pool && pool.now < pool.then * 0.5) return 'pool'
+  if (up <= -e.stop) return 'stop'
+  if (up >= e.take) return 'take'
+  if (e.trail > 0 && (best / paid - 1) * 100 >= e.trail && price <= best * (1 - e.trail / 100)) return 'trail'
+  if (minutes >= e.hold) return 'time'
+  return null
+}
+
+/** A coin's path, one price a minute from the signal on: `path[0]` is the signal's own price. */
+export type Result = { end: End; minutes: number; percent: number }
+/**
+ * What a trade would have made along a path. The buy fills at the next minute's price, and so does each sale after the
+ * minute that triggered it: the crew looks once a minute, so it never gets the price it saw. Null when the buy is skipped
+ * or the path is too short to say.
+ */
+export function replay(path: number[], e: Exits, cost: number): Result | null {
+  if (path.length < 3 || !(path[1] > 0)) return null
+  if (Math.abs(path[1] / path[0] - 1) * 100 > DRIFT) return null
+  const paid = buyPrice(path[1], cost)
+  let best = path[1]
+  for (let i = 2; i < path.length; i++) {
+    best = Math.max(best, path[i])
+    const end = shouldEnd(e, paid, best, path[i], i - 1)
+    if (end) return { end, minutes: i, percent: (sellPrice(path[Math.min(i + 1, path.length - 1)], cost) / paid - 1) * 100 }
+  }
+  return null
+}
+
+// ── Risk Manager ─────────────────────────────────────────────────────
+
+export type Purse = { cash: number; worth: number; peak: number; dayStart: number; day: string; open: { mint: string }[]; losses: number; lastLossAt: number; recent: { mint: string; at: number }[] }
+
+/** Why this agent may not buy this coin now, or null. */
+export function hold(p: Purse, s: Settings, mint: string, now: number): string | null {
+  if (p.open.some(o => o.mint === mint)) return 'already holding it'
+  if (p.open.length >= s.maxOpen) return `already holding ${p.open.length} coins`
+  if (p.recent.some(r => r.mint === mint && now - r.at < LIMITS.again * 60_000)) return 'traded it a short while ago'
+  if (p.worth <= p.peak * (1 - LIMITS.drop / 100)) return `down ${LIMITS.drop}% from its best, so it has stopped`
+  if (p.worth <= p.dayStart * (1 - LIMITS.dayLoss / 100)) return `lost ${LIMITS.dayLoss}% today, so it’s done until tomorrow`
+  if (p.losses >= LIMITS.streak && now - p.lastLossAt < LIMITS.rest * 60_000) return `resting after ${p.losses} losses in a row`
+  return null
+}
+
+/** SOL to put in: the agent's share of its money, never more than it has or than the pool can take quietly. */
+export function sizeOf(p: Purse, s: Settings, liquidity: number, solUsd: number): number {
+  const most = (liquidity * LIMITS.poolShare) / solUsd
+  return Math.floor(Math.min((p.worth * s.size) / 100, p.cash - NETWORK_FEE * 4, most) * 1e4) / 1e4
+}
+
+// ── Marks ────────────────────────────────────────────────────────────
+
+export type Marks = { trades: number; won: number; percent: number; total: number; factor: number; worstDrop: number; withoutBest: number }
+/** How a list of trades did, each in percent of its own size, oldest first. */
+export function marks(percents: number[]): Marks {
+  const n = percents.length
+  const gain = percents.filter(x => x > 0).reduce((a, b) => a + b, 0)
+  const loss = -percents.filter(x => x < 0).reduce((a, b) => a + b, 0)
+  const total = gain - loss
+  // The drop of an account putting 5% into each trade.
+  let worth = 1, peak = 1, worstDrop = 0
+  for (const x of percents) { worth *= 1 + (x / 100) * 0.05; peak = Math.max(peak, worth); worstDrop = Math.max(worstDrop, (1 - worth / peak) * 100) }
+  const cut = Math.ceil(n * 0.05)
+  const rest = [...percents].sort((a, b) => b - a).slice(cut)
+  return {
+    trades: n, won: n ? (percents.filter(x => x > 0).length / n) * 100 : 0, percent: n ? total / n : 0, total,
+    factor: loss > 0 ? gain / loss : gain > 0 ? 99 : 0, worstDrop,
+    withoutBest: rest.length ? rest.reduce((a, b) => a + b, 0) / rest.length : 0,
+  }
+}
+
+/** What a strategy must show on trades it never saw before it's called proven. */
+export const PASS = { trades: 300, factor: 1.2, worstDrop: 20 } as const
+export const passes = (m: Marks) => m.trades >= PASS.trades && m.percent > 0 && m.factor >= PASS.factor && m.withoutBest >= 0 && m.worstDrop < PASS.worstDrop
+
+// ── Learning ─────────────────────────────────────────────────────────
+
+/** A finished signal: its score, the percent a side would have cost, and the coin's price each minute after it. */
+export type Lesson = { score: number; cost: number; path: number[] }
+export type Learned = { settings: Settings; note: string } | null
+export const LEARN = { lessons: 60, test: 20, better: 0.5 } as const
+
+/** Small steps around the current settings, kept inside the limits. */
+export function neighbours(s: Settings): Settings[] {
+  const out: Settings[] = []
+  const add = (more: Partial<Settings>) => out.push(safeSettings({ ...s, ...more }))
+  for (const k of [0.75, 1.33]) { add({ take: s.take * k }); add({ stop: s.stop * k }); add({ hold: s.hold * k }) }
+  for (const d of [-5, 5]) add({ minScore: s.minScore + d })
+  add({ trail: s.trail ? 0 : s.stop })
+  return out
+}
+const results = (lessons: Lesson[], s: Settings) => lessons.filter(l => l.score >= s.minScore).flatMap(l => replay(l.path, s, l.cost)?.percent ?? [])
+
+/**
+ * One lesson at most: the best small change on the older signals, taken only if it also beats today's settings on the
+ * newer ones, which had no part in choosing it. The settings it had before are always among the choices, so a step that
+ * turned out badly can be taken back. Null: nothing learned.
+ */
+export function learn(lessons: Lesson[], s: Settings, before?: Settings): Learned {
+  if (lessons.length < LEARN.lessons) return null
+  const cut = Math.floor(lessons.length * 0.6)
+  const older = lessons.slice(0, cut), newer = lessons.slice(cut)
+  const base = marks(results(older, s))
+  let best: { s: Settings; m: Marks } | null = null
+  for (const n of [...neighbours(s), ...(before ? [safeSettings(before)] : [])]) {
+    const m = marks(results(older, n))
+    if (m.trades >= LEARN.test && m.percent > base.percent + LEARN.better && (!best || m.percent > best.m.percent)) best = { s: n, m }
+  }
+  if (!best) return null
+  const now = marks(results(newer, s)), then = marks(results(newer, best.s))
+  if (then.trades < Math.min(LEARN.test, 10) || then.percent < now.percent + LEARN.better) return null
+  return { settings: best.s, note: `${change(s, best.s)}: ${then.percent.toFixed(1)}% a trade instead of ${now.percent.toFixed(1)}% on the newest signals` }
+}
+
+const WORDS: Partial<Record<keyof Settings, [string, string]>> = {
+  take: ['target', '%'], stop: ['stop', '%'], trail: ['fall-back sale', '%'], hold: ['longest hold', ' min'], minScore: ['lowest score', ''],
+}
+function change(a: Settings, b: Settings): string {
+  const said = (Object.entries(WORDS) as [keyof Settings, [string, string]][]).filter(([k]) => a[k] !== b[k]).map(([k, [name, unit]]) => `${name} from ${a[k]}${unit} to ${b[k]}${unit}`)
+  if (said.length) return said.join(', ')
+  return 'no change'
+}

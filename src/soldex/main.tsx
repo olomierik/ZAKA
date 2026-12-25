@@ -28,6 +28,8 @@ const Quantum = lazy(() => import('./pages/Quantum').then(m => ({ default: m.Qua
 const Receive = lazy(() => import('./pages/SenseWallet').then(m => ({ default: m.Receive })))
 const Swap = lazy(() => import('./pages/SenseWallet').then(m => ({ default: m.Swap })))
 const Bridge = lazy(() => import('./pages/Bridge').then(m => ({ default: m.Bridge })))
+const Agents = lazy(() => import('./pages/Agents').then(m => ({ default: m.Agents })))
+const Agent = lazy(() => import('./pages/Agent').then(m => ({ default: m.Agent })))
 const TokenWait = () => <main className="coin coin-wait" role="status" aria-label="Loading coin"><span /><span /></main>
 
 // Privy (sign-in and wallets) is the largest download, so it starts once the page has its first prices. If it can't load,
@@ -59,6 +61,7 @@ function Shell() {
           <NavLink to="/launchpads">Launchpads</NavLink>
           <NavLink to="/portfolio" className={inWallet(pathname) ? 'active' : ''}>Wallet</NavLink>
           <NavLink to="/watchlist">Watchlist</NavLink>
+          <NavLink to="/agents">Agents</NavLink>
           <NavLink to="/claim">SOL Finder</NavLink>
           {official && <Link className="nav-token" to={`/token/${official}`}>SENSE</Link>}
         </nav>
@@ -80,6 +83,8 @@ function Shell() {
         <Route path="/watchlist" element={<Watchlist />} />
         <Route path="/token/:mint" element={<Suspense fallback={<TokenWait />}><Token /></Suspense>} />
         <Route path="/analytics" element={<Suspense fallback={<TokenWait />}><Analytics /></Suspense>} />
+        <Route path="/agents" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
+        <Route path="/agents/:id" element={<Suspense fallback={<TokenWait />}><Agent /></Suspense>} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="*" element={<main className="empty"><h1>There’s no page here</h1><Link className="btn primary" to="/screener">Open the screener</Link></main>} />

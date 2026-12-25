@@ -33,6 +33,16 @@ export const launchRow = v.object({
 /** Where a coin came from. `launchpad` is empty for a coin from none. */
 export const origin = v.object({ mint: v.string(), launchpad: v.string(), graduatedAt: v.number(), holders: v.number(), icon: v.optional(v.string()) })
 
+const strategy = v.union(v.literal('momentum'), v.literal('rebound'), v.literal('trend'))
+/** An agent's settings (lib/agents.ts). */
+export const agentSettings = v.object({ strategy, take: v.number(), stop: v.number(), trail: v.number(), hold: v.number(), minScore: v.number(), size: v.number(), maxOpen: v.number() })
+/** A scored coin, on its way from the Analyst to the Risk Manager. Prices are in SOL. */
+export const signalFields = {
+  mint: v.string(), pair: v.string(), symbol: v.string(), icon: v.optional(v.string()), strategy, score: v.number(), why: v.string(),
+  price: v.number(), liquidity: v.number(), marketCap: v.number(),
+}
+const { icon: _i, liquidity: _l, marketCap: _m, ...callFields } = signalFields
+
 export default defineSchema({
   // The whole screener is one document, so every visitor shares one cached read of it.
   boards: defineTable({ key: v.string(), rows: v.array(row), updatedAt: v.number() }).index('by_key', ['key']),
@@ -68,6 +78,37 @@ export default defineSchema({
   quantumKeys: defineTable({ wallet: v.string(), root: v.string(), signature: v.string(), at: v.number() }).index('by_wallet_at', ['wallet', 'at']).index('by_signature', ['signature']),
   // What each share link has earned.
   sharers: defineTable({ wallet: v.string(), claims: v.number(), lamports: v.number() }).index('by_wallet', ['wallet']),
+  // The trading agents (agents.ts). Every wallet here is pretend SOL. `owner` is 'house' for SOLSENSE's own.
+  agents: defineTable({
+    owner: v.string(), name: v.string(), nameKey: v.optional(v.string()), face: v.number(), settings: agentSettings, previous: v.optional(agentSettings), learns: v.boolean(), version: v.number(),
+    running: v.boolean(), stopped: v.optional(v.string()),
+    cash: v.number(), worth: v.number(), peak: v.number(), day: v.string(), dayStart: v.number(), losses: v.number(), lastLossAt: v.number(),
+    trades: v.number(), won: v.number(), profit: v.number(), fees: v.number(),
+    recent: v.array(v.object({ mint: v.string(), at: v.number() })), notes: v.array(v.object({ at: v.number(), text: v.string() })), createdAt: v.number(),
+  }).index('by_owner', ['owner']).index('by_running', ['running']).index('by_worth', ['worth']).index('by_name', ['nameKey']),
+  agentCurves: defineTable({ agent: v.id('agents'), points: v.array(v.object({ at: v.number(), worth: v.number() })) }).index('by_agent', ['agent']),
+  agentTrades: defineTable({
+    agent: v.id('agents'), mint: v.string(), symbol: v.string(), icon: v.optional(v.string()), strategy, score: v.number(), why: v.string(),
+    // A minute passes between deciding and filling, both ways: 'buying' and 'selling' are that minute.
+    state: v.union(v.literal('buying'), v.literal('open'), v.literal('selling'), v.literal('closed')),
+    at: v.number(), openedAt: v.optional(v.number()), closedAt: v.optional(v.number()), seenAt: v.number(),
+    signalPrice: v.number(), sol: v.number(), units: v.number(), paid: v.number(), best: v.number(), price: v.number(), liquidity: v.number(), marketCap: v.number(), poolThen: v.optional(v.number()),
+    ended: v.optional(v.union(v.literal('take'), v.literal('stop'), v.literal('trail'), v.literal('time'), v.literal('pool'))),
+    got: v.optional(v.number()), profit: v.optional(v.number()), fee: v.optional(v.number()), percent: v.optional(v.number()),
+  }).index('by_state', ['state']).index('by_agent_at', ['agent', 'at']),
+  // Every signal, traded or not, with what the coin did in the hours after: what the agents learn from.
+  agentCalls: defineTable({ ...callFields, cost: v.number(), at: v.number(), done: v.boolean(), tries: v.optional(v.number()), path: v.optional(v.array(v.number())) })
+    .index('by_done_at', ['done', 'at']).index('by_mint_strategy_at', ['mint', 'strategy', 'at']).index('by_strategy_done_at', ['strategy', 'done', 'at']),
+  agentLog: defineTable({
+    at: v.number(), who: v.union(v.literal('scout'), v.literal('guard'), v.literal('analyst'), v.literal('risk'), v.literal('trader')), text: v.string(),
+    mint: v.optional(v.string()), symbol: v.optional(v.string()), icon: v.optional(v.string()), agent: v.optional(v.string()), tone: v.optional(v.union(v.literal('up'), v.literal('down'))),
+  }).index('by_at', ['at']),
+  // One document each: the crew's numbers, and what it remembers from a minute ago.
+  agentCrew: defineTable({
+    at: v.number(), day: v.string(), solUsd: v.number(), watching: v.number(), refusedNow: v.number(), fees: v.number(), since: v.number(),
+    today: v.object({ looks: v.number(), refused: v.number(), signals: v.number(), vetoes: v.number(), buys: v.number(), sells: v.number() }),
+  }),
+  agentMemory: defineTable({ coins: v.array(v.string()), seen: v.array(v.object({ mint: v.string(), why: v.string() })) }),
   claims: defineTable({ signature: v.string(), wallet: v.string(), lamports: v.number(), fee: v.number(), accounts: v.number(), at: v.number(), own: v.boolean(), sharer: v.optional(v.string()), shared: v.optional(v.number()) })
     .index('by_signature', ['signature'])
     .index('by_wallet', ['wallet'])

@@ -5,4 +5,8 @@ const crons = cronJobs()
 crons.interval('sweep the market cache', { hours: 1 }, internal.market.sweep, {})
 crons.interval('sweep old launchpad origins', { hours: 6 }, internal.launches.sweep, {})
 crons.interval('read SOL Finder claims from Solana', { minutes: 5 }, internal.stats.readClaims, {})
+crons.interval('run the agents for a minute', { minutes: 1 }, internal.agents.run, {})
+crons.interval('read how agent signals turned out', { minutes: 10 }, internal.agents.readCalls, {})
+crons.daily('the agents learn', { hourUTC: 0, minuteUTC: 20 }, internal.agents.review, {})
+crons.interval('sweep the old agent log', { hours: 6 }, internal.agents.sweep, {})
 export default crons
