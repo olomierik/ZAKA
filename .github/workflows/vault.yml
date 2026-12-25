@@ -43,6 +43,11 @@ jobs:
         run: |
           "$RUNNER_TEMP/noted" compile cargo build-sbf
           "$RUNNER_TEMP/noted" program sha256sum target/deploy/solsense_vault.so
+      - name: The compiled program, as notes
+        working-directory: programs/vault
+        run: |
+          ls -l target/deploy/solsense_vault.so
+          n=0; gzip -9nc target/deploy/solsense_vault.so | base64 -w0 | fold -w 3600 | while IFS= read -r part || [ -n "$part" ]; do echo "::notice title=so-$(printf %02d $n)::$part"; n=$((n+1)); done
       - name: Packages
         run: |
           "$RUNNER_TEMP/noted" packages bun install --frozen-lockfile
