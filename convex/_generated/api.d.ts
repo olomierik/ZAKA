@@ -8,13 +8,16 @@
  * @module
  */
 
+import type * as bridge from "../bridge.js";
 import type * as crons from "../crons.js";
 import type * as launches from "../launches.js";
 import type * as lib_claim from "../lib/claim.js";
 import type * as lib_launch from "../lib/launch.js";
 import type * as lib_market from "../lib/market.js";
+import type * as lib_quantum from "../lib/quantum.js";
 import type * as lib_stats from "../lib/stats.js";
 import type * as market from "../market.js";
+import type * as quantum from "../quantum.js";
 import type * as settings from "../settings.js";
 import type * as stats from "../stats.js";
 import type * as wallet from "../wallet.js";
@@ -27,13 +30,16 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  bridge: typeof bridge;
   crons: typeof crons;
   launches: typeof launches;
   "lib/claim": typeof lib_claim;
   "lib/launch": typeof lib_launch;
   "lib/market": typeof lib_market;
+  "lib/quantum": typeof lib_quantum;
   "lib/stats": typeof lib_stats;
   market: typeof market;
+  quantum: typeof quantum;
   settings: typeof settings;
   stats: typeof stats;
   wallet: typeof wallet;

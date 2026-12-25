@@ -62,6 +62,8 @@ export default defineSchema({
     // Claims that came through a share link, and what the people who shared them were paid.
     sharedClaims: v.optional(v.number()), shared: v.optional(v.number()),
   }),
+  // Quantum keys wallets have linked, copied from Solana.
+  quantumKeys: defineTable({ wallet: v.string(), root: v.string(), signature: v.string(), at: v.number() }).index('by_wallet_at', ['wallet', 'at']).index('by_signature', ['signature']),
   // What each share link has earned.
   sharers: defineTable({ wallet: v.string(), claims: v.number(), lamports: v.number() }).index('by_wallet', ['wallet']),
   claims: defineTable({ signature: v.string(), wallet: v.string(), lamports: v.number(), fee: v.number(), accounts: v.number(), at: v.number(), own: v.boolean(), sharer: v.optional(v.string()), shared: v.optional(v.number()) })

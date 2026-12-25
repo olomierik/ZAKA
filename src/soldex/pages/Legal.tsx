@@ -39,6 +39,9 @@ export function Privacy() {
       <p>The first time you visit, your browser makes up a random number and keeps it. It sends us that number once a day, and when you first check a wallet or press Claim in SOL Finder. We store the number, the last day it came, and those two facts. We don’t store your name, IP address or wallet address with it, and we don’t use it for anything else.</p>
       <p>The totals are on our <Link to="/analytics">analytics page</Link>, along with claims made through SOL Finder, which we read from Solana’s public record and keep a copy of, including the wallet that claimed and the wallet whose share link it used. You won’t be counted if your browser sends “Do Not Track” or a Global Privacy Control signal.</p>
 
+      <h2>Quantum-safe keys</h2>
+      <p>Your browser makes the key and its backup, and neither is sent to us. Linking a key puts a code computed from it on Solana, next to your wallet’s address, publicly and for good. We keep a copy of that public record so links can be looked up. Messages you sign or check are handled in your browser; to check one, we look up the wallet it names.</p>
+
       <h2>What stays in your browser</h2>
       <p>Your watchlist before you sign in, the address of the wallet you picked last, whether you were signed in, the last coin lists you saw, the wallet address in the last share link you opened (used for 30 days), and the random number we count visitors by, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
 
@@ -50,6 +53,8 @@ export function Privacy() {
         <li><b>WalletConnect</b> links phone wallets to the page.</li>
         <li><b>Jupiter</b> gives trade quotes and coin safety details, and sends trades.</li>
         <li><b>PublicNode</b> gives access to the Solana network: live trades, balances, and sending your withdrawals and claims.</li>
+        <li><b>Circle</b> moves USDC to other networks when you use the bridge. Your browser asks it for its fee, then whether your transfer arrived. The transfer itself, with both addresses, is public on both networks.</li>
+        <li><b>Relay</b> does the same for other coins, when that’s switched on. It gets your wallet address, the address you send to, and the amount, from our server; your browser then asks it whether the transfer arrived.</li>
         <li><b>Helius</b> looks up what a wallet holds, for your portfolio and SOL Finder. It gets the wallet address from our server, not from you.</li>
         <li><b>DexScreener</b> gives a coin’s price when you open its page.</li>
         <li><b>GeckoTerminal</b> gives charts and trades when our server can’t, or is slow to.</li>
@@ -102,6 +107,12 @@ export function Terms() {
       <p>SOL Finder is free to check. If you claim, the fee is {FEE_PERCENT}% of the SOL claimed, taken inside each claim and shown before you approve it.</p>
       <p>Anyone can share a link to SOL Finder. When someone else claims through it, {SHARER_PERCENT}% of what they claim goes from our fee to the wallet in the link, in the same transaction. It’s paid only if that wallet already holds some SOL, and using your own link pays nothing. If you share one, say that you earn from it, and don’t spam people or mislead them about what they’ll get. We may change or stop share links, but payments already made are yours.</p>
       <p>We use 80% of the fees SOLSENSE collects to buy the SENSE token and burn it. We do this by hand, at times we choose, and may change or stop it. It’s no promise about the token’s price, and it gives nobody a right to payment.</p>
+
+      <h2>Bridging</h2>
+      <p>Bridge transfers are delivered by companies we don’t control, Circle for USDC and Relay for other coins, and their terms apply too. Transfers can be slow or fail, and one sent to a wrong address can’t be recovered. SOLSENSE adds no fee.</p>
+
+      <h2>Quantum-safe keys</h2>
+      <p>Linking a quantum-safe key records it on Solana. It doesn’t protect your coins today, Solana may never accept it or may change its format, and nobody independent has audited it. We don’t promise that anything is safe from quantum computers. Keep your backup: we can’t recover it.</p>
 
       <h2>Market data</h2>
       <p>Data comes from DexScreener, GeckoTerminal, Jupiter and Solana. It may be delayed, wrong or unavailable. Some coins carry a “boosted” mark because someone paid DexScreener to promote them. That doesn’t affect their place in our lists.</p>

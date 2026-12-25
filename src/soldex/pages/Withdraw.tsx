@@ -17,10 +17,10 @@ const STEPS: Record<Step, string> = { checking: 'Checking the transfer…', sign
 const SOL_ROW = { mint: SOL_MINT, symbol: 'SOL', price: 0 }
 
 export function Withdraw() {
-  useTitle('Withdraw | SOLSENSE')
+  useTitle('Send | SENSE Wallet')
   const { wallet, signedIn, restoring } = useAccount()
   if (restoring) return <main className="coin coin-wait" role="status" aria-label="Loading your wallet"><span /><span /></main>
-  if (!wallet) return <main className="empty"><h1>Withdraw to another wallet</h1><p>Sign in or connect your wallet to send SOL and coins to any Solana address.</p><button className="btn primary" onClick={() => (signedIn ? openAccount(true) : signIn())}>Connect wallet</button></main>
+  if (!wallet) return <main className="empty"><h1>Send to another wallet</h1><p>Sign in or connect your wallet to send SOL and coins to any Solana address.</p><button className="btn primary" onClick={() => (signedIn ? openAccount(true) : signIn())}>Connect wallet</button></main>
   return <Form key={wallet.address} wallet={wallet} />
 }
 
@@ -90,11 +90,11 @@ function Form({ wallet }: { wallet: Held }) {
 
   return (
     <main className="withdraw">
-      <h1 ref={heading} tabIndex={-1}>{review && !stale ? 'Check and send' : 'Withdraw'}</h1>
-      <section className="panel trade" aria-label="Withdraw">
+      <h1 ref={heading} tabIndex={-1}>{review && !stale ? 'Check and send' : 'Send'}</h1>
+      <section className="panel trade" aria-label="Send">
         {stale ? (
           <>
-            <p>For your safety, withdrawing needs a sign-in from the last 15 minutes. Sign out, then sign in again and come back here.</p>
+            <p>For your safety, sending needs a sign-in from the last 15 minutes. Sign out, then sign in again and come back here.</p>
             <button className="btn primary wide" onClick={() => signOut().then(signIn, e => console.warn('sign-out failed', e))}>Sign in again</button>
           </>
         ) : review ? (

@@ -14,7 +14,7 @@ const money = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDi
 const MOST = 150
 
 export function Portfolio() {
-  useTitle('Portfolio | SOLSENSE')
+  useTitle('SENSE Wallet | SOLSENSE')
   const { wallet, signedIn, restoring } = useAccount()
   const address = wallet?.address ?? ''
   const holdings = useAction(api.wallet.holdings)
@@ -46,9 +46,9 @@ export function Portfolio() {
   return (
     <main className="portfolio">
       <header className="coin-head">
-        <div className="coin-title"><h1>Portfolio</h1><p><Address value={address} /></p></div>
+        <div className="coin-title"><h1>Your coins</h1><p><Address value={address} /></p></div>
         <div className="coin-price"><b>{money(total)}</b><span><small>{data.sol.toFixed(4)} SOL in the wallet</small></span></div>
-        <Link className="btn" to="/withdraw">Withdraw</Link>
+        <Link className="btn" to="/withdraw">Send</Link>
       </header>
       {error && <p className="warn" role="status">Live updates are paused; the numbers may be a little old.</p>}
       {coins.length ? (

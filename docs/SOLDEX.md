@@ -74,6 +74,51 @@ land and move the header price and the chart's newest candles.
 - Tests: `bun scripts/test-soldex-claim.ts`. On 2026-12-24, claims for real wallets were tried out on mainnet and all
   worked where the wallet had SOL for the fee. The first real claims landed the same day, 10 accounts each.
 
+## SENSE Wallet and quantum keys
+
+The pages for the signed-in wallet share a row of tabs (`components/WalletTabs.tsx`): Coins (`/portfolio`), Receive
+(`/wallet/receive`), Send (`/withdraw`), Swap (`/wallet/swap`, the coin page's own trade box), Bridge (`/wallet/bridge`) and Quantum key (`/quantum`).
+
+- **The key** (`lib/quantum.ts`): ML-DSA-44 from 32 random bytes, made in the browser with `@noble/post-quantum`. The backup is
+  the only copy. The root follows Solana's planned registry (github.com/solana-program/pq-key-registry, docs/PROTOCOL.md v1,
+  read on 2026-12-25) as an imported key, with ML-DSA-44 alone in the key set.
+- **Linking** is one memo, `solsense-pq:v1:<root>`, signed and paid for by the wallet. `convex/quantum.ts` reads the memos back.
+  The newest one counts. Nobody can link a key to a wallet they can't sign for.
+- **It protects no coins.** Say so wherever it's mentioned. Don't call it the first either: Dirac published memo-linked keys
+  on 2026-12-06, and Squads and Blueshift have used quantum-safe signatures on Solana before.
+- **What would protect coins** is a program that also asks for the quantum-safe signature before it pays out. That needs its
+  own program, and an independent audit before it holds anyone's money.
+- Tests: `bun scripts/test-soldex-quantum.ts`, with NIST's published keys.
+
+### Bridge
+
+`/wallet/bridge`: out of Solana. SOLSENSE adds no fee.
+
+**USDC to Base, Ethereum or Arbitrum goes through Circle** (`lib/cctp.ts`, CCTP v2 with its forwarding service). It needs no
+key and nobody's float: the USDC is burned on Solana and Circle issues it over there.
+
+- The burn itself names the network, the address and the most Circle may keep (its share, about 0.01%, plus delivery: about
+  $0.05 to Base, $0.07 to Arbitrum, $0.50 to $0.90 to Ethereum on 2026-12-25). Circle's contracts enforce all three.
+- Circle's program writes each transfer to a fresh account, which signs after the wallet does. Its rent, about 0.0015 SOL, is
+  the wallet's. Circle lets it be claimed back after some days; that isn't built.
+- Circle's docs don't say outright that delivery works *from* Solana, but its fee service prices it and real transfers show it
+  (425PWpfg… on 2026-12-25). BNB Chain isn't one of Circle's networks.
+- Nobody else has to finish a transfer, but anyone may: `destination_caller` is left empty.
+
+**Everything else goes through Relay** (`lib/bridge.ts`), once its key is saved: SOL, other coins, and BNB Chain. One deposit
+on Solana, and Relay pays the address on the other side.
+
+- A quote is refused unless its order pays exactly the address, network and coin asked for, makes no calls, refunds only the
+  person, and the deposit is for that order and amount. The deposit is then tried out on Solana.
+- The cost is worked out from our own prices (ETH and BNB by their Wormhole coins on Solana): over 3% has to be agreed to,
+  over 30% is stopped.
+- **It needs `RELAY_API_KEY` in Convex**, from dashboard.relay.link. Without it only Circle's USDC routes show. Relay has limited
+  quotes without a key since 2026-12-11, and shuts the old versions on 2027-02-23, so `convex/bridge.ts` uses `/quote/v3`.
+  Its answers were built from Relay's docs; check a real one when the key arrives.
+- **Into Solana isn't built yet:** Relay's deposit addresses need the key too.
+- Tests: `bun scripts/test-soldex-bridge.ts`: Circle's bytes and accounts against a real transfer, a whole transfer on a
+  pretend network, and Relay's recorded answers with 33 tampered ones.
+
 ## Withdrawing
 
 `/withdraw` sends SOL or a coin to any Solana wallet (`pages/Withdraw.tsx`, `lib/withdraw.ts`). It's linked from the account

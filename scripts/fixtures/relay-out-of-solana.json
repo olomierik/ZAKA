@@ -1,0 +1,339 @@
+{
+ "sol": {
+  "steps": [
+   {
+    "id": "deposit",
+    "kind": "transaction",
+    "requestId": "0x17981767339368b779c28c6de91921b9cf858047d27a421cc82a57140d90fef7",
+    "items": [
+     {
+      "data": {
+       "instructions": [
+        {
+         "keys": [
+          {
+           "pubkey": "Dodg2HifwU8rmaVVyMyUZDGTRbqAJTyVYxXPwcbNpBKc",
+           "isSigner": false,
+           "isWritable": false
+          },
+          {
+           "pubkey": "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9",
+           "isSigner": true,
+           "isWritable": true
+          },
+          {
+           "pubkey": "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9",
+           "isSigner": false,
+           "isWritable": false
+          },
+          {
+           "pubkey": "7uTT8Xi5RWXzy7h9XL244GRgEycDYDhLjr3ZyNdXi8pZ",
+           "isSigner": false,
+           "isWritable": true
+          },
+          {
+           "pubkey": "11111111111111111111111111111111",
+           "isSigner": false,
+           "isWritable": false
+          }
+         ],
+         "programId": "99vQwtBwYtrqqD9YSXbdum3KBdxPAVxYTaQ3cfnJSrN2",
+         "data": "0d9e0ddf5fd51c0600e1f5050000000086d61d082cdd36d6909cdf9abafc7b07da8903093f3b5c4f64aabfcdaed4e118"
+        }
+       ],
+       "addressLookupTableAddresses": [
+        "Hm9fUgcn7qwDaiNTFiGh6pNtVATgnaRcmK6Bbx6EMZfP"
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "fees": {
+   "app": {
+    "currency": {
+     "chainId": 792703809,
+     "address": "11111111111111111111111111111111",
+     "symbol": "SOL",
+     "name": "Solana",
+     "decimals": 9,
+     "metadata": {
+      "logoURI": "https://upload.wikimedia.org/wikipedia/en/b/b9/Solana_logo.png",
+      "verified": true
+     }
+    },
+    "amount": "0",
+    "amountFormatted": "0.0",
+    "amountUsd": "0",
+    "minimumAmount": "0"
+   }
+  },
+  "details": {
+   "sender": "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9",
+   "recipient": "0x000000000000000000000000000000000000beef",
+   "currencyIn": {
+    "currency": {
+     "chainId": 792703809,
+     "address": "11111111111111111111111111111111",
+     "decimals": 9
+    },
+    "amount": "100000000",
+    "minimumAmount": "100000000",
+    "amountUsd": "6.163327"
+   },
+   "currencyOut": {
+    "currency": {
+     "chainId": 8453,
+     "address": "0x0000000000000000000000000000000000000000",
+     "decimals": 18
+    },
+    "amount": "3898178453030537",
+    "minimumAmount": "3820214883969926",
+    "amountUsd": "6.127242"
+   },
+   "timeEstimate": 1
+  },
+  "protocol": {
+   "v2": {
+    "orderId": "0x86d61d082cdd36d6909cdf9abafc7b07da8903093f3b5c4f64aabfcdaed4e118",
+    "hubType": "onchain",
+    "orderData": {
+     "version": "v1",
+     "solverChainId": "base",
+     "solver": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
+     "salt": "0x2ee8b0d75726decdad60db804e687f6af828688bd54a3cdc8241ec7cb668bb69",
+     "inputs": [
+      {
+       "payment": {
+        "chainId": "solana",
+        "currency": "11111111111111111111111111111111",
+        "amount": "100000000",
+        "weight": "1"
+       },
+       "refunds": [
+        {
+         "chainId": "solana",
+         "recipient": "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9",
+         "currency": "11111111111111111111111111111111",
+         "minimumAmount": "0",
+         "deadline": 1798781533,
+         "extraData": "0x"
+        },
+        {
+         "chainId": "base",
+         "recipient": "0x000000000000000000000000000000000000beef",
+         "currency": "0x0000000000000000000000000000000000000000",
+         "minimumAmount": "0",
+         "deadline": 1798781533,
+         "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+        }
+       ]
+      }
+     ],
+     "output": {
+      "chainId": "base",
+      "payments": [
+       {
+        "recipient": "0x000000000000000000000000000000000000beef",
+        "currency": "0x0000000000000000000000000000000000000000",
+        "minimumAmount": "3820214883969926",
+        "expectedAmount": "3898178453030537"
+       }
+      ],
+      "calls": [],
+      "deadline": 1798781533,
+      "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+     },
+     "fees": []
+    },
+    "paymentDetails": {
+     "chainId": "solana",
+     "depository": "99vQwtBwYtrqqD9YSXbdum3KBdxPAVxYTaQ3cfnJSrN2",
+     "currency": "11111111111111111111111111111111",
+     "amount": "100000000"
+    }
+   }
+  }
+ },
+ "usdc": {
+  "steps": [
+   {
+    "id": "deposit",
+    "kind": "transaction",
+    "requestId": "0x179817673364920222114f912e2757da8eabbfce92e6aac8ab377c79d7d0de0f",
+    "items": [
+     {
+      "data": {
+       "instructions": [
+        {
+         "keys": [
+          {
+           "pubkey": "Dodg2HifwU8rmaVVyMyUZDGTRbqAJTyVYxXPwcbNpBKc",
+           "isSigner": false,
+           "isWritable": false
+          },
+          {
+           "pubkey": "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9",
+           "isSigner": true,
+           "isWritable": true
+          },
+          {
+           "pubkey": "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9",
+           "isSigner": false,
+           "isWritable": false
+          },
+          {
+           "pubkey": "7uTT8Xi5RWXzy7h9XL244GRgEycDYDhLjr3ZyNdXi8pZ",
+           "isSigner": false,
+           "isWritable": false
+          },
+          {
+           "pubkey": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+           "isSigner": false,
+           "isWritable": false
+          },
+          {
+           "pubkey": "FzbcyEZ9m8xjtergWgWDq7mfPoHEbboBF791B6cTpzbq",
+           "isSigner": false,
+           "isWritable": true
+          },
+          {
+           "pubkey": "4nvJ5zWdVspxJiNZzB127U6amPH98SFFkBx2JZrAduia",
+           "isSigner": false,
+           "isWritable": true
+          },
+          {
+           "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+           "isSigner": false,
+           "isWritable": false
+          },
+          {
+           "pubkey": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+           "isSigner": false,
+           "isWritable": false
+          },
+          {
+           "pubkey": "11111111111111111111111111111111",
+           "isSigner": false,
+           "isWritable": false
+          }
+         ],
+         "programId": "99vQwtBwYtrqqD9YSXbdum3KBdxPAVxYTaQ3cfnJSrN2",
+         "data": "0b9c60da27a3b4138096980000000000c6187307a1cd602efbba04e26093880c32fe7a83a5a0b4c696659c682c816c0e"
+        }
+       ],
+       "addressLookupTableAddresses": [
+        "Hm9fUgcn7qwDaiNTFiGh6pNtVATgnaRcmK6Bbx6EMZfP"
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "fees": {
+   "app": {
+    "currency": {
+     "chainId": 792703809,
+     "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+     "symbol": "USDC",
+     "name": "USD Coin",
+     "decimals": 6,
+     "metadata": {
+      "logoURI": "https://coin-images.coingecko.com/coins/images/6319/large/usdc.png?1696506694",
+      "verified": true
+     }
+    },
+    "amount": "0",
+    "amountFormatted": "0.0",
+    "amountUsd": "0",
+    "minimumAmount": "0"
+   }
+  },
+  "details": {
+   "sender": "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9",
+   "recipient": "0x000000000000000000000000000000000000beef",
+   "currencyIn": {
+    "currency": {
+     "chainId": 792703809,
+     "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+     "decimals": 6
+    },
+    "amount": "10000000",
+    "minimumAmount": "10000000",
+    "amountUsd": "9.997220"
+   },
+   "currencyOut": {
+    "currency": {
+     "chainId": 8453,
+     "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+     "decimals": 6
+    },
+    "amount": "9977113",
+    "minimumAmount": "9777571",
+    "amountUsd": "9.974339"
+   },
+   "timeEstimate": 1
+  },
+  "protocol": {
+   "v2": {
+    "orderId": "0xc6187307a1cd602efbba04e26093880c32fe7a83a5a0b4c696659c682c816c0e",
+    "hubType": "onchain",
+    "orderData": {
+     "version": "v1",
+     "solverChainId": "base",
+     "solver": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
+     "salt": "0xf87fc22d28ba54924fa42e2a876af9efdeb6ea2a060f1ca20d410c6e2e86ef59",
+     "inputs": [
+      {
+       "payment": {
+        "chainId": "solana",
+        "currency": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "amount": "10000000",
+        "weight": "1"
+       },
+       "refunds": [
+        {
+         "chainId": "solana",
+         "recipient": "5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9",
+         "currency": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+         "minimumAmount": "0",
+         "deadline": 1798781534,
+         "extraData": "0x"
+        },
+        {
+         "chainId": "base",
+         "recipient": "0x000000000000000000000000000000000000beef",
+         "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+         "minimumAmount": "0",
+         "deadline": 1798781534,
+         "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+        }
+       ]
+      }
+     ],
+     "output": {
+      "chainId": "base",
+      "payments": [
+       {
+        "recipient": "0x000000000000000000000000000000000000beef",
+        "currency": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+        "minimumAmount": "9777571",
+        "expectedAmount": "9977113"
+       }
+      ],
+      "calls": [],
+      "deadline": 1798781534,
+      "extraData": "0x0000000000000000000000000729e2a4716d9f7dd17858d5d504426d228697f7"
+     },
+     "fees": []
+    },
+    "paymentDetails": {
+     "chainId": "solana",
+     "depository": "99vQwtBwYtrqqD9YSXbdum3KBdxPAVxYTaQ3cfnJSrN2",
+     "currency": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+     "amount": "10000000"
+    }
+   }
+  }
+ }
+}

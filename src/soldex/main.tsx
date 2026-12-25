@@ -11,6 +11,7 @@ import { setAccount } from './lib/account'
 import { firstData } from './lib/hooks'
 import { Session } from './lib/session'
 import { useVisit } from './lib/visit'
+import { inWallet, WalletTabs } from './components/WalletTabs'
 import { Launchpads } from './pages/Launchpads'
 import { Landing } from './pages/Landing'
 import { Privacy, Terms } from './pages/Legal'
@@ -23,6 +24,10 @@ const Portfolio = lazy(() => import('./pages/Portfolio').then(m => ({ default: m
 const Finder = lazy(() => import('./pages/Finder').then(m => ({ default: m.Finder })))
 const Analytics = lazy(() => import('./pages/Analytics').then(m => ({ default: m.Analytics })))
 const Withdraw = lazy(() => import('./pages/Withdraw').then(m => ({ default: m.Withdraw })))
+const Quantum = lazy(() => import('./pages/Quantum').then(m => ({ default: m.Quantum })))
+const Receive = lazy(() => import('./pages/SenseWallet').then(m => ({ default: m.Receive })))
+const Swap = lazy(() => import('./pages/SenseWallet').then(m => ({ default: m.Swap })))
+const Bridge = lazy(() => import('./pages/Bridge').then(m => ({ default: m.Bridge })))
 const TokenWait = () => <main className="coin coin-wait" role="status" aria-label="Loading coin"><span /><span /></main>
 
 // Privy (sign-in and wallets) is the largest download, so it starts once the page has its first prices. If it can't load,
@@ -52,7 +57,7 @@ function Shell() {
         <nav aria-label="Main">
           <NavLink to="/screener">Screener</NavLink>
           <NavLink to="/launchpads">Launchpads</NavLink>
-          <NavLink to="/portfolio">Portfolio</NavLink>
+          <NavLink to="/portfolio" className={inWallet(pathname) ? 'active' : ''}>Wallet</NavLink>
           <NavLink to="/watchlist">Watchlist</NavLink>
           <NavLink to="/claim">SOL Finder</NavLink>
           {official && <Link className="nav-token" to={`/token/${official}`}>SENSE</Link>}
@@ -60,6 +65,7 @@ function Shell() {
         {pathname !== '/' && <Search />}
         <div className="account"><AccountButton /></div>
       </header>
+      {inWallet(pathname) && <WalletTabs />}
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/screener" element={<Screener />} />
@@ -67,6 +73,10 @@ function Shell() {
         <Route path="/portfolio" element={<Suspense fallback={<TokenWait />}><Portfolio /></Suspense>} />
         <Route path="/claim" element={<Suspense fallback={<TokenWait />}><Finder /></Suspense>} />
         <Route path="/withdraw" element={<Suspense fallback={<TokenWait />}><Withdraw /></Suspense>} />
+        <Route path="/wallet/receive" element={<Suspense fallback={<TokenWait />}><Receive /></Suspense>} />
+        <Route path="/wallet/swap" element={<Suspense fallback={<TokenWait />}><Swap /></Suspense>} />
+        <Route path="/wallet/bridge" element={<Suspense fallback={<TokenWait />}><Bridge /></Suspense>} />
+        <Route path="/quantum" element={<Suspense fallback={<TokenWait />}><Quantum /></Suspense>} />
         <Route path="/watchlist" element={<Watchlist />} />
         <Route path="/token/:mint" element={<Suspense fallback={<TokenWait />}><Token /></Suspense>} />
         <Route path="/analytics" element={<Suspense fallback={<TokenWait />}><Analytics /></Suspense>} />
@@ -78,7 +88,7 @@ function Shell() {
       <AccountWindow />
       <footer className="foot">
         <p>Market data from DexScreener, GeckoTerminal and Jupiter. Trades run through Jupiter and are signed in your own wallet; SOLSENSE never holds your coins. New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
-        <nav aria-label="More"><Link to="/analytics">Analytics</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><a href={X_URL} target="_blank" rel="me noopener noreferrer">@{X_HANDLE} on X</a></nav>
+        <nav aria-label="More"><Link to="/quantum">Quantum key</Link><Link to="/analytics">Analytics</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><a href={X_URL} target="_blank" rel="me noopener noreferrer">@{X_HANDLE} on X</a></nav>
       </footer>
     </>
   )

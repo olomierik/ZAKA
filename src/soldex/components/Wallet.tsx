@@ -100,7 +100,7 @@ export function AccountWindow() {
                 )}
                 <p>{wallet.made ? 'To start trading, send SOL to your wallet’s address on the Solana network:' : `Trading with ${wallet.name}:`}</p>
                 <Address value={wallet.address} full />
-                <Link className="btn primary wide" to="/withdraw" onClick={() => openAccount(false)}><ArrowUpRight size={16} /> Withdraw</Link>
+                <Link className="btn primary wide" to="/withdraw" onClick={() => openAccount(false)}><ArrowUpRight size={16} /> Send</Link>
                 {wallet.made && (
                   <>
                     <button className="btn wide" onClick={() => takeKey(wallet.address)}><KeyRound size={15} /> Export private key</button>

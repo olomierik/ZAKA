@@ -441,6 +441,44 @@ ul.terms { color: var(--soft); }
   .stats-main { grid-template-columns: minmax(0, 1fr); }
   .stats-main div + div { border-left: 0; border-top: 1px solid var(--line-2); }
 }
+/* SENSE Wallet */
+.wallet-tabs { display: flex; align-items: center; gap: 6px 20px; padding: 0 var(--pad); border-bottom: 1px solid var(--line); }
+.wallet-tabs b { white-space: nowrap; font-stretch: 110%; }
+.wallet-tabs div { display: flex; gap: 18px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.wallet-tabs a { padding: 13px 0; white-space: nowrap; color: var(--mute); font-weight: 550; border-bottom: 2px solid transparent; }
+.wallet-tabs a:hover { color: var(--text); }
+.wallet-tabs a.active { color: var(--text); border-color: var(--sun); }
+.receive-page { justify-items: start; }
+.receive-page > p { color: var(--soft); }
+.receive-page .note { padding: 0; }
+.qr { display: block; width: 240px; height: 240px; max-width: 100%; border-radius: var(--r); background: #fff; }
+.swap-pick { padding-bottom: 4px; }
+.swap-coin { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.bridge-to { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.bridge > .note { padding: 0; }
+.bridge-last { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--panel); font-size: 14px; }
+.bridge-last code { overflow-wrap: anywhere; font-size: 12.5px; }
+.quantum h3 { font-size: 17px; }
+.quantum .found p { color: var(--soft); }
+.quantum-on { display: flex; gap: 10px; align-items: start; }
+.quantum-on svg:first-child { flex: none; margin-top: 3px; }
+.quantum-steps { display: grid; gap: 26px; margin: 0; padding: 0; list-style: none; }
+.quantum-steps li > * + * { margin-top: 10px; }
+.quantum-sure { display: flex; gap: 8px; align-items: start; cursor: pointer; }
+.quantum-sure input { margin: 4px 0 0; accent-color: var(--sun); }
+.quantum-truth { display: grid; gap: 12px; padding: 20px; border: 1px solid color-mix(in oklab, var(--sun) 45%, transparent); border-radius: 10px; }
+.quantum-truth h2 { font-size: 20px; }
+.quantum-truth ul { display: grid; gap: 10px; margin: 0; padding-left: 18px; color: var(--soft); }
+.quantum-truth b { color: var(--text); }
+.quantum .field { width: 100%; }
+.quantum .field input[type=file] { height: auto; padding: 10px 12px; }
+.quantum .finder-form { width: 100%; }
+.quantum blockquote { margin: 0; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r); white-space: pre-wrap; overflow-wrap: anywhere; }
+.quantum [aria-live] { display: grid; gap: 10px; }
+.field textarea { width: 100%; padding: 10px 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r); font: inherit; font-size: 15px; resize: vertical; overflow-wrap: anywhere; }
+.field textarea:focus-visible { outline: 0; border-color: var(--sun); }
+@media (max-width: 720px) { .wallet-tabs b { display: none; } .wallet-tabs div { gap: 20px; } }
+
 /* SOL Finder */
 .finder { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 22px; max-width: 680px; margin: 0 auto; padding: 48px var(--pad) 72px; }
 .finder header { display: grid; gap: 12px; }

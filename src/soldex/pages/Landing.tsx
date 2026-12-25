@@ -67,6 +67,14 @@ export function Landing() {
         <Link className="btn primary" to="/claim">Check a wallet <ArrowRight size={16} /></Link>
       </section>
 
+      <section className="finder-call">
+        <div>
+          <h2>SENSE Wallet, with a quantum-safe key</h2>
+          <p>Hold, receive, send and swap Solana coins, and bridge USDC to Base, Ethereum or Arbitrum. Then make a key built to resist quantum computers and link it to your wallet on Solana, in the format Solana’s developers have published. It doesn’t protect coins until Solana supports such keys, which its developers aim for by 31 March 2027.</p>
+        </div>
+        <Link className="btn primary" to="/quantum">Make a quantum-safe key <ArrowRight size={16} /></Link>
+      </section>
+
       <section className="split">
         <div>
           <h2>Ranked by trading, not by who paid</h2>
