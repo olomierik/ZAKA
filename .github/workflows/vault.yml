@@ -32,9 +32,10 @@ jobs:
           exit $code
           EOF
           chmod +x "$RUNNER_TEMP/noted"
+      # Releases from 4.x no longer carry cargo build-sbf.
       - name: Solana's build tools
         run: |
-          curl -sSfL https://release.anza.xyz/v4.5.2/install -o "$RUNNER_TEMP/install.sh"
+          curl -sSfL https://release.anza.xyz/v3.0.13/install -o "$RUNNER_TEMP/install.sh"
           "$RUNNER_TEMP/noted" tools sh "$RUNNER_TEMP/install.sh"
           echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
       - name: Compile
