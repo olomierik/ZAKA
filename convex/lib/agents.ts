@@ -23,9 +23,9 @@ export type Snap = {
   icon?: string
 }
 
-export const STRATEGIES = ['momentum', 'rebound', 'trend'] as const
+export const STRATEGIES = ['momentum', 'rebound', 'trend', 'scalp'] as const
 export type Strategy = (typeof STRATEGIES)[number]
-export const STRATEGY_NAMES: Record<Strategy, string> = { momentum: 'Momentum', rebound: 'Dip rebound', trend: 'Steady trend' }
+export const STRATEGY_NAMES: Record<Strategy, string> = { momentum: 'Momentum', rebound: 'Dip rebound', trend: 'Steady trend', scalp: 'Quick scalp' }
 
 export type Exits = {
   /** Percent made, after all trading costs, at which everything is sold. */
@@ -101,6 +101,9 @@ export const pace = (s: Snap) => (s.vol60 > 0 ? (s.vol5 * Math.min(12, Math.max(
 
 /** The smallest coin a dip is bought in, in dollars. On recorded trades, dips in smaller ones kept falling. */
 export const DIP_CAP = 1_000_000
+/** Quick scalp: coins that traded at least `turn` of their pool in the last hour. From `cap` dollars up they score `good` or more;
+ *  smaller ones, down to `least`, score under it: they come more often, and did worse. */
+export const SCALP = { cap: 3_000_000, least: 1_000_000, good: 60, turn: 0.1 } as const
 
 export type Score = { score: number; why: string }
 
@@ -112,12 +115,20 @@ export function score(strategy: Strategy, s: Snap): Score | null {
     const v = 25 * ramp(s.m5, 4, 15) + 20 * ramp(s.h1, 5, 60) + 25 * ramp(p, 1.2, 3) + deep + 10 * (1 - ramp(s.m5, 25, 60))
     return { score: Math.round(v), why: `up ${s.m5.toFixed(0)}% in 5 minutes, trading ${p.toFixed(1)}× faster than its hour` }
   }
-  // The other two keep to bigger coins: they cost less to trade, and they were the ones that didn't sink afterwards.
+  // The others keep to bigger coins: they cost less to trade, and they were the ones that didn't sink afterwards.
   const big = 20 * ramp(Math.log10(s.marketCap), 5.7, 7.3)
   if (strategy === 'rebound') {
     if (s.age < 60 || s.marketCap < DIP_CAP || s.h1 > -4 || s.h1 < -25 || s.m5 < -1.5 || s.m5 > 4) return null
     const v = 30 * ramp(-s.h1, 4, 14) + 20 * ramp(s.m5, -1.5, 1) + deep + big + 10 * ramp(p, 0.3, 1)
     return { score: Math.round(v), why: `down ${(-s.h1).toFixed(0)}% this hour and no longer falling` }
+  }
+  if (strategy === 'scalp') {
+    // It may still be slipping: waiting for the turn gave most of the bounce away.
+    const turn = s.vol60 / s.liquidity
+    if (s.age < 60 || s.marketCap < SCALP.least || s.h1 > -3 || s.h1 < -15 || s.m5 > 4 || turn < SCALP.turn) return null
+    const best = 0.5 * ramp(-s.h1, 3, 8) + 0.35 * ramp(turn, 0.1, 0.5) + 0.15 * ramp(Math.log10(s.marketCap), 6, 7.3)
+    const v = s.marketCap >= SCALP.cap ? SCALP.good + (100 - SCALP.good) * best : 40 + (SCALP.good - 1 - 40) * best
+    return { score: Math.round(v), why: `a big coin down ${(-s.h1).toFixed(0)}% this hour and still busy` }
   }
   if (s.age < 60 || s.h1 < 2 || s.h1 > 15 || s.m5 < -1 || s.m5 > 2) return null
   const v = 30 * ramp(s.h1, 2, 8) + 20 * (1 - ramp(Math.abs(s.m5 - 0.3), 0.3, 1.7)) + deep + big + 10 * ramp(p, 0.3, 1)

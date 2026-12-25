@@ -24,6 +24,7 @@ const PLANS: Record<Strategy, string> = {
   momentum: 'Buys coins that are shooting up. Exciting, and the worst in our tests.',
   rebound: 'Buys coins worth $1 million or more after a small dip, once they stop falling.',
   trend: 'Buys bigger coins that climb slowly, without a spike.',
+  scalp: 'Buys busy coins worth $3 million or more while they dip, then sells at your target.',
 }
 
 export function Agents() {
@@ -219,12 +220,12 @@ function Proof({ board }: { board?: Board }) {
       )}
       <details className="proof-past">
         <summary>How they did on past trades</summary>
-        <p>We also replayed {(TESTED_ON.trades / 1e6).toFixed(1)} million real trades from {TESTED_ON.day}. After costs, Momentum and Steady trend lost money on the other half of the coins. Dip rebound made a little, but on only {RECORD.rebound.trades} trades. That’s far too few to trust.</p>
+        <p>We also replayed {(TESTED_ON.trades / 1e6).toFixed(1)} million real trades from {TESTED_ON.day}. After costs, Momentum and Steady trend lost money on the other half of the coins. Dip rebound made a little, but on only {RECORD.rebound.trades} trades. Quick scalp did best, on only {RECORD.scalp.trades}, and we found it by searching that same day. Both are far too few to trust.</p>
         <table className="agents-table">
           <thead><tr><th scope="col">Strategy</th><th scope="col">Trades</th><th scope="col">Won</th><th scope="col">Average trade</th></tr></thead>
           <tbody>{STRATEGIES.map(s => <tr key={s}><th scope="row"><i style={{ background: LINE_COLORS[s] }} />{STRATEGY_NAMES[s]}</th><td>{RECORD[s].trades}</td><td>{RECORD[s].won}%</td><td><Change n={RECORD[s].percent} /></td></tr>)}</tbody>
         </table>
-        <p className="fine">Trades from <a className="link" href="https://huggingface.co/datasets/pumpdatafun/pump-fun-trades-sample" target="_blank" rel="noopener noreferrer">pumpdata.fun’s free day</a>, CC BY 4.0. Settings were picked on half the coins and judged on the other half.</p>
+        <p className="fine">Trades from <a className="link" href="https://huggingface.co/datasets/pumpdatafun/pump-fun-trades-sample" target="_blank" rel="noopener noreferrer">pumpdata.fun’s free day</a>, CC BY 4.0. Settings were picked on half the coins and judged on the other half, except Quick scalp’s, which count both.</p>
       </details>
     </section>
   )

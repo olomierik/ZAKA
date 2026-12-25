@@ -346,6 +346,16 @@ money only follows these trades, in code of its own: see "Live trading" below.
   trade, steady trend −2.1%, dip rebound in coins of a million dollars or more +1.6% and +1.5% on the two halves, but on 128 trades in
   all, and the floor was picked after seeing both; floors from 1 to 4 million were all ahead on both). Entries at random reached +10% within an hour about 13% of the time and lost 3.4% on average. A search of about 278,000 combinations of conditions found none that clearly held on other coins.
   Buying after a pump was the worst thing found. `RECORD` in `agentsSettings.ts` is what the page shows: update it after a new test.
+- **Quick scalp (`scalp`):** the rule for quick 10 to 20% profits. It buys a coin worth 3 million dollars or more (`SCALP`, score 60 up) that's down 3 to 15%
+  in the hour while a tenth of its pool or more was traded, and sells at +15%, -25% or after three hours. On 15 October: 32 trades in both
+  halves, 59% won, +4.7% a trade (+3.0% and +6.9%). It came out of a search of that same day, and 17 October had two such dips, so it's a
+  lead for the live simulation, not proof. Tight stops (8 to 12%) and holds under an hour made it lose: these coins often dip further first.
+  Coins of 1 to 3 million score 40 to 59 and lost: -1.2% a trade over 44 on 15 October, -9.7% over 5 on 25 December, a day the strict
+  rule had no trade at all. Their signals are kept for tuning; an agent only trades them when its lowest score is set under 60.
+  On fast-rising or small coins every quick exit lost, also when watched all the time instead of once a minute.
+- **Retuning an agent:** `npx convex run agents:retune '{"id":"…","settings":{…},"note":"…"}' --prod` gives a running agent new rules,
+  inside the limits, with a note on its page. It refuses while real money follows the agent.
+- **Signals' facts:** `agentCalls.facts` keeps what the coin looked like at each signal, for tuning rules on live results.
 - **Still advised before many people use real money:** a strategy that `passes()` on days it hasn't seen, legal advice on trading for
   others and taking a share of profits, and an outside security review of live trading.
 - **Start and stop:** `npx convex run agents:open --prod` makes SOLSENSE's three wallets once; with `'{"fresh":true}'` it

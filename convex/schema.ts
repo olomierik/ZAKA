@@ -33,13 +33,15 @@ export const launchRow = v.object({
 /** Where a coin came from. `launchpad` is empty for a coin from none. */
 export const origin = v.object({ mint: v.string(), launchpad: v.string(), graduatedAt: v.number(), holders: v.number(), icon: v.optional(v.string()) })
 
-const strategy = v.union(v.literal('momentum'), v.literal('rebound'), v.literal('trend'))
+const strategy = v.union(v.literal('momentum'), v.literal('rebound'), v.literal('trend'), v.literal('scalp'))
 /** An agent's settings (lib/agents.ts). */
 export const agentSettings = v.object({ strategy, take: v.number(), stop: v.number(), trail: v.number(), hold: v.number(), minScore: v.number(), size: v.number(), maxOpen: v.number() })
 /** A scored coin, on its way from the Analyst to the Risk Manager. Prices are in SOL. */
 export const signalFields = {
   mint: v.string(), pair: v.string(), symbol: v.string(), icon: v.optional(v.string()), strategy, score: v.number(), why: v.string(),
   price: v.number(), liquidity: v.number(), marketCap: v.number(),
+  /** The coin at the signal, for tuning the rules later: percent over 5 minutes and an hour, the hour's trading against the pool, its size. */
+  facts: v.optional(v.object({ m5: v.number(), h1: v.number(), turn: v.number(), cap: v.number(), pool: v.number(), age: v.number() })),
 }
 const { icon: _i, liquidity: _l, marketCap: _m, ...callFields } = signalFields
 

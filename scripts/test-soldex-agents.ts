@@ -1,6 +1,7 @@
 // The trading agents' rules, offline: what's refused, what's scored, how trades fill and end, the limits, and the learning.
 //   bun scripts/test-soldex-agents.ts
 import {
+  STRATEGIES,
   buyPrice, copySizes, costOf, CROWD, hold, learn, LIMITS, marks, neighbours, NETWORK_FEE, PASS, passes, poolFee, proof, refuse, replay, safeSettings, score, sellPrice, settle, shouldEnd, sizeOf, SMALLEST, STARTS, upOf, type Lesson, type Purse, type Settings, type Snap,
 } from '../convex/lib/agents'
 import { cleanName, pathOf, snapsOf, solPriceOf } from '../convex/lib/agentsFeed'
@@ -24,9 +25,18 @@ check(!!score('momentum', snap({ m5: 12, h1: 40, vol5: 15_000 })) && !score('mom
 check(!!score('rebound', snap({ h1: -10, m5: 0.5 })) && !score('rebound', snap({ h1: -10, m5: -6 })) && !score('rebound', snap({ h1: -60, m5: 1 })), 'a dip counts once it stops falling, and a collapse isn’t a dip')
 check(!score('rebound', snap({ h1: -10, m5: 0.5, marketCap: 900_000 })), 'a dip in a coin under a million dollars is left alone')
 check(!!score('trend', snap({ h1: 6, m5: 0.5 })) && !score('trend', snap({ h1: 6, m5: 9 })), 'a steady climb counts, a spike doesn’t')
+{
+  const dip = { h1: -6, m5: -1, marketCap: 4_000_000 }
+  check(!!score('scalp', snap(dip)) && !!score('scalp', snap({ ...dip, m5: -5 })), 'a scalp buys a busy big coin’s dip, still slipping or not')
+  for (const [name, off] of Object.entries({ 'a coin under a million': { marketCap: 900_000 }, 'a collapse': { h1: -16 }, 'no dip': { h1: -2 }, 'a quiet coin': { vol60: 15_000 }, 'one that already bounced': { m5: 5 }, 'a coin under an hour old': { age: 50 } })) check(!score('scalp', snap({ ...dip, ...off })), `a scalp leaves ${name} alone`)
+  let split = true
+  for (let i = 0; i < 2000; i++) { const cap = 10 ** (6 + Math.random() * 2), got = score('scalp', snap({ h1: -3 - Math.random() * 12, m5: -2, liquidity: cap / 20, vol60: (cap / 20) * (0.1 + Math.random()), marketCap: cap })); if (!got || got.score >= 60 !== cap >= 3_000_000 || got.score < 40) split = false }
+  check(split && DEFAULTS.scalp.minScore === 60, 'only coins of 3 million or more reach the score it trades from by itself')
+  check(DEFAULTS.scalp.take >= 10 && DEFAULTS.scalp.take <= 20 && JSON.stringify(safeSettings(DEFAULTS.scalp)) === JSON.stringify(DEFAULTS.scalp), 'a scalp aims for 10 to 20%, inside the limits')
+}
 for (let i = 0; i < 4000; i++) {
   const r = (a: number, b: number) => a + Math.random() * (b - a), s = snap({ m5: r(-50, 300), h1: r(-90, 900), vol5: r(0, 1e6), vol60: r(0, 1e7), liquidity: r(1, 1e7), marketCap: r(1, 1e9), age: r(0, 1e5) })
-  const bad = (['momentum', 'rebound', 'trend'] as const).map(k => score(k, s)).find(x => x && !(x.score >= 0 && x.score <= 100))
+  const bad = STRATEGIES.map(k => score(k, s)).find(x => x && !(x.score >= 0 && x.score <= 100))
   if (bad) { check(false, `a score outside 0 to 100: ${bad.score}`); break }
   if (i === 3999) check(true, 'scores stay between 0 and 100 for 4,000 random coins')
 }

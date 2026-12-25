@@ -91,7 +91,9 @@ export const run = internalAction({
       solUsd, watching: snaps.size, refused, coins, seen,
       held: start.held.flatMap(mint => { const s = snaps.get(mint); return s ? [{ mint, price: s.price / solUsd, liquidity: s.liquidity, marketCap: s.marketCap }] : [] }),
       newlyRefused: blocked.length, blocked: blocked.slice(0, 4),
-      signals: signals.sort((a, b) => b.score - a.score).slice(0, 12).map(({ m5: _m5, h1: _h1, vol5: _v5, vol60: _v60, age: _age, buys5: _b, sells5: _s, ...s }) => ({ ...s, price: s.price / solUsd })),
+      signals: signals.sort((a, b) => b.score - a.score).slice(0, 16).map(({ m5, h1, vol5: _v5, vol60, age, buys5: _b, sells5: _s, ...s }) => ({
+        ...s, price: s.price / solUsd, facts: { m5: round(m5, 1), h1: round(h1, 1), turn: round(vol60 / s.liquidity, 3), cap: Math.round(s.marketCap), pool: Math.round(s.liquidity), age: Math.round(age) },
+      })),
     })
   },
 })
@@ -188,8 +190,8 @@ export const tick = internalMutation({
         const last = await ctx.db.query('agentCalls').withIndex('by_mint_strategy_at', q => q.eq('mint', s.mint).eq('strategy', s.strategy)).order('desc').first()
         if (last && now - last.at < 30 * MIN) continue
         const { liquidity, marketCap, icon, ...rest } = s
-        const rules = ours.get(s.strategy)
-        await ctx.db.insert('agentCalls', { ...rest, cost: round(costOf(2 / a.solUsd, a.solUsd, liquidity, marketCap), 3), ...(rules && s.score >= rules.minScore ? { rules } : {}), at: now, done: false })
+        const rules = ours.get(s.strategy) ?? DEFAULTS[s.strategy]
+        await ctx.db.insert('agentCalls', { ...rest, cost: round(costOf(2 / a.solUsd, a.solUsd, liquidity, marketCap), 3), ...(s.score >= rules.minScore ? { rules } : {}), at: now, done: false })
         today.signals++
         await said(ctx, now, 'analyst', `${STRATEGY_NAMES[s.strategy]} ${s.score}/100: ${s.why}`, { mint: s.mint, symbol: s.symbol, icon })
         for (const doc of running) {
@@ -475,6 +477,20 @@ export const change = mutation({
       // Starting again after a stop counts from here, or it would stop at once.
       ...(running === undefined ? {} : { running, stopped: undefined, ...(running ? { peak: a.worth, losses: 0 } : {}) }),
     })
+  },
+})
+
+/** New rules for one agent, from the command line, with its owner's say-so: `npx convex run agents:retune '{"id":"...","settings":{...},"note":"..."}'`.
+ *  Real money may be following it, so then its rules are its owner's alone to change. */
+export const retune = internalMutation({
+  args: { id: v.id('agents'), settings: agentSettings, note: v.string() },
+  handler: async (ctx, { id, settings, note }) => {
+    const a = await ctx.db.get(id)
+    if (!a) throw new Error('No such agent')
+    if (a.lives) throw new Error('Real money follows this agent')
+    const next = safeSettings(settings)
+    await ctx.db.patch(id, { settings: next, previous: undefined, version: a.version + 1, notes: [{ at: Date.now(), text: note.slice(0, 200) }, ...a.notes].slice(0, 12) })
+    return { name: a.name, version: a.version + 1, settings: next }
   },
 })
 
