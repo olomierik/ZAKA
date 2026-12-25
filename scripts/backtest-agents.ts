@@ -16,7 +16,7 @@ export type Period = { solUsd: number; from: number; to: number; coins: Coin[] }
 export type Signal = Lesson & { mint: string; at: number; strategy: Strategy }
 
 /** Minutes after a signal that a trade is followed for. */
-const FOLLOW = 243
+const FOLLOW = 183
 
 /** Every signal of one strategy in a coin's life, each with the prices that came after it. Nothing here looks ahead. */
 export function signalsOf(c: Coin, strategy: Strategy, solUsd: number, to: number, lowest = 40, again = 30): Signal[] {
@@ -45,7 +45,7 @@ export function signalsOf(c: Coin, strategy: Strategy, solUsd: number, to: numbe
     if (refuse(s)) continue
     const r = score(strategy, s)
     if (!r || r.score < lowest) continue
-    out.push({ mint: c.mint, at: first + i, strategy, score: r.score, cost: costOf(0.5, solUsd, liq[i], cap[i]), path: Array.from(price.subarray(i, Math.min(n, i + FOLLOW))) })
+    out.push({ mint: c.mint, at: first + i, strategy, score: r.score, cost: costOf(0.03, solUsd, liq[i], cap[i]), path: Array.from(price.subarray(i, Math.min(n, i + FOLLOW))) })
     quiet = i + again
   }
   return out
@@ -77,8 +77,8 @@ if (import.meta.main) {
     let s = DEFAULTS[strategy]
     if (flags.includes('--search')) {
       let best = { m: marks([]), s }
-      for (const take of [15, 30, 60, 120]) for (const stop of [8, 15, 25]) for (const trail of [0, 12, 25]) for (const hold of [15, 45, 120, 240]) for (const minScore of [40, 50, 60, 70]) {
-        const t = safeSettings({ ...s, take, stop, trail, hold, minScore })
+      for (const stop of [5, 8, 12, 18, 25]) for (const trail of [0, 5, 10]) for (const hold of [10, 25, 60, 120, 180]) for (const minScore of [40, 50, 60, 70]) {
+        const t = safeSettings({ ...s, stop, trail, hold, minScore })
         const m = marks(trades(sig.get('choose')!, t).map(x => x.percent))
         if (m.trades >= 100 && m.withoutBest > (best.m.trades ? best.m.withoutBest : -Infinity)) best = { m, s: t }
       }

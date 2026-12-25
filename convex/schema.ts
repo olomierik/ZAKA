@@ -84,8 +84,10 @@ export default defineSchema({
     running: v.boolean(), stopped: v.optional(v.string()),
     cash: v.number(), worth: v.number(), peak: v.number(), day: v.string(), dayStart: v.number(), losses: v.number(), lastLossAt: v.number(),
     trades: v.number(), won: v.number(), profit: v.number(), fees: v.number(),
+    // What it began with, in SOL (10 when absent), and how far it is from that, in percent.
+    start: v.optional(v.number()), gain: v.optional(v.number()),
     recent: v.array(v.object({ mint: v.string(), at: v.number() })), notes: v.array(v.object({ at: v.number(), text: v.string() })), createdAt: v.number(),
-  }).index('by_owner', ['owner']).index('by_running', ['running']).index('by_worth', ['worth']).index('by_name', ['nameKey']),
+  }).index('by_owner', ['owner']).index('by_running', ['running']).index('by_gain', ['gain']).index('by_name', ['nameKey']),
   agentCurves: defineTable({ agent: v.id('agents'), points: v.array(v.object({ at: v.number(), worth: v.number() })) }).index('by_agent', ['agent']),
   agentTrades: defineTable({
     agent: v.id('agents'), mint: v.string(), symbol: v.string(), icon: v.optional(v.string()), strategy, score: v.number(), why: v.string(),
@@ -93,12 +95,16 @@ export default defineSchema({
     state: v.union(v.literal('buying'), v.literal('open'), v.literal('selling'), v.literal('closed')),
     at: v.number(), openedAt: v.optional(v.number()), closedAt: v.optional(v.number()), seenAt: v.number(),
     signalPrice: v.number(), sol: v.number(), units: v.number(), paid: v.number(), best: v.number(), price: v.number(), liquidity: v.number(), marketCap: v.number(), poolThen: v.optional(v.number()),
+    // Percent it would make if sold now, after costs, and the most it has been.
+    up: v.optional(v.number()), high: v.optional(v.number()),
     ended: v.optional(v.union(v.literal('take'), v.literal('stop'), v.literal('trail'), v.literal('time'), v.literal('pool'))),
     got: v.optional(v.number()), profit: v.optional(v.number()), fee: v.optional(v.number()), percent: v.optional(v.number()),
   }).index('by_state', ['state']).index('by_agent_at', ['agent', 'at']),
   // Every signal, traded or not, with what the coin did in the hours after: what the agents learn from.
-  agentCalls: defineTable({ ...callFields, cost: v.number(), at: v.number(), done: v.boolean(), tries: v.optional(v.number()), path: v.optional(v.array(v.number())) })
+  agentCalls: defineTable({ ...callFields, cost: v.number(), rules: v.optional(agentSettings), at: v.number(), done: v.boolean(), tries: v.optional(v.number()), path: v.optional(v.array(v.number())) })
     .index('by_done_at', ['done', 'at']).index('by_mint_strategy_at', ['mint', 'strategy', 'at']).index('by_strategy_done_at', ['strategy', 'done', 'at']),
+  // Each strategy's record on live prices: what every signal made under the rules in force when it came.
+  agentProof: defineTable({ strategy, since: v.number(), percents: v.array(v.number()), recent: v.array(v.object({ mint: v.string(), at: v.number() })) }).index('by_strategy', ['strategy']),
   agentLog: defineTable({
     at: v.number(), who: v.union(v.literal('scout'), v.literal('guard'), v.literal('analyst'), v.literal('risk'), v.literal('trader')), text: v.string(),
     mint: v.optional(v.string()), symbol: v.optional(v.string()), icon: v.optional(v.string()), agent: v.optional(v.string()), tone: v.optional(v.union(v.literal('up'), v.literal('down'))),

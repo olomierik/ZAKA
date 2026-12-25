@@ -6,7 +6,7 @@ import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from './_generated/server'
 import {
-  buyPrice, costOf, DRIFT, END_WORDS, hold, learn, LIMITS, NETWORK_FEE, PROFIT_FEE, refuse, safeSettings, score, sellPrice, shouldEnd, sizeOf,
+  buyPrice, costOf, DRIFT, END_WORDS, hold, learn, LIMITS, NETWORK_FEE, PROFIT_FEE, proof, refuse, replay, safeSettings, score, sellPrice, shouldEnd, sizeOf, STARTS, upOf,
   STRATEGIES, STRATEGY_NAMES, type Settings, type Snap,
 } from './lib/agents'
 import { DEFAULTS } from './lib/agentsSettings'
@@ -16,8 +16,11 @@ import { isAddress } from './lib/market'
 import { dexPairs, getGecko } from './market'
 import { agentSettings, signalFields } from './schema'
 
-/** Every agent starts with this much pretend SOL, so their results can be compared. */
-export const START = 10
+/** SOL that agents made before there was a choice began with. */
+const OLD_START = 10
+/** The smallest trade, in SOL. */
+const SMALLEST = 0.01
+const gainOf = (a: { worth: number; start?: number }) => (a.worth / (a.start ?? OLD_START) - 1) * 100
 const HOUSE = 'house'
 /** Agents one person may have, and how many may run at once altogether, so a minute's work always fits in a minute. */
 const PER_PERSON = 3
@@ -56,7 +59,7 @@ export const run = internalAction({
     const start: { held: string[]; coins: string[]; seen: Seen[] } | null = await ctx.runMutation(internal.agents.begin, {})
     if (!start) return
     // Scout: the busiest graduated pump.fun coins right now. When Jupiter is busy, the last list again.
-    const lists = await Promise.allSettled([jupiter('/toptrending/5m?limit=100'), jupiter('/toptraded/1h?limit=100')])
+    const lists = await Promise.allSettled([jupiter('/toptrending/5m?limit=100'), jupiter('/toptraded/1h?limit=100'), jupiter('/toptraded/24h?limit=100')])
     type Listed = { id?: string; launchpad?: string; graduatedAt?: string }
     const found = lists.flatMap(l => (l.status === 'fulfilled' && Array.isArray(l.value) ? (l.value as Listed[]) : [])).filter(t => t.launchpad === 'pump.fun' && t.graduatedAt && t.id && isAddress(t.id)).map(t => t.id!)
     const coins = [...new Set(found.length ? found : start.coins)].slice(0, 150)
@@ -165,9 +168,9 @@ export const tick = internalMutation({
         await saidFor(agent, ctx, now, 'trader', `Sold, ${kept >= 0 ? 'made' : 'lost'} ${Math.abs(kept).toFixed(4)} SOL: it ${END_WORDS[ended]}`, { ...about, tone: kept >= 0 ? 'up' : 'down' })
         continue
       }
-      const best = Math.max(t.best, price)
-      const end = coin ? shouldEnd(agent.settings, t.paid, best, price, (now - (t.openedAt ?? t.at)) / MIN, { then: t.poolThen ?? coin.liquidity, now: coin.liquidity }) : null
-      await ctx.db.patch(t._id, { best, price, ...(coin ? { seenAt: now, liquidity: coin.liquidity, marketCap: coin.marketCap } : {}), ...(end ? { state: 'selling' as const, ended: end } : {}) })
+      const best = Math.max(t.best, price), up = upOf(t.sol, t.units, price, cost), high = Math.max(t.high ?? up, up)
+      const end = coin ? shouldEnd(agent.settings, up, high, (now - (t.openedAt ?? t.at)) / MIN, { then: t.poolThen ?? coin.liquidity, now: coin.liquidity }) : null
+      await ctx.db.patch(t._id, { best, price, up: round(up, 2), high: round(high, 2), ...(coin ? { seenAt: now, liquidity: coin.liquidity, marketCap: coin.marketCap } : {}), ...(end ? { state: 'selling' as const, ended: end } : {}) })
       worth.set(agent._id, (worth.get(agent._id) ?? 0) + t.units * sellPrice(price, cost))
     }
 
@@ -176,11 +179,13 @@ export const tick = internalMutation({
     if (a.signals.length) {
       for (const t of await unfinished(ctx)) orders.set(t.agent, [...(orders.get(t.agent) ?? []), { mint: t.mint }])
       const running = await ctx.db.query('agents').withIndex('by_running', q => q.eq('running', true)).take(RUNNING)
+      const ours = new Map((await ctx.db.query('agents').withIndex('by_owner', q => q.eq('owner', HOUSE)).collect()).map(h => [h.settings.strategy, h.settings]))
       for (const s of a.signals) {
         const last = await ctx.db.query('agentCalls').withIndex('by_mint_strategy_at', q => q.eq('mint', s.mint).eq('strategy', s.strategy)).order('desc').first()
         if (last && now - last.at < 30 * MIN) continue
         const { liquidity, marketCap, icon, ...rest } = s
-        await ctx.db.insert('agentCalls', { ...rest, cost: round(costOf(START * 0.05, a.solUsd, liquidity, marketCap), 3), at: now, done: false })
+        const rules = ours.get(s.strategy)
+        await ctx.db.insert('agentCalls', { ...rest, cost: round(costOf(2 / a.solUsd, a.solUsd, liquidity, marketCap), 3), ...(rules && s.score >= rules.minScore ? { rules } : {}), at: now, done: false })
         today.signals++
         await said(ctx, now, 'analyst', `${STRATEGY_NAMES[s.strategy]} ${s.score}/100: ${s.why}`, { mint: s.mint, symbol: s.symbol, icon })
         for (const doc of running) {
@@ -190,7 +195,7 @@ export const tick = internalMutation({
           const about = { mint: s.mint, symbol: s.symbol, icon, agent: agent.name }
           const veto = hold({ ...agent, open }, agent.settings, s.mint, now)
           const sol = veto ? 0 : sizeOf({ ...agent, open }, agent.settings, liquidity, a.solUsd)
-          if (veto || sol < 0.02) {
+          if (veto || sol < SMALLEST) {
             today.vetoes++
             await saidFor(agent, ctx, now, 'risk', `Said no: ${veto ?? 'too little SOL to spend'}`, about)
             continue
@@ -218,7 +223,7 @@ export const tick = internalMutation({
         await saidFor(agent, ctx, now, 'risk', `Stopped ${agent.name}: down ${LIMITS.drop}% from its best`, { agent: agent.name, tone: 'down' })
       }
       const { _id, _creationTime, ...doc } = agent
-      await ctx.db.replace(_id, { ...doc, cash: round(agent.cash), worth: round(agent.worth), peak: round(agent.peak), profit: round(agent.profit), fees: round(agent.fees) })
+      await ctx.db.replace(_id, { ...doc, cash: round(agent.cash), worth: round(agent.worth), peak: round(agent.peak), profit: round(agent.profit), fees: round(agent.fees), gain: round(gainOf(agent), 3) })
       await mark(ctx, _id, now, round(agent.worth), closed.has(_id))
     }
 
@@ -256,11 +261,25 @@ export const saveCall = internalMutation({
     const doc = await ctx.db.get(id)
     if (!doc) return
     // Three tries, then it's left out rather than guessed.
-    if (path) await ctx.db.patch(id, { path, done: true })
+    if (path) {
+      await ctx.db.patch(id, { path, done: true })
+      if (doc.rules) await prove(ctx, doc, replay(path, doc.rules, doc.cost)?.percent)
+    }
     else if ((doc.tries ?? 0) >= 2) await ctx.db.patch(id, { done: true })
     else await ctx.db.patch(id, { tries: (doc.tries ?? 0) + 1 })
   },
 })
+
+/** Adds a finished signal to its strategy's record. The same coin counts once in four hours, as an agent would trade it. */
+async function prove(ctx: MutationCtx, call: Doc<'agentCalls'>, percent: number | undefined) {
+  if (percent === undefined) return
+  const doc = await ctx.db.query('agentProof').withIndex('by_strategy', q => q.eq('strategy', call.strategy)).unique()
+  const recent = (doc?.recent ?? []).filter(r => Math.abs(call.at - r.at) < LIMITS.again * MIN)
+  if (recent.some(r => r.mint === call.mint)) return
+  const next = { strategy: call.strategy, since: doc?.since ?? call.at, percents: [...(doc?.percents ?? []), round(percent, 2)].slice(-1_000), recent: [...recent, { mint: call.mint, at: call.at }].slice(-300) }
+  if (doc) await ctx.db.replace(doc._id, next)
+  else await ctx.db.insert('agentProof', next)
+}
 
 /** What each signal's coin did afterwards, traded or not: the lessons. */
 export const readCalls = internalAction({
@@ -312,32 +331,49 @@ export const sweep = internalMutation({
   },
 })
 
-/** SOLSENSE's own agents, one for each strategy. Run once: `npx convex run agents:open`. */
+/** SOLSENSE's own agents, one for each strategy, with 10 pretend dollars each: `npx convex run agents:open`. With
+ *  `{"fresh":true}` they and their records start over, for new rules. */
 export const open = internalMutation({
-  args: {},
-  handler: async ctx => {
-    const had = await ctx.db.query('agents').withIndex('by_owner', q => q.eq('owner', HOUSE)).collect()
+  args: { fresh: v.optional(v.boolean()) },
+  handler: async (ctx, { fresh }) => {
+    const crew = await ctx.db.query('agentCrew').first()
+    if (!crew) throw new Error('Wait for the first minute: it brings SOL’s price')
+    let had = await ctx.db.query('agents').withIndex('by_owner', q => q.eq('owner', HOUSE)).collect()
+    if (fresh) {
+      for (const a of had) await erase(ctx, a._id)
+      for (const p of await ctx.db.query('agentProof').collect()) await ctx.db.delete(p._id)
+      had = []
+    }
     for (const [i, strategy] of STRATEGIES.entries()) {
       if (had.some(a => a.settings.strategy === strategy)) continue
-      await ctx.db.insert('agents', blank(HOUSE, `Sense ${STRATEGY_NAMES[strategy].split(' ').pop()!.replace(/^./, c => c.toUpperCase())}`, i, DEFAULTS[strategy], true))
+      await ctx.db.insert('agents', blank(HOUSE, `Sense ${STRATEGY_NAMES[strategy].split(' ').pop()!.replace(/^./, c => c.toUpperCase())}`, i, DEFAULTS[strategy], true, STARTS[0] / crew.solUsd))
     }
   },
 })
 
-const blank = (owner: string, name: string, face: number, settings: Settings, learns: boolean) => ({
-  owner, name, face, settings: safeSettings(settings), learns, running: true, cash: START, worth: START, peak: START, day: dayOf(Date.now()), dayStart: START,
-  losses: 0, lastLossAt: 0, trades: 0, won: 0, profit: 0, fees: 0, recent: [], version: 1, notes: [], createdAt: Date.now(),
-})
+const blank = (owner: string, name: string, face: number, settings: Settings, learns: boolean, sol: number) => {
+  const start = round(sol)
+  return {
+    owner, name, face, settings: safeSettings(settings), learns, running: true, start, gain: 0, cash: start, worth: start, peak: start, day: dayOf(Date.now()), dayStart: start,
+    losses: 0, lastLossAt: 0, trades: 0, won: 0, profit: 0, fees: 0, recent: [], version: 1, notes: [], createdAt: Date.now(),
+  }
+}
+async function erase(ctx: MutationCtx, id: Id<'agents'>) {
+  for (const t of await ctx.db.query('agentTrades').withIndex('by_agent_at', q => q.eq('agent', id)).take(1_000)) await ctx.db.delete(t._id)
+  const curve = await ctx.db.query('agentCurves').withIndex('by_agent', q => q.eq('agent', id)).unique()
+  if (curve) await ctx.db.delete(curve._id)
+  await ctx.db.delete(id)
+}
 
 // ── What the page shows ──────────────────────────────────────────────
 
 const card = (a: Doc<'agents'>) => ({
-  id: a._id, name: a.name, face: a.face, house: a.owner === HOUSE, strategy: a.settings.strategy, running: a.running, stopped: a.stopped, worth: a.worth, trades: a.trades, won: a.won, profit: a.profit, fees: a.fees, version: a.version, createdAt: a.createdAt,
+  id: a._id, name: a.name, face: a.face, house: a.owner === HOUSE, strategy: a.settings.strategy, running: a.running, stopped: a.stopped, worth: a.worth, start: a.start ?? OLD_START, gain: gainOf(a), trades: a.trades, won: a.won, profit: a.profit, fees: a.fees, version: a.version, createdAt: a.createdAt,
 })
 const tradeCard = (t: Doc<'agentTrades'>) => ({
   id: t._id, mint: t.mint, symbol: t.symbol, icon: t.icon, why: t.why, score: t.score, state: t.state, at: t.at, sol: t.sol, ended: t.ended, closedAt: t.closedAt, profit: t.profit, percent: t.percent,
   /** What an open trade would make if sold now, in percent. */
-  now: t.state === 'open' || t.state === 'selling' ? (sellPrice(t.price, 0) / t.paid - 1) * 100 : undefined,
+  now: t.state === 'open' || t.state === 'selling' ? t.up ?? (sellPrice(t.price, 0) / t.paid - 1) * 100 : undefined,
 })
 
 /** The control room: the crew's numbers and what each agent just did. */
@@ -356,10 +392,12 @@ export const room = query({
 export const board = query({
   args: {},
   handler: async ctx => {
-    const best = await ctx.db.query('agents').withIndex('by_worth').order('desc').take(20)
+    const best = await ctx.db.query('agents').withIndex('by_gain').order('desc').take(20)
     const house = await ctx.db.query('agents').withIndex('by_owner', q => q.eq('owner', HOUSE)).collect()
     const lines = await Promise.all(house.map(async a => ({ ...card(a), open: (await openOf(ctx, a._id)).map(tradeCard), points: (await ctx.db.query('agentCurves').withIndex('by_agent', q => q.eq('agent', a._id)).unique())?.points ?? [] })))
-    return { best: best.map(card), house: lines }
+    const now = Date.now(), records = await ctx.db.query('agentProof').collect()
+    const proofs = STRATEGIES.map(strategy => { const r = records.find(p => p.strategy === strategy); return { strategy, ...proof(r?.percents ?? [], r?.since ?? now, now) } })
+    return { best: best.map(card), house: lines, proofs }
   },
 })
 const openOf = async (ctx: { db: MutationCtx['db'] | import('./_generated/server').QueryCtx['db'] }, agent: Id<'agents'>) =>
@@ -374,7 +412,8 @@ export const one = query({
     const user = await ctx.auth.getUserIdentity()
     const trades = await ctx.db.query('agentTrades').withIndex('by_agent_at', q => q.eq('agent', a._id)).order('desc').take(40)
     const curve = await ctx.db.query('agentCurves').withIndex('by_agent', q => q.eq('agent', a._id)).unique()
-    return { ...card(a), mine: !!user && user.tokenIdentifier === a.owner, settings: a.settings, learns: a.learns, notes: a.notes, cash: a.cash, trades: trades.map(tradeCard), count: a.trades, points: curve?.points ?? [] }
+    const solUsd = (await ctx.db.query('agentCrew').first())?.solUsd ?? 0
+    return { ...card(a), solUsd, mine: !!user && user.tokenIdentifier === a.owner, settings: a.settings, learns: a.learns, notes: a.notes, cash: a.cash, trades: trades.map(tradeCard), count: a.trades, points: curve?.points ?? [] }
   },
 })
 
@@ -405,14 +444,16 @@ async function roomToRun(ctx: MutationCtx) {
 
 /** Answers with what went wrong in words, or the new agent. */
 export const create = mutation({
-  args: { name: v.string(), face: v.number(), settings: agentSettings, learns: v.boolean() },
-  handler: async (ctx, { name, face, settings, learns }): Promise<{ id?: string; problem?: string }> => {
+  args: { name: v.string(), face: v.number(), settings: agentSettings, learns: v.boolean(), usd: v.union(...STARTS.map(n => v.literal(n))) },
+  handler: async (ctx, { name, face, settings, learns, usd }): Promise<{ id?: string; problem?: string }> => {
     const owner = await ownerOf(ctx), clean = cleanName(name)
     if (!clean) return { problem: 'Pick a name of 2 to 20 letters or numbers' }
     if ((await ctx.db.query('agents').withIndex('by_owner', q => q.eq('owner', owner)).take(PER_PERSON)).length >= PER_PERSON) return { problem: `You can have ${PER_PERSON} agents. Delete one to make another.` }
     if (/^sense\b/i.test(clean) || (await ctx.db.query('agents').withIndex('by_name', q => q.eq('nameKey', clean.toLowerCase())).first())) return { problem: 'That name is taken' }
+    const solUsd = (await ctx.db.query('agentCrew').first())?.solUsd
+    if (!solUsd) return { problem: 'The agents are just waking up. Try again in a minute.' }
     try { await roomToRun(ctx) } catch (e) { return { problem: (e as Error).message } }
-    const id = await ctx.db.insert('agents', { ...blank(owner, clean, Number.isFinite(face) ? Math.abs(Math.floor(face)) % 1000 : 0, settings, learns), nameKey: clean.toLowerCase() })
+    const id = await ctx.db.insert('agents', { ...blank(owner, clean, Number.isFinite(face) ? Math.abs(Math.floor(face)) % 1000 : 0, settings, learns, usd / solUsd), nameKey: clean.toLowerCase() })
     return { id }
   },
 })
@@ -435,9 +476,6 @@ export const remove = mutation({
   args: { id: v.id('agents') },
   handler: async (ctx, { id }) => {
     await owned(ctx, id)
-    for (const t of await ctx.db.query('agentTrades').withIndex('by_agent_at', q => q.eq('agent', id)).take(1000)) await ctx.db.delete(t._id)
-    const curve = await ctx.db.query('agentCurves').withIndex('by_agent', q => q.eq('agent', id)).unique()
-    if (curve) await ctx.db.delete(curve._id)
-    await ctx.db.delete(id)
+    await erase(ctx, id)
   },
 })

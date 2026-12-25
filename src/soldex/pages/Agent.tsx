@@ -1,5 +1,6 @@
 // One agent: how it's doing, every trade with why it was made and how it ended, and what it has learned.
 import { useMutation, useQuery } from 'convex/react'
+import { Lock } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
@@ -10,16 +11,17 @@ import { Face } from '../components/AgentFace'
 import { Change, Icon } from '../components/Bits'
 import { age } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
-import { gain, Knobs, START } from './Agents'
+import { Checks, Knobs, type Proofs } from './Agents'
 
 export function Agent() {
   const { id = '' } = useParams()
   const a = useQuery(api.agents.one, { id })
+  const board = useQuery(api.agents.board, {})
   const now = useNow()
   useTitle(a ? `${a.name} | SOLSENSE agents` : 'Agent | SOLSENSE')
   if (a === undefined) return <main className="coin coin-wait" role="status" aria-label="Loading the agent"><span /><span /></main>
   if (a === null) return <main className="empty"><h1>This agent isn’t here</h1><p>Its owner may have deleted it.</p><Link className="btn primary" to="/agents">See the agents</Link></main>
-  const s = a.settings
+  const s = a.settings, proof = board?.proofs.find(p => p.strategy === a.strategy)
   return (
     <main className="agent">
       <header>
@@ -29,13 +31,14 @@ export function Agent() {
           <p>{STRATEGY_NAMES[a.strategy]}, {a.running ? `trading for ${age(a.createdAt, now)}` : a.stopped ?? 'stopped'}. Pretend SOL.</p>
         </div>
         <dl>
-          <div><dt>Wallet</dt><dd>{a.worth.toFixed(3)} SOL</dd></div>
-          <div><dt>Result</dt><dd><Change n={gain(a.worth)} /></dd></div>
+          <div><dt>Wallet</dt><dd>{a.worth.toFixed(3)} SOL{a.solUsd > 0 && <small> ${(a.worth * a.solUsd).toFixed(2)}</small>}</dd></div>
+          <div><dt>Result</dt><dd><Change n={a.gain} /></dd></div>
           <div><dt>Trades won</dt><dd>{a.won} of {a.count}</dd></div>
           <div><dt>Fees to SOLSENSE</dt><dd>{a.fees.toFixed(4)} SOL</dd></div>
         </dl>
       </header>
-      <AgentLines lines={[{ name: a.name, color: LINE_COLORS[a.strategy], points: a.points, worth: a.worth }]} start={START} now={Math.floor(now / 60_000) * 60_000} />
+      <AgentLines lines={[{ name: a.name, color: LINE_COLORS[a.strategy], points: a.points, worth: a.worth, start: a.start }]} now={Math.floor(now / 60_000) * 60_000} />
+      {a.mine && proof && <RealMoney proof={proof} />}
       {a.mine && <Controls id={a.id} running={a.running} learns={a.learns} settings={s} />}
       <div className="agent-cols">
         <section>
@@ -62,6 +65,18 @@ export function Agent() {
         </section>
       </div>
     </main>
+  )
+}
+
+/** The way to real money, for the owner. There's no switch behind it yet: real trades don't exist in here at all. */
+function RealMoney({ proof }: { proof: Proofs }) {
+  const left = proof.checks.filter(c => !c.ok).length
+  return (
+    <details className="real">
+      <summary><Lock size={16} /><b>Real money</b><span>{left ? `Locked. ${STRATEGY_NAMES[proof.strategy]} still has ${left} ${left === 1 ? 'check' : 'checks'} to pass.` : `${STRATEGY_NAMES[proof.strategy]} has passed every check.`}</span></summary>
+      <p>These are {STRATEGY_NAMES[proof.strategy]}’s results at live prices, under SOLSENSE’s own rules. Real trading isn’t built yet. Once every check passes, it comes next: from your own wallet, up to a limit you set.</p>
+      <Checks proof={proof} />
+    </details>
   )
 }
 

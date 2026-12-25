@@ -1,7 +1,7 @@
 // The trading agents' rules, offline: what's refused, what's scored, how trades fill and end, the limits, and the learning.
 //   bun scripts/test-soldex-agents.ts
 import {
-  buyPrice, costOf, hold, learn, LIMITS, marks, neighbours, passes, poolFee, refuse, replay, safeSettings, score, sellPrice, shouldEnd, sizeOf, type Lesson, type Purse, type Settings, type Snap,
+  buyPrice, costOf, hold, learn, LIMITS, marks, neighbours, NETWORK_FEE, PASS, passes, poolFee, proof, refuse, replay, safeSettings, score, sellPrice, shouldEnd, sizeOf, STARTS, upOf, type Lesson, type Purse, type Settings, type Snap,
 } from '../convex/lib/agents'
 import { cleanName, pathOf, snapsOf, solPriceOf } from '../convex/lib/agentsFeed'
 import { DEFAULTS, RECORD } from '../convex/lib/agentsSettings'
@@ -22,6 +22,7 @@ for (const [name, bad] of Object.entries({ 'no price': { price: 0 }, 'a small po
 console.log('analyst')
 check(!!score('momentum', snap({ m5: 12, h1: 40, vol5: 15_000 })) && !score('momentum', snap({ m5: 2, h1: 40 })), 'momentum wants a coin that’s moving now')
 check(!!score('rebound', snap({ h1: -10, m5: 0.5 })) && !score('rebound', snap({ h1: -10, m5: -6 })) && !score('rebound', snap({ h1: -60, m5: 1 })), 'a dip counts once it stops falling, and a collapse isn’t a dip')
+check(!score('rebound', snap({ h1: -10, m5: 0.5, marketCap: 900_000 })), 'a dip in a coin under a million dollars is left alone')
 check(!!score('trend', snap({ h1: 6, m5: 0.5 })) && !score('trend', snap({ h1: 6, m5: 9 })), 'a steady climb counts, a spike doesn’t')
 for (let i = 0; i < 4000; i++) {
   const r = (a: number, b: number) => a + Math.random() * (b - a), s = snap({ m5: r(-50, 300), h1: r(-90, 900), vol5: r(0, 1e6), vol60: r(0, 1e7), liquidity: r(1, 1e7), marketCap: r(1, 1e9), age: r(0, 1e5) })
@@ -37,15 +38,21 @@ check(sellPrice(buyPrice(1, 1), 1) < 1, 'buying and selling at one price loses t
 
 console.log('trades end')
 const e = { take: 20, stop: 10, trail: 0, hold: 60 }
-check(shouldEnd(e, 1, 1.2, 1.2, 5) === 'take' && shouldEnd(e, 1, 1, 0.9, 5) === 'stop' && shouldEnd(e, 1, 1, 1, 60) === 'time' && shouldEnd(e, 1, 1.1, 1.05, 5) === null, 'at the target, at the stop, at the time, and not before')
-check(shouldEnd({ ...e, take: 100, trail: 15 }, 1, 1.4, 1.18, 5) === 'trail' && shouldEnd({ ...e, trail: 15 }, 1, 1.1, 1.0, 5) === null, 'a fall from the high counts only after a rise that big')
-check(shouldEnd(e, 1, 1, 1, 5, { then: 100, now: 40 }) === 'pool', 'money leaving the pool ends it')
+check(shouldEnd(e, 20, 20, 5) === 'take' && shouldEnd(e, -10, 0, 5) === 'stop' && shouldEnd(e, 0, 0, 60) === 'time' && shouldEnd(e, 5, 10, 5) === null, 'at the target, at the stop, at the time, and not before')
+check(shouldEnd({ ...e, take: 100, trail: 15 }, 18, 40, 5) === 'trail' && shouldEnd({ ...e, trail: 15 }, 0, 10, 5) === null, 'a fall from the high counts only after a rise that big')
+check(shouldEnd(e, 0, 0, 5, { then: 100, now: 40 }) === 'pool', 'money leaving the pool ends it')
+{
+  // A 2 dollar trade: 10% means 10% more SOL back than went in, with every cost paid.
+  const sol = 0.032, cost = 1, units = sol / buyPrice(1, cost), price = ((sol + NETWORK_FEE) * 1.1 + NETWORK_FEE) / units / (1 - cost / 100)
+  check(near(upOf(sol, units, price, cost), 10, 1e-9) && shouldEnd({ ...e, take: 10 }, upOf(sol, units, price, cost), 10, 5) === 'take' && shouldEnd({ ...e, take: 10 }, upOf(sol, units, 1.1, cost), 10, 5) === null, '10% is counted after costs: a price up 10% isn’t there yet')
+  check(upOf(sol, units, 1, cost) < -2, 'a trade starts out down by what it cost')
+}
 
 console.log('replay')
 {
   const r = replay([1, 1, 1.3, 1.1, 1.1], e, 0)
-  check(r?.end === 'take' && near(r.percent, 10, 1e-6), 'a sale fills a minute after it’s triggered, not at the price that triggered it')
-  check(near(replay([1, 1.04, 1.04, 1.5, 1.5], { ...e, take: 30 }, 0)!.percent, (1.5 / 1.04 - 1) * 100, 1e-6), 'a buy pays the next minute’s price')
+  check(r?.end === 'take' && r.percent < 10 && r.percent > 9, 'a sale fills a minute after it’s triggered, not at the price that triggered it')
+  check(near(replay([1, 1.04, 1.04, 1.5, 1.5], { ...e, take: 30 }, 0)!.percent, (1.5 / 1.04 - 1) * 100, 1.1), 'a buy pays the next minute’s price')
   check(replay([1, 1.2, 1.5, 1.6], e, 0) === null, 'a price that ran away first is left alone')
   check(replay([1, 1, 1.05], e, 0) === null, 'a path that stops too soon says nothing')
   const path = Array.from({ length: 80 }, (_, i) => 1 + Math.sin(i / 7) * 0.15), got = replay(path, e, 1)!
@@ -67,27 +74,33 @@ console.log('risk manager')
 const purse = (over: Partial<Purse> = {}): Purse => ({ cash: 10, worth: 10, peak: 10, dayStart: 10, day: '', open: [], losses: 0, lastLossAt: 0, recent: [], ...over })
 const NOW = 1e12
 check(hold(purse(), set(), 'x', NOW) === null, 'a fresh wallet may trade')
-check(!!hold(purse({ open: [{ mint: 'x' }] }), set(), 'x', NOW) && !!hold(purse({ open: [{ mint: 'a' }, { mint: 'b' }, { mint: 'c' }] }), set(), 'x', NOW), 'not the same coin twice, not more than its number of coins')
-check(!!hold(purse({ worth: 8.9 }), set(), 'x', NOW) && !!hold(purse({ worth: 6.9, dayStart: 6.9 }), set(), 'x', NOW), 'done for the day after losing 10%, done altogether 30% under its best')
+check(!!hold(purse({ open: [{ mint: 'x' }] }), set(), 'x', NOW) && !!hold(purse({ open: [{ mint: 'a' }, { mint: 'b' }, { mint: 'c' }, { mint: 'd' }] }), set(), 'x', NOW), 'not the same coin twice, not more than its number of coins')
+check(hold(purse({ worth: 8.6 }), set(), 'x', NOW) === null && !!hold(purse({ worth: 8.4 }), set(), 'x', NOW) && !!hold(purse({ worth: 6.9, dayStart: 6.9 }), set(), 'x', NOW), 'done for the day after losing 15%, done altogether 30% under its best')
 check(!!hold(purse({ losses: 4, lastLossAt: NOW - 1000 }), set(), 'x', NOW) && hold(purse({ losses: 4, lastLossAt: NOW - 2 * 3_600_000 }), set(), 'x', NOW) === null, 'four losses in a row earn an hour’s rest')
 check(sizeOf(purse(), set({ size: 5 }), 1e6, 100) === 0.5 && sizeOf(purse(), set({ size: 5 }), 4_000, 100) === 0.2 && sizeOf(purse({ cash: 0.1 }), set({ size: 20 }), 1e6, 100) < 0.1, 'its share of the wallet, less in a small pool, never more than it has')
+for (const usd of STARTS) {
+  const start = usd / 62.5, sol = sizeOf(purse({ cash: start, worth: start, peak: start, dayStart: start }), DEFAULTS.rebound, 200_000, 62.5)
+  check(sol >= 0.01 && sol * 62.5 <= usd * 0.21 && sol * DEFAULTS.rebound.maxOpen < start, `a ${usd} dollar wallet can trade: ${(sol * 62.5).toFixed(2)} dollars at a time`)
+}
 {
   const wild = safeSettings({ strategy: 'nope' as never, take: 9e9, stop: -5, trail: NaN, hold: Infinity, minScore: 0, size: 100, maxOpen: 50 })
   check(wild.take === LIMITS.take[1] && wild.stop === LIMITS.stop[0] && wild.trail === 0 && wild.minScore === LIMITS.minScore[0] && wild.size === LIMITS.size[1] && wild.maxOpen === LIMITS.maxOpen[1] && wild.hold === LIMITS.hold[0] && wild.strategy === 'momentum', 'no settings get past the limits')
-  check(neighbours(set({ take: 200, stop: 40, hold: 240, minScore: 95 })).every(n => JSON.stringify(safeSettings(n)) === JSON.stringify(n) && n.size === DEFAULTS.rebound.size), 'nor does learning, which never touches the size')
+  check(neighbours(set({ take: 200, stop: 40, hold: 180, minScore: 95 })).every(n => JSON.stringify(safeSettings(n)) === JSON.stringify(n) && n.size === DEFAULTS.rebound.size && n.take === 200), 'nor does learning, which never touches the size or the target')
 }
 
 console.log('learning')
 {
-  // Coins that always rise 40% and then fall back: a higher target is better, on old and new signals alike.
-  const rise = (top: number): Lesson => ({ score: 70, cost: 1, path: Array.from({ length: 243 }, (_, i) => (i < 40 ? 1 + (top * i) / 40 : 1 + top - ((top + 0.3) * (i - 40)) / 200)) })
-  const s = set({ take: 15, stop: 25, hold: 240, trail: 0, minScore: 40 })
-  const got = learn(Array.from({ length: 100 }, () => rise(0.4)), s)
-  check(!!got && got.settings.take > s.take && got.note.includes('target from 15% to'), `a better target is found and said: ${got?.note}`)
-  check(learn(Array.from({ length: 59 }, () => rise(0.4)), s) === null, 'too few lessons teach nothing')
-  // Good on the older signals, bad on the newer ones.
-  check(learn([...Array.from({ length: 60 }, () => rise(0.4)), ...Array.from({ length: 40 }, () => rise(0.17))], s) === null, 'what only worked in the past isn’t kept')
-  check(learn(Array.from({ length: 100 }, () => rise(0.17)), { ...s, take: 20 }, s)?.settings.take === 15, 'a step that turned out badly is taken back')
+  // Coins that dip 15% before they rise 20%: a tight stop always loses, a wider one always wins.
+  const dips = (deep: number): Lesson => ({ score: 70, cost: 1, path: Array.from({ length: 183 }, (_, i) => (i < 20 ? 1 - (deep * i) / 20 : 1 - deep + ((deep + 0.2) * Math.min(i - 20, 40)) / 40)) })
+  // And ones that just keep falling, where a wide stop only loses more.
+  const falls: Lesson = { score: 70, cost: 1, path: Array.from({ length: 183 }, (_, i) => 1 - 0.4 * Math.min(1, i / 60)) }
+  const s = set({ take: 10, stop: 8, hold: 180, trail: 0, minScore: 40 })
+  const got = learn(Array.from({ length: 100 }, () => dips(0.14)), s)
+  check(!!got && got.settings.stop > 14 && got.settings.take === 10 && got.note.includes('stop from 8% to'), `a better stop is found and said: ${got?.note}`)
+  check(learn(Array.from({ length: 59 }, () => dips(0.14)), s) === null, 'too few lessons teach nothing')
+  check(learn([...Array.from({ length: 60 }, () => dips(0.14)), ...Array.from({ length: 40 }, () => falls)], s) === null, 'what only worked in the past isn’t kept')
+  const odd = { ...s, stop: 9 }
+  check(learn(Array.from({ length: 100 }, () => falls), { ...s, stop: 40, minScore: 40 }, odd) !== null, 'a step that turned out badly is taken back')
 }
 
 console.log('marks')
@@ -96,7 +109,14 @@ console.log('marks')
   check(m.trades === 4 && m.won === 50 && near(m.percent, 2.5) && near(m.factor, 2), 'won, average and profit factor')
   check(!passes(marks([...Array(299).fill(-0.1), 500])), 'one lucky trade can’t carry a strategy past the bar')
   check(passes(marks(Array.from({ length: 400 }, (_, i) => (i % 2 ? 6 : -3)))) && !passes(marks(Array.from({ length: 100 }, (_, i) => (i % 2 ? 6 : -3)))), 'a steady profit passes, with enough trades')
-  check(Object.values(RECORD).every(r => r.percent < 0), 'the page says no strategy has passed, and none has')
+  const day = 86_400_000, good = Array.from({ length: 400 }, (_, i) => (i % 2 ? 6 : -3))
+  check(proof(good, 0, 29 * day).passed && !proof(good, 0, 20 * day).passed && !proof(good.slice(0, 250), 0, 40 * day).passed, 'real money needs the trades and the days, not one of them')
+  check(!proof(good.map(x => -x), 0, 40 * day).passed && !proof([], 0, 400 * day).passed && proof([], 0, 0).checks.filter(c => c.ok).length === 0, 'a losing strategy never opens it, and an empty record passes nothing')
+  check(!proof(good.map(x => -x), 0, 40 * day).checks[2].ok && proof(good, 0, 0).checks[2].ok, 'the profit check reads a loss as a loss')
+  check(proof([10, 10, 10], 0, 40 * day).checks.filter(c => c.ok).length === 1, 'three lucky trades pass nothing but the days')
+  check(proof(good, 0, 29 * day).checks.length === 6 && PASS.days === 28, 'six checks, four weeks')
+  check(!proof([...Array(299).fill(-0.1), 900], 0, 40 * day).passed, 'nor does one lucky trade')
+  check(Object.values(RECORD).every(r => r.percent < 0 || r.trades < PASS.trades), 'the page says no strategy has passed, and none has')
 }
 
 console.log('feed')

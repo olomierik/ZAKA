@@ -319,14 +319,24 @@ trade is anywhere in this code.
 - **Fills are a minute late on purpose:** the crew looks once a minute, so orders fill at the next minute's price, and a buy is
   dropped when the price has moved more than `DRIFT`. Costs are PumpSwap's own fee for the coin's size, the trade's push on the
   pool and the network fee. The platform's 5% comes off each winning trade.
-- **Learning:** every signal is kept, traded or not, with the coin's next four hours (`readCalls`). Daily, `review` tries small
-  changes on the older 60% of them and keeps one only if it also wins on the newer 40%. The last settings are always tried too.
+- **10% means 10%:** targets and stops are measured on what a trade would really bring back (`upOf`): pool fees, push and network
+  fee included. SOLSENSE's 5% comes off after.
+- **$10 wallets:** agents start with 10, 50 or 100 pretend dollars of SOL (`STARTS`, `agents.start`), 20% a trade. Results and the
+  ranking are in percent (`agents.gain`). Agents from before that have no `start` and began with 10 SOL.
+- **Learning:** every signal is kept, traded or not, with the coin's next three hours (`readCalls`). Daily, `review` tries other
+  stops, holds and scores on the older 60% of them and keeps one only if it also wins on the newer 40%. It never changes the
+  target or the size.
+- **Proof meter:** `agentProof` keeps what every signal made under the house rules in force when it came, and `proof()` checks it
+  against `PASS`: 300 trades, 28 days, a profit after costs, factor 1.2, no loss without the best 5%, drop under 20%. Six out of
+  six unlocks a strategy for real money. **Real trading isn't built**: the lock has no switch behind it.
 - **Backtest:** `bun scripts/backtest-agents.ts <folder> [--search]`. Settings are chosen on one half of the coins, judged on the
-  other. Result of 25 December 2026, on 21.8 million trades of 15 October: **none passes** (momentum −5.1% a trade, dip rebound
-  −1.1%, steady trend −1.7%). A search of about 278,000 combinations of conditions found none that clearly held on other coins.
+  other. Result of 25 December 2026 with a 10% target, on 21.8 million trades of 15 October: **none passes** (momentum −4.6% a
+  trade, steady trend −2.1%, dip rebound in coins of a million dollars or more +1.6% and +1.5% on the two halves, but on 128 trades in
+  all, and the floor was picked after seeing both; floors from 1 to 4 million were all ahead on both). Entries at random reached +10% within an hour about 13% of the time and lost 3.4% on average. A search of about 278,000 combinations of conditions found none that clearly held on other coins.
   Buying after a pump was the worst thing found. `RECORD` in `agentsSettings.ts` is what the page shows: update it after a new test.
 - **Before real money:** a strategy that `passes()` on days it hasn't seen, four weeks of matching pretend results, legal advice on
   taking a share of profits, and a security review.
-- **Start and stop:** `npx convex run agents:open --prod` makes SOLSENSE's three wallets once. Setting `agents` = `off`
+- **Start and stop:** `npx convex run agents:open --prod` makes SOLSENSE's three wallets once; with `'{"fresh":true}'` it
+  deletes them, their trades and the proof record, and starts over. Setting `agents` = `off`
   (`settings` table) pauses everything within a minute.
 - **Tests:** `bun scripts/test-soldex-agents.ts`.
