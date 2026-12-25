@@ -341,6 +341,12 @@ money only follows these trades, in code of its own: see "Live trading" below.
   against `PASS`: 300 trades, 28 days, a profit after costs, factor 1.2, no loss without the best 5%, drop under 20%. Six out of
   six is what the pages call proven. The owner chose on 25 December 2026 to open live trading before any strategy is, so the pages
   say plainly that none is proven, and what each lost in the test.
+- **Pure luck (`random`, "Sense Luck"):** the yardstick. Each signal that counts is matched, in the same minute, with a coin drawn at
+  random from everything Guard let through. Sense Luck trades those coins with middling exits (`DEFAULTS.random`), and `agentProof.luck`
+  keeps what each would have made under the rules of the strategy it was matched with. The pages show the two side by side (`Versus`)
+  and call nothing better than luck before both have 300 trades. It isn't in `STRATEGIES`, and can't be made, copied or followed LIVE.
+- **What it's waiting for:** `RULES` lists each strategy's conditions in words, and `score` uses the same list. Every minute
+  `funnel` counts the coins left after each one (`agentCrew.fits`), and the agent's page shows them after the agent's own limits (`hold`).
 - **Backtest:** `bun scripts/backtest-agents.ts <folder> [--search]`. Settings are chosen on one half of the coins, judged on the
   other. Result of 25 December 2026 with a 10% target, on 21.8 million trades of 15 October: **none passes** (momentum −4.6% a
   trade, steady trend −2.1%, dip rebound in coins of a million dollars or more +1.6% and +1.5% on the two halves, but on 128 trades in
@@ -358,19 +364,13 @@ money only follows these trades, in code of its own: see "Live trading" below.
 - **Signals' facts:** `agentCalls.facts` keeps what the coin looked like at each signal, for tuning rules on live results.
 - **Still advised before many people use real money:** a strategy that `passes()` on days it hasn't seen, legal advice on trading for
   others and taking a share of profits, and an outside security review of live trading.
-- **Start and stop:** `npx convex run agents:open --prod` makes any SOLSENSE wallet that's missing; with `'{"fresh":true}'` it
+- **Start and stop:** `npx convex run agents:open --prod` makes any SOLSENSE wallet that's missing (`'{"only":"random"}'` just the one); with `'{"fresh":true}'` it
   deletes them, their trades and the proof record, and starts over. Setting `agents` = `off`
   (`settings` table) pauses everything within a minute.
 - **Tests:** `bun scripts/test-soldex-agents.ts`.
 
 ### Live trading
 
-- **Pure luck (`random`, "Sense Luck"):** the yardstick. Each signal that counts is matched, in the same minute, with a coin drawn at
-  random from everything Guard let through. Sense Luck trades those coins with middling exits (`DEFAULTS.random`), and `agentProof.luck`
-  keeps what each would have made under the rules of the strategy it was matched with. The pages show the two side by side (`Versus`)
-  and call nothing better than luck before both have 300 trades. It isn't in `STRATEGIES`, and can't be made, copied or followed LIVE.
-- **What it's waiting for:** `RULES` lists each strategy's conditions in words, and `score` uses the same list. Every minute
-  `funnel` counts the coins left after each one (`agentCrew.fits`), and the agent's page shows them after the agent's own limits (`hold`).
 The Simulation / LIVE switch on an agent's page. LIVE is a real budget (`agentLives`) that follows one agent, the person's own or
 somebody else's: when the agent's pretend buy fills, or it decides to sell, the same is done with real SOL.
 

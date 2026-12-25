@@ -372,10 +372,11 @@ export const sweep = internalMutation({
 })
 
 /** SOLSENSE's own agents, one for each strategy and one that's pure luck, with 10 pretend dollars each: `npx convex run agents:open`. With
- *  `{"fresh":true}` they and their records start over, for new rules. */
+ *  `{"fresh":true}` they and their records start over, for new rules; with `{"only":"random"}` just that one is made. */
 export const open = internalMutation({
-  args: { fresh: v.optional(v.boolean()) },
-  handler: async (ctx, { fresh }) => {
+  args: { fresh: v.optional(v.boolean()), only: v.optional(agentSettings.fields.strategy) },
+  handler: async (ctx, { fresh, only }) => {
+    if (fresh && only) throw new Error('Starting over is for all of them')
     const crew = await ctx.db.query('agentCrew').first()
     if (!crew) throw new Error('Wait for the first minute: it brings SOL’s price')
     let had = await ctx.db.query('agents').withIndex('by_owner', q => q.eq('owner', HOUSE)).collect()
@@ -385,7 +386,7 @@ export const open = internalMutation({
       had = []
     }
     for (const [i, strategy] of ([...STRATEGIES, 'random'] as const).entries()) {
-      if (had.some(a => a.settings.strategy === strategy)) continue
+      if ((only && strategy !== only) || had.some(a => a.settings.strategy === strategy)) continue
       await ctx.db.insert('agents', blank(HOUSE, `Sense ${STRATEGY_NAMES[strategy].split(' ').pop()!.replace(/^./, c => c.toUpperCase())}`, i, DEFAULTS[strategy], strategy !== 'random', STARTS[0] / crew.solUsd))
     }
   },
