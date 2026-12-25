@@ -382,6 +382,13 @@ money only follows these trades, in code of its own: see "Live trading" below.
   - **One try each:** the entry stays when its agent is deleted, so nobody can make agents until one is lucky. A person with several sign-ins still could.
   - **Card:** `agentCard` in `src/soldex/lib/shareCard.ts`, drawn in the browser. It shows losses too, luck's result and that the money is pretend.
   - Tests: `bun scripts/test-soldex-tournament.ts`.
+- **A person's own AI (`convex/connector.ts`, `lib/connector.ts`, `lib/mcp.ts`, page `/agents/connect`):** Claude, ChatGPT or any app that takes a remote MCP server can make, check, change, stop and start its owner's agents. Pretend money only.
+  - **The link:** `arcsense.site/mcp?key=…`, passed on by Netlify to Convex's `/mcp` (`convex/http.ts`). The browser makes the key and sends only its fingerprint, so it's shown once. One link a person; a new one ends the old one. The key is a query parameter because Convex writes every request's path into its logs.
+  - **What it can't do:** delete an agent, enter the tournament, go LIVE, reach a wallet, or change an agent that real money follows (`lives`). It goes through the same `make` and `alter` as the page, so the same limits hold. A rule out of range is refused, not clamped.
+  - **Limits:** 30 requests a minute and 20 changes an hour a link, messages up to 20,000 letters, and other sites' pages are refused (`mayCall`).
+  - **Coin names** are cut to 12 letters and numbers (`tame`), since anyone can name a coin as an order to an AI.
+  - **Protocol:** 2026-07-28 (every request stands alone, headers must match the message) and the older ones with a handshake (2025-11-25, 2025-06-18, 2025-03-26). No sessions.
+  - **Tests:** `bun scripts/test-soldex-connector.ts`. On 25 December 2026 the official clients for both versions (`@modelcontextprotocol/client` 2.6.0, `@modelcontextprotocol/sdk` 1.32.3) ran every tool against the test copy.
 - **Retuning an agent:** `npx convex run agents:retune '{"id":"…","settings":{…},"note":"…"}' --prod` gives a running agent new rules,
   inside the limits, with a note on its page. It refuses while real money follows the agent.
 - **Signals' facts:** `agentCalls.facts` keeps what the coin looked like at each signal, for tuning rules on live results.

@@ -337,7 +337,7 @@ function Make({ ready }: { ready: boolean }) {
       </div>
       <form onSubmit={e => { e.preventDefault(); void submit() }}>
         <h2 id="make-title">Make your own agent</h2>
-        <p>It starts in simulation, with pretend money and the crew’s help, and trades around the clock, even with this page closed. You can switch it to LIVE on its page.</p>
+        <p>It starts in simulation, with pretend money and the crew’s help, and trades around the clock, even with this page closed. You can switch it to LIVE on its page. Or <Link to="/agents/connect">let your own AI make it</Link>.</p>
         {!!mine?.length && <ul className="mine" aria-label="Your agents">{mine.map(a => <li key={a.id}><Link to={`/agents/${a.id}`}><Face n={a.face} size={34} /><b>{a.name}</b><Change n={a.gain} /><ArrowRight size={15} /></Link></li>)}</ul>}
         <label className="field">Name<input value={name} onChange={e => setName(e.target.value)} maxLength={20} placeholder="Night Owl" autoComplete="off" required /></label>
         <fieldset className="plans">

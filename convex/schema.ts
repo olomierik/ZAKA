@@ -163,6 +163,12 @@ export default defineSchema({
   // One agent a person each time, with what it had when it entered. `stay`: it goes into the next one too.
   tournamentEntries: defineTable({ tournament: v.id('tournaments'), owner: v.string(), agent: v.id('agents'), at: v.number(), worth: v.number(), trades: v.number(), won: v.number(), stay: v.boolean() })
     .index('by_tournament', ['tournament']).index('by_owner_tournament', ['owner', 'tournament']),
+  // A person's private link for their own AI (connector.ts), one each. Only the link's fingerprint is kept, with this
+  // minute's requests, this hour's changes, and the last few things it did.
+  aiLinks: defineTable({
+    owner: v.string(), hash: v.string(), createdAt: v.number(), usedAt: v.optional(v.number()), minute: v.number(), calls: v.number(), hour: v.number(), changes: v.number(),
+    did: v.array(v.object({ at: v.number(), text: v.string() })),
+  }).index('by_owner', ['owner']).index('by_hash', ['hash']),
   agentLog: defineTable({
     at: v.number(), who: v.union(v.literal('scout'), v.literal('guard'), v.literal('analyst'), v.literal('risk'), v.literal('trader')), text: v.string(),
     mint: v.optional(v.string()), symbol: v.optional(v.string()), icon: v.optional(v.string()), agent: v.optional(v.string()), tone: v.optional(v.union(v.literal('up'), v.literal('down'))),

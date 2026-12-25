@@ -10,16 +10,20 @@
 
 import type * as agents from "../agents.js";
 import type * as bridge from "../bridge.js";
+import type * as connector from "../connector.js";
 import type * as copies from "../copies.js";
 import type * as crons from "../crons.js";
+import type * as http from "../http.js";
 import type * as launches from "../launches.js";
 import type * as lib_agents from "../lib/agents.js";
 import type * as lib_agentsFeed from "../lib/agentsFeed.js";
 import type * as lib_agentsSettings from "../lib/agentsSettings.js";
 import type * as lib_claim from "../lib/claim.js";
+import type * as lib_connector from "../lib/connector.js";
 import type * as lib_launch from "../lib/launch.js";
 import type * as lib_live from "../lib/live.js";
 import type * as lib_market from "../lib/market.js";
+import type * as lib_mcp from "../lib/mcp.js";
 import type * as lib_quantum from "../lib/quantum.js";
 import type * as lib_stats from "../lib/stats.js";
 import type * as lib_tournament from "../lib/tournament.js";
@@ -42,16 +46,20 @@ import type {
 declare const fullApi: ApiFromModules<{
   agents: typeof agents;
   bridge: typeof bridge;
+  connector: typeof connector;
   copies: typeof copies;
   crons: typeof crons;
+  http: typeof http;
   launches: typeof launches;
   "lib/agents": typeof lib_agents;
   "lib/agentsFeed": typeof lib_agentsFeed;
   "lib/agentsSettings": typeof lib_agentsSettings;
   "lib/claim": typeof lib_claim;
+  "lib/connector": typeof lib_connector;
   "lib/launch": typeof lib_launch;
   "lib/live": typeof lib_live;
   "lib/market": typeof lib_market;
+  "lib/mcp": typeof lib_mcp;
   "lib/quantum": typeof lib_quantum;
   "lib/stats": typeof lib_stats;
   "lib/tournament": typeof lib_tournament;

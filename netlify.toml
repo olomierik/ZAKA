@@ -45,6 +45,13 @@
   status = 301
   force = true
 
+# People's own AI apps reach their agents here (convex/connector.ts).
+[[redirects]]
+  from = "/mcp"
+  to = "https://valiant-dodo-986.convex.site/mcp"
+  status = 200
+  force = true
+
 # The old app's API paths, and code files from an old build: a plain 404, not the app's HTML.
 [[redirects]]
   from = "/api/*"

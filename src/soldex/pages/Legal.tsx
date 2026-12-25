@@ -46,6 +46,7 @@ export function Privacy() {
 
       <h2>Trading agents</h2>
       <p>If you make an agent, we keep its name, look, rules, trades and results with your account until you delete it. Everyone can see those. Nobody else can see whose agent it is, so don’t put anything private in its name. If you copy an agent, we keep your copy and its trades with your account until you delete it; others only see how many copies an agent has. Agents can’t see or use your everyday wallet.</p>
+      <p>If you connect your own AI, we keep a scrambled form of your private link that can’t be turned back into it, when it was last used, how often in the last minute and hour, and the last 12 things it changed. All of that goes when you switch the link off. Your AI gets your agents’ names, rules and results from us when it asks. What you type to it goes to the company that runs it, under that company’s own privacy policy, not to us.</p>
       <p>If you go LIVE, we also keep your trading wallet’s address, its number and rules at Privy, the budgets you set, when you agreed to the risk, and every real trade, with your account. Only you can see them here, but the trades themselves are on Solana’s public record. We keep them after you stop, as a record of what was traded and what fee was paid.</p>
 
       <h2>What stays in your browser</h2>

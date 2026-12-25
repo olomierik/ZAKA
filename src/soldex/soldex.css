@@ -448,6 +448,38 @@ ul.terms { color: var(--soft); }
 .wallet-tabs a { padding: 13px 0; white-space: nowrap; color: var(--mute); font-weight: 550; border-bottom: 2px solid transparent; }
 .wallet-tabs a:hover { color: var(--text); }
 .wallet-tabs a.active { color: var(--text); border-color: var(--sun); }
+/* Connecting a person's own AI: their link first, then the steps, with what it may do beside them. */
+.connect { display: grid; align-content: start; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 44px 64px; width: 100%; max-width: 1080px; margin: 0 auto; padding: 40px var(--pad) 72px; }
+.connect > header { grid-column: 1 / -1; display: grid; gap: 14px; }
+.connect h1 { max-width: 16ch; font-size: clamp(30px, 4.4vw, 52px); font-weight: 750; font-stretch: 118%; line-height: 1.02; letter-spacing: -.02em; }
+.connect h2 { font-size: 22px; }
+.connect h3 { margin: 10px 0 0; font-size: 15px; }
+.connect ul, .connect ol { margin: 0; }
+.connect section a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.connect > header p { max-width: 60ch; color: var(--soft); font-size: 16px; }
+.connect section { display: grid; align-content: start; justify-items: start; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.connect section p, .connect li { max-width: 60ch; color: var(--soft); }
+.connect section b { color: var(--text); }
+.connect-link { grid-column: 1; }
+.connect-apps { grid-column: 1; }
+.connect-can { grid-column: 2; grid-row: 2 / span 2; }
+.connect-url { display: grid; gap: 10px; justify-items: start; width: 100%; }
+.connect-url code { width: 100%; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); font-size: 14px; overflow-wrap: anywhere; user-select: all; }
+.connect-do, .connect-sure { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.connect-sure p { flex: 1 1 100%; }
+.connect-did { display: grid; width: 100%; padding: 0; list-style: none; }
+.connect-did li { display: flex; justify-content: space-between; gap: 16px; max-width: none; padding: 10px 0; border-top: 1px solid var(--line); }
+.connect-did span { min-width: 0; overflow-wrap: anywhere; }
+.connect-did small { flex: none; color: var(--mute); }
+.connect ol { display: grid; gap: 8px; padding-left: 20px; list-style: decimal; }
+.connect-can ul { display: grid; gap: 8px; padding-left: 18px; list-style: disc; }
+.connect-can .can li::marker { color: var(--up); }
+.connect-can .cannot li::marker { color: var(--mute); }
+.connect-say { display: grid; gap: 8px; padding: 0; list-style: none; }
+@media (max-width: 860px) {
+  .connect { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-top: 28px; }
+  .connect-can { grid-column: 1; grid-row: auto; }
+}
 .backup { display: grid; justify-items: start; gap: 16px; width: min(680px, 100%); margin: 0 auto; padding: 40px var(--pad) 72px; }
 .backup h1 { font-size: clamp(28px, 4vw, 40px); }
 .backup h2 { margin-top: 20px; font-size: 22px; }

@@ -49,6 +49,8 @@ export type Settings = Exits & {
   maxOpen: number
 }
 
+/** Agents one person may have. */
+export const PER_PERSON = 3
 /** Pretend dollars an agent may start with. SOLSENSE's own start with the smallest, like most people would. */
 export const STARTS = [10, 50, 100] as const
 
