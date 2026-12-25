@@ -27,6 +27,7 @@ const Withdraw = lazy(() => import('./pages/Withdraw').then(m => ({ default: m.W
 const Quantum = lazy(() => import('./pages/Quantum').then(m => ({ default: m.Quantum })))
 const Receive = lazy(() => import('./pages/SenseWallet').then(m => ({ default: m.Receive })))
 const Swap = lazy(() => import('./pages/SenseWallet').then(m => ({ default: m.Swap })))
+const Backup = lazy(() => import('./pages/Backup').then(m => ({ default: m.Backup })))
 const Bridge = lazy(() => import('./pages/Bridge').then(m => ({ default: m.Bridge })))
 const Agents = lazy(() => import('./pages/Agents').then(m => ({ default: m.Agents })))
 const Agent = lazy(() => import('./pages/Agent').then(m => ({ default: m.Agent })))
@@ -79,6 +80,7 @@ function Shell() {
         <Route path="/wallet/receive" element={<Suspense fallback={<TokenWait />}><Receive /></Suspense>} />
         <Route path="/wallet/swap" element={<Suspense fallback={<TokenWait />}><Swap /></Suspense>} />
         <Route path="/wallet/bridge" element={<Suspense fallback={<TokenWait />}><Bridge /></Suspense>} />
+        <Route path="/wallet/backup" element={<Suspense fallback={<TokenWait />}><Backup /></Suspense>} />
         <Route path="/quantum" element={<Suspense fallback={<TokenWait />}><Quantum /></Suspense>} />
         <Route path="/watchlist" element={<Watchlist />} />
         <Route path="/token/:mint" element={<Suspense fallback={<TokenWait />}><Token /></Suspense>} />

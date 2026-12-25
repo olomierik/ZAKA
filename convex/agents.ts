@@ -6,11 +6,12 @@ import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from './_generated/server'
 import {
-  buyPrice, costOf, DRIFT, END_WORDS, hold, learn, LIMITS, NETWORK_FEE, PROFIT_FEE, proof, refuse, replay, safeSettings, score, sellPrice, shouldEnd, sizeOf, STARTS, upOf,
+  buyPrice, costOf, DRIFT, END_WORDS, hold, learn, LIMITS, NETWORK_FEE, proof, refuse, replay, safeSettings, score, sellPrice, settle, shouldEnd, sizeOf, SMALLEST, STARTS, upOf,
   STRATEGIES, STRATEGY_NAMES, type Settings, type Snap,
 } from './lib/agents'
 import { DEFAULTS } from './lib/agentsSettings'
 import { cleanName, pathOf, snapsOf, solPriceOf, type Seen } from './lib/agentsFeed'
+import { letGo } from './copies'
 import { jupiter } from './launches'
 import { isAddress } from './lib/market'
 import { dexPairs, getGecko } from './market'
@@ -18,8 +19,6 @@ import { agentSettings, signalFields } from './schema'
 
 /** SOL that agents made before there was a choice began with. */
 const OLD_START = 10
-/** The smallest trade, in SOL. */
-const SMALLEST = 0.01
 const gainOf = (a: { worth: number; start?: number }) => (a.worth / (a.start ?? OLD_START) - 1) * 100
 const HOUSE = 'house'
 /** Agents one person may have, and how many may run at once altogether, so a minute's work always fits in a minute. */
@@ -140,6 +139,7 @@ export const tick = internalMutation({
           await ctx.db.patch(t._id, { state: 'open', paid, units: t.sol / paid, best: price, price, seenAt: now, openedAt: now, poolThen: coin.liquidity, liquidity: coin.liquidity, marketCap: coin.marketCap })
           worth.set(agent._id, (worth.get(agent._id) ?? 0) + (t.sol / paid) * sellPrice(price, cost))
           today.buys++
+          if (agent.copiers) await ctx.scheduler.runAfter(0, internal.copies.opened, { trade: t._id, price, liquidity: coin.liquidity, marketCap: coin.marketCap, solUsd: a.solUsd })
           await saidFor(agent, ctx, now, 'trader', `Bought for ${t.sol.toFixed(3)} SOL`, about)
         } else {
           agent.cash += t.sol + NETWORK_FEE
@@ -151,17 +151,16 @@ export const tick = internalMutation({
       // No price this minute: nothing is sold at an old one. It waits, up to LOST.
       if (!coin && !lost) { worth.set(agent._id, (worth.get(agent._id) ?? 0) + t.units * sellPrice(price, cost)); continue }
       if (t.state === 'selling' || lost) {
-        const got = Math.max(0, t.units * sellPrice(price, cost) - NETWORK_FEE)
-        const profit = got - t.sol - NETWORK_FEE
-        const fee = profit > 0 ? (profit * PROFIT_FEE) / 100 : 0
-        const kept = profit - fee, ended = lost ? 'pool' : t.ended ?? 'time'
+        const { got, fee, kept, won } = settle(t.sol, t.units, price, cost), ended = lost ? 'pool' : t.ended ?? 'time'
+        // Someone may have stopped copying since the buy, so this doesn't look at who copies now.
+        await ctx.scheduler.runAfter(0, internal.copies.closed, { trade: t._id, ended, price, liquidity: coin?.liquidity ?? t.liquidity, marketCap: coin?.marketCap ?? t.marketCap, solUsd: a.solUsd })
         await ctx.db.patch(t._id, { state: 'closed', ended, price, got: round(got), fee: round(fee), profit: round(kept), percent: round((kept / t.sol) * 100, 2), closedAt: now, best: Math.max(t.best, price) })
         agent.cash += got - fee
         agent.trades++
         agent.profit += kept
         agent.fees += fee
         fees += fee
-        if (profit > 0) { agent.won++; agent.losses = 0 } else { agent.losses++; agent.lastLossAt = now }
+        if (won) { agent.won++; agent.losses = 0 } else { agent.losses++; agent.lastLossAt = now }
         agent.recent = [...agent.recent.filter(r => r.mint !== t.mint && now - r.at < LIMITS.again * MIN), { mint: t.mint, at: now }].slice(-30)
         closed.add(agent._id)
         today.sells++
@@ -359,6 +358,7 @@ const blank = (owner: string, name: string, face: number, settings: Settings, le
   }
 }
 async function erase(ctx: MutationCtx, id: Id<'agents'>) {
+  await letGo(ctx, id)
   for (const t of await ctx.db.query('agentTrades').withIndex('by_agent_at', q => q.eq('agent', id)).take(1_000)) await ctx.db.delete(t._id)
   const curve = await ctx.db.query('agentCurves').withIndex('by_agent', q => q.eq('agent', id)).unique()
   if (curve) await ctx.db.delete(curve._id)
@@ -368,7 +368,7 @@ async function erase(ctx: MutationCtx, id: Id<'agents'>) {
 // ── What the page shows ──────────────────────────────────────────────
 
 const card = (a: Doc<'agents'>) => ({
-  id: a._id, name: a.name, face: a.face, house: a.owner === HOUSE, strategy: a.settings.strategy, running: a.running, stopped: a.stopped, worth: a.worth, start: a.start ?? OLD_START, gain: gainOf(a), trades: a.trades, won: a.won, profit: a.profit, fees: a.fees, version: a.version, createdAt: a.createdAt,
+  id: a._id, name: a.name, face: a.face, house: a.owner === HOUSE, strategy: a.settings.strategy, running: a.running, stopped: a.stopped, worth: a.worth, start: a.start ?? OLD_START, gain: gainOf(a), trades: a.trades, won: a.won, profit: a.profit, fees: a.fees, copiers: a.copiers ?? 0, version: a.version, createdAt: a.createdAt,
 })
 const tradeCard = (t: Doc<'agentTrades'>) => ({
   id: t._id, mint: t.mint, symbol: t.symbol, icon: t.icon, why: t.why, score: t.score, state: t.state, at: t.at, sol: t.sol, ended: t.ended, closedAt: t.closedAt, profit: t.profit, percent: t.percent,

@@ -189,7 +189,12 @@ someone who arrives on the landing page, and never on other pages.
 
 - **A wallet for people without one:** signing in by email makes a Solana wallet. Privy keeps its key; SOLSENSE never sees
   it. Trades from it are meant to need no pop-up, but the Privy app's own setting can still ask. To move coins out, people
-  use Withdraw, or export the key (within five minutes of signing in).
+  use Withdraw, or export the key.
+- **Backup (/wallet/backup, `pages/Backup.tsx`):** shows the key in Privy's own window, within five minutes of signing in.
+  Someone with an older session presses **Confirm it's you**: it signs them out and asks Privy for the same email again
+  (`signInAgain`). Until 2026-12-25 the export button was in the account window, refused older sessions with a message at the
+  very bottom, and said nothing when Privy's window failed. The page also says how to get back in, and links another wallet
+  as a second way in, for someone who loses their email.
 - **Settings are in Privy's dashboard,** app SOLSENSE, `cmy1c5s7k011v0hjyoz2px0nf`, in the owner's `privex` team (made on 2026-12-24;
   ARCDEX's app was under another Privy login): sign-in methods, allowed
   sites and the app's name. Solana wallet sign-in must be on there, or Privy refuses every wallet with a 403. A new domain
@@ -323,6 +328,12 @@ trade is anywhere in this code.
   fee included. SOLSENSE's 5% comes off after.
 - **$10 wallets:** agents start with 10, 50 or 100 pretend dollars of SOL (`STARTS`, `agents.start`), 20% a trade. Results and the
   ranking are in percent (`agents.gain`). Agents from before that have no `start` and began with 10 SOL.
+- **Copying (`convex/copies.ts`):** anyone can copy an agent into their own pretend wallet of 10, 50 or 100 dollars. When the
+  agent's buy fills or it sells, `agents.tick` schedules `copies.opened` / `copies.closed`, and every copy makes the same trade
+  at that price, with the same share of its own money. All copies together put in at most 1% of the pool (`CROWD`) and pay for the
+  push of everyone's order. 5% of each winning trade's profit is kept (`settle`), nothing of a loss. A copy down 30% from its best
+  stops; stopping never sells, it only takes no new trades; when an agent is deleted its copies sell and stop. Five copies a
+  person, 300 an agent. Pretend like the rest: with real money, the 5% would go to SOLSENSE's fee wallet.
 - **Learning:** every signal is kept, traded or not, with the coin's next three hours (`readCalls`). Daily, `review` tries other
   stops, holds and scores on the older 60% of them and keeps one only if it also wins on the newer 40%. It never changes the
   target or the size.

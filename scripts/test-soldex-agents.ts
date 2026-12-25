@@ -1,7 +1,7 @@
 // The trading agents' rules, offline: what's refused, what's scored, how trades fill and end, the limits, and the learning.
 //   bun scripts/test-soldex-agents.ts
 import {
-  buyPrice, costOf, hold, learn, LIMITS, marks, neighbours, NETWORK_FEE, PASS, passes, poolFee, proof, refuse, replay, safeSettings, score, sellPrice, shouldEnd, sizeOf, STARTS, upOf, type Lesson, type Purse, type Settings, type Snap,
+  buyPrice, copySizes, costOf, CROWD, hold, learn, LIMITS, marks, neighbours, NETWORK_FEE, PASS, passes, poolFee, proof, refuse, replay, safeSettings, score, sellPrice, settle, shouldEnd, sizeOf, SMALLEST, STARTS, upOf, type Lesson, type Purse, type Settings, type Snap,
 } from '../convex/lib/agents'
 import { cleanName, pathOf, snapsOf, solPriceOf } from '../convex/lib/agentsFeed'
 import { DEFAULTS, RECORD } from '../convex/lib/agentsSettings'
@@ -86,6 +86,19 @@ for (const usd of STARTS) {
   const wild = safeSettings({ strategy: 'nope' as never, take: 9e9, stop: -5, trail: NaN, hold: Infinity, minScore: 0, size: 100, maxOpen: 50 })
   check(wild.take === LIMITS.take[1] && wild.stop === LIMITS.stop[0] && wild.trail === 0 && wild.minScore === LIMITS.minScore[0] && wild.size === LIMITS.size[1] && wild.maxOpen === LIMITS.maxOpen[1] && wild.hold === LIMITS.hold[0] && wild.strategy === 'momentum', 'no settings get past the limits')
   check(neighbours(set({ take: 200, stop: 40, hold: 180, minScore: 95 })).every(n => JSON.stringify(safeSettings(n)) === JSON.stringify(n) && n.size === DEFAULTS.rebound.size && n.take === 200), 'nor does learning, which never touches the size or the target')
+}
+
+console.log('copies')
+{
+  const s = set({ size: 20 }), two = copySizes([{ cash: 0.16, worth: 0.16 }, { cash: 1.6, worth: 1.6 }], s, 400_000, 62.5)
+  check(near(two.sizes[0], 0.032) && near(two.sizes[1], 0.32) && near(two.total, 0.352), 'each copy puts in the same share of its own money')
+  const crowd = copySizes(Array.from({ length: 300 }, () => ({ cash: 1.6, worth: 1.6 })), s, 400_000, 62.5)
+  check(crowd.total <= (400_000 * CROWD) / 62.5 + 1e-9 && crowd.sizes.every(x => x === crowd.sizes[0] && x >= SMALLEST), 'a crowd shrinks alike, to what the pool can take')
+  check(copySizes(Array.from({ length: 300 }, () => ({ cash: 0.16, worth: 0.16 })), s, 12_000, 62.5).total === 0, 'too small to be worth it: nobody trades')
+  check(copySizes([{ cash: 0.005, worth: 0.16 }, { cash: 0.02, worth: 0.16 }], s, 400_000, 62.5).sizes.every((x, i) => x <= [0.005, 0.02][i]), 'never more than the copy has')
+  const win = settle(1, 1000, 0.0012, 0), lose = settle(1, 1000, 0.0009, 0)
+  check(win.won && near(win.fee, (0.2 - 2 * NETWORK_FEE) * 0.05) && near(win.kept + win.fee, 0.2 - 2 * NETWORK_FEE), 'SOLSENSE keeps 5% of a profit')
+  check(!lose.won && lose.fee === 0 && lose.kept < 0 && settle(1, 1000, 0, 5).got === 0, 'nothing of a loss, and a dead coin brings nothing')
 }
 
 console.log('learning')

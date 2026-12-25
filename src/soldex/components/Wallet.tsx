@@ -3,7 +3,7 @@
 import { ArrowUpRight, KeyRound, LogOut, Mail, Plus, UserRound, Wallet, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { addWallet, exportKey, openAccount, pickWallet, reconnect, refused, signIn, signInBy, signOut, stopSigning, useAccount } from '../lib/account'
+import { addWallet, openAccount, pickWallet, reconnect, signIn, signInBy, signOut, stopSigning, useAccount } from '../lib/account'
 import { short } from '../lib/format'
 import { Address, Mark } from './Bits'
 
@@ -72,17 +72,9 @@ export function AccountButton() {
 export function AccountWindow() {
   const { signedIn, email, wallets, wallet, open } = useAccount()
   const box = useRef<HTMLDialogElement>(null)
-  const [error, setError] = useState('')
   useEffect(() => {
-    if (open && signedIn) { setError(''); if (!box.current?.open) box.current?.showModal() } else box.current?.close()
+    if (open && signedIn) { if (!box.current?.open) box.current?.showModal() } else box.current?.close()
   }, [open, signedIn])
-
-  const takeKey = async (address: string) => {
-    setError('')
-    // Privy's window can't draw over an open dialog, so this one closes first.
-    try { await exportKey(address, () => openAccount(false)) }
-    catch (e) { if (!refused(e)) { console.warn('key not exported', e); setError(e instanceof Error ? e.message : 'The key wasn’t exported. Try again.') } }
-  }
 
   return (
     <dialog ref={box} className="window" aria-labelledby="account-h" onClose={() => openAccount(false)} onClick={e => { if (e.target === e.currentTarget) openAccount(false) }}>
@@ -101,12 +93,7 @@ export function AccountWindow() {
                 <p>{wallet.made ? 'To start trading, send SOL to your wallet’s address on the Solana network:' : `Trading with ${wallet.name}:`}</p>
                 <Address value={wallet.address} full />
                 <Link className="btn primary wide" to="/withdraw" onClick={() => openAccount(false)}><ArrowUpRight size={16} /> Send</Link>
-                {wallet.made && (
-                  <>
-                    <button className="btn wide" onClick={() => takeKey(wallet.address)}><KeyRound size={15} /> Export private key</button>
-                    <p className="fine">The key lets you use this wallet in Phantom or another app, and keep a backup. Anyone who has it can take your coins, and SOLSENSE never sees it.</p>
-                  </>
-                )}
+                {wallets.some(w => w.made) && <Link className="btn wide" to="/wallet/backup" onClick={() => openAccount(false)}><KeyRound size={15} /> Back up or export key</Link>}
               </>
             ) : (
               <>
@@ -116,7 +103,6 @@ export function AccountWindow() {
             )}
             <button className="btn wide" onClick={addWallet}><Plus size={15} /> Add another wallet</button>
             <button className="btn wide" onClick={() => signOut().catch(e => console.warn('sign-out failed', e))}><LogOut size={15} /> Sign out</button>
-            {error && <p className="problem" role="alert">{error}</p>}
           </>
         )}
       </div>

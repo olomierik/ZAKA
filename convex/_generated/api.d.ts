@@ -10,6 +10,7 @@
 
 import type * as agents from "../agents.js";
 import type * as bridge from "../bridge.js";
+import type * as copies from "../copies.js";
 import type * as crons from "../crons.js";
 import type * as launches from "../launches.js";
 import type * as lib_agents from "../lib/agents.js";
@@ -36,6 +37,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   agents: typeof agents;
   bridge: typeof bridge;
+  copies: typeof copies;
   crons: typeof crons;
   launches: typeof launches;
   "lib/agents": typeof lib_agents;

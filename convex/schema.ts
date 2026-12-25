@@ -86,8 +86,21 @@ export default defineSchema({
     trades: v.number(), won: v.number(), profit: v.number(), fees: v.number(),
     // What it began with, in SOL (10 when absent), and how far it is from that, in percent.
     start: v.optional(v.number()), gain: v.optional(v.number()),
+    // How many people's wallets copy it now.
+    copiers: v.optional(v.number()),
     recent: v.array(v.object({ mint: v.string(), at: v.number() })), notes: v.array(v.object({ at: v.number(), text: v.string() })), createdAt: v.number(),
   }).index('by_owner', ['owner']).index('by_running', ['running']).index('by_gain', ['gain']).index('by_name', ['nameKey']),
+  // Copies of an agent (copies.ts): a person's own pretend wallet, and its share of each trade the agent made.
+  agentCopies: defineTable({
+    owner: v.string(), agent: v.id('agents'), name: v.string(), face: v.number(), running: v.boolean(), stopped: v.optional(v.string()),
+    start: v.number(), cash: v.number(), worth: v.number(), peak: v.number(), trades: v.number(), won: v.number(), profit: v.number(), fees: v.number(), createdAt: v.number(),
+  }).index('by_owner_agent', ['owner', 'agent']).index('by_agent_running', ['agent', 'running']),
+  agentCopyTrades: defineTable({
+    copy: v.id('agentCopies'), trade: v.id('agentTrades'), mint: v.string(), symbol: v.string(), icon: v.optional(v.string()), state: v.union(v.literal('open'), v.literal('closed')),
+    at: v.number(), closedAt: v.optional(v.number()), sol: v.number(), units: v.number(), paid: v.number(), price: v.number(), cost: v.number(),
+    ended: v.optional(v.union(v.literal('take'), v.literal('stop'), v.literal('trail'), v.literal('time'), v.literal('pool'))),
+    got: v.optional(v.number()), fee: v.optional(v.number()), profit: v.optional(v.number()), percent: v.optional(v.number()),
+  }).index('by_copy_state', ['copy', 'state']).index('by_trade_state', ['trade', 'state']),
   agentCurves: defineTable({ agent: v.id('agents'), points: v.array(v.object({ at: v.number(), worth: v.number() })) }).index('by_agent', ['agent']),
   agentTrades: defineTable({
     agent: v.id('agents'), mint: v.string(), symbol: v.string(), icon: v.optional(v.string()), strategy, score: v.number(), why: v.string(),

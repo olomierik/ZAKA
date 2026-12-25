@@ -94,13 +94,30 @@ export async function signOut() {
   await actions?.logout()
 }
 
+/** Resolves once `ok` is true, or after a while with whatever is true by then. */
+const until = (ok: () => boolean, ms: number) => new Promise<boolean>(done => {
+  if (ok()) { done(true); return }
+  const end = () => { clearTimeout(timer); stop(); done(ok()) }
+  const stop = subscribe(() => { if (ok()) end() })
+  const timer = setTimeout(end, ms)
+})
+/** Proves it's still them: signs out, then straight back in with the same email. */
+export async function signInAgain() {
+  const { email } = state
+  await signOut()
+  // Privy says it has signed out a moment before the page hears of it.
+  if (!(await until(() => state.ready && !state.signedIn, 8_000))) throw new Error('Signing out took too long. Try again.')
+  signInBy(email ? { by: 'email', email } : { by: 'wallet' })
+}
+
 /** Exporting a key needs a sign-in from the last five minutes, so that finding the page open isn't enough. */
 export const EXPORT_FRESH_MS = 5 * 60_000
 export const canExport = (now = Date.now()) => state.signedInAt > 0 && now >= state.signedInAt && now - state.signedInAt <= EXPORT_FRESH_MS
-export async function exportKey(address: string, opening: () => void) {
-  if (!canExport()) throw new Error('For your safety, sign out and in again first. You can then export within five minutes.')
-  opening()
-  await actions?.exportKey(address)
+/** Opens Privy's own window with the key. It's drawn by Privy's site, so nothing in SOLSENSE can read it. */
+export async function exportKey(address: string) {
+  if (!canExport()) throw new Error('Confirm it’s you first.')
+  if (!actions) throw new Error('Your wallet is still loading. Try again in a moment.')
+  await actions.exportKey(address)
 }
 /** Reconnects a wallet the account signed up with. */
 export const reconnect = () => { setAccount({ open: false }); actions?.connectWallet() }

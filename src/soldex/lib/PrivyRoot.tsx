@@ -71,8 +71,16 @@ function Bridge() {
     } }),
   })), [key])
 
+  // Signed out, then signed in, in this tab: that's fresh, even if Privy's own word for it (onComplete) never comes.
+  const wasOut = useRef(false)
   useEffect(() => {
-    setAccount({ ready, signedIn: ready && authenticated, email: user?.email?.address ?? user?.google?.email ?? '', wallets: held, ...(authenticated ? {} : { signedInAt: 0 }) })
+    if (!ready) return
+    if (!authenticated) { wasOut.current = true; setAccount({ signedInAt: 0 }) }
+    else if (wasOut.current) { wasOut.current = false; setAccount({ signedInAt: Date.now() }) }
+  }, [ready, authenticated])
+
+  useEffect(() => {
+    setAccount({ ready, signedIn: ready && authenticated, email: user?.email?.address ?? user?.google?.email ?? '', wallets: held })
   }, [ready, authenticated, user, held])
 
   const does = useRef({ login, logout, linkWallet, connectWallet, exportWallet })
@@ -83,7 +91,14 @@ function Bridge() {
       logout: () => does.current.logout(),
       linkWallet: () => does.current.linkWallet({ walletChainType: 'solana-only' }),
       connectWallet: () => does.current.connectWallet({ walletChainType: 'solana-only' }),
-      exportKey: address => does.current.exportWallet({ address }),
+      exportKey: async address => {
+        // Right after signing in, Privy may need a moment before it can open the key's window.
+        for (let i = 0; ; i++) {
+          try { return await does.current.exportWallet({ address }) }
+          catch (e) { if (i >= 5 || !/not ready/i.test(String((e as Error)?.message ?? e))) throw e }
+          await new Promise(r => setTimeout(r, 1_000))
+        }
+      },
     })
     return () => setActions(null)
   }, [])

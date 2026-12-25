@@ -9,6 +9,7 @@ import { END_WORDS, STRATEGY_NAMES, type Settings } from '../../../convex/lib/ag
 import { AgentLines, LINE_COLORS } from '../components/AgentLines'
 import { Face } from '../components/AgentFace'
 import { Change, Icon } from '../components/Bits'
+import { CopyAgent } from '../components/CopyAgent'
 import { age } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
 import { Checks, Knobs, type Proofs } from './Agents'
@@ -34,10 +35,12 @@ export function Agent() {
           <div><dt>Wallet</dt><dd>{a.worth.toFixed(3)} SOL{a.solUsd > 0 && <small> ${(a.worth * a.solUsd).toFixed(2)}</small>}</dd></div>
           <div><dt>Result</dt><dd><Change n={a.gain} /></dd></div>
           <div><dt>Trades won</dt><dd>{a.won} of {a.count}</dd></div>
+          <div><dt>Copies</dt><dd>{a.copiers}</dd></div>
           <div><dt>Fees to SOLSENSE</dt><dd>{a.fees.toFixed(4)} SOL</dd></div>
         </dl>
       </header>
       <AgentLines lines={[{ name: a.name, color: LINE_COLORS[a.strategy], points: a.points, worth: a.worth, start: a.start }]} now={Math.floor(now / 60_000) * 60_000} />
+      {!a.mine && <CopyAgent id={a.id} name={a.name} running={a.running} copiers={a.copiers} solUsd={a.solUsd} now={now} />}
       {a.mine && proof && <RealMoney proof={proof} />}
       {a.mine && <Controls id={a.id} running={a.running} learns={a.learns} settings={s} />}
       <div className="agent-cols">

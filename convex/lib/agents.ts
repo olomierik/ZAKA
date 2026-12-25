@@ -203,6 +203,27 @@ export function hold(p: Purse, s: Settings, mint: string, now: number): string |
   return null
 }
 
+/** What a sale really brings: SOLSENSE keeps its share of a profit, and nothing of a loss. */
+export function settle(sol: number, units: number, price: number, cost: number) {
+  const got = Math.max(0, units * sellPrice(price, cost) - NETWORK_FEE), profit = got - sol - NETWORK_FEE
+  const fee = profit > 0 ? (profit * PROFIT_FEE) / 100 : 0
+  return { got, fee, kept: profit - fee, won: profit > 0, percent: ((profit - fee) / sol) * 100 }
+}
+
+/** The smallest trade worth making, in SOL. */
+export const SMALLEST = 0.01
+/** All the copies of one trade together are never more than this share of what's in the coin's pool. */
+export const CROWD = 0.01
+/** What each copy puts into a trade the agent just made: the same share of its own money, all shrunk alike when the pool
+ *  can't take everyone. A copy left with less than the smallest trade sits it out (0). */
+export function copySizes(copies: { cash: number; worth: number }[], s: Settings, liquidity: number, solUsd: number): { sizes: number[]; total: number } {
+  const down = (n: number) => Math.floor(n * 1e4) / 1e4
+  const want = copies.map(c => Math.max(0, Math.min((c.worth * s.size) / 100, c.cash - NETWORK_FEE * 4)))
+  const asked = want.reduce((a, b) => a + b, 0), most = (liquidity * CROWD) / solUsd, fit = asked > most ? most / asked : 1
+  const sizes = want.map(n => { const x = down(n * fit); return x >= SMALLEST ? x : 0 })
+  return { sizes, total: sizes.reduce((a, b) => a + b, 0) }
+}
+
 /** SOL to put in: the agent's share of its money, never more than it has or than the pool can take quietly. */
 export function sizeOf(p: Purse, s: Settings, liquidity: number, solUsd: number): number {
   const most = (liquidity * LIMITS.poolShare) / solUsd

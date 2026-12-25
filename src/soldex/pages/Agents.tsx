@@ -11,6 +11,7 @@ import { DEFAULTS, RECORD, TESTED_ON } from '../../../convex/lib/agentsSettings'
 import { AgentLines, LINE_COLORS } from '../components/AgentLines'
 import { Bot, CREW, Face, type Who } from '../components/AgentFace'
 import { Change, Icon } from '../components/Bits'
+import { MyCopies, StartWith } from '../components/CopyAgent'
 import { signIn, useAccount } from '../lib/account'
 import { age, percent } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
@@ -229,13 +230,15 @@ function Ranking({ board }: { board?: Board }) {
   return (
     <section className="ranking" aria-labelledby="ranking">
       <h2 id="ranking">Best agents</h2>
-      <p>Ranked by how far each wallet is from its start, so a $10 agent can beat a $100 one. If enough of them make a steady profit, they’ll meet in a tournament.</p>
+      <p>Copy any of them and your own pretend wallet makes the same trades. Ranked by how far each one is from its start, so a $10 agent can beat a $100 one. If enough of them make a steady profit, they’ll meet in a tournament.</p>
+      <MyCopies />
       {!board ? <p className="note" role="status">Loading the ranking…</p> : (
         <div className="table-wrap"><table className="agents-table">
-          <thead><tr><th scope="col">Place</th><th scope="col">Agent</th><th scope="col">Strategy</th><th scope="col">Result</th><th scope="col">Trades</th><th scope="col">Won</th></tr></thead>
+          <thead><tr><th scope="col">Place</th><th scope="col">Agent</th><th scope="col">Strategy</th><th scope="col">Result</th><th scope="col">Trades</th><th scope="col">Won</th><th scope="col">Copies</th><th scope="col"><span className="sr">Copy it</span></th></tr></thead>
           <tbody>{board.best.map((a, i) => (
             <tr key={a.id}><td>{i + 1}</td><th scope="row"><Link to={`/agents/${a.id}`}><Face n={a.face} size={30} />{a.name}{a.house && <small>SOLSENSE</small>}{!a.running && <small>Stopped</small>}</Link></th>
-              <td>{STRATEGY_NAMES[a.strategy]}</td><td><Change n={a.gain} /></td><td>{a.trades}</td><td>{a.trades ? `${Math.round((a.won / a.trades) * 100)}%` : '–'}</td></tr>
+              <td>{STRATEGY_NAMES[a.strategy]}</td><td><Change n={a.gain} /></td><td>{a.trades}</td><td>{a.trades ? `${Math.round((a.won / a.trades) * 100)}%` : '–'}</td>
+              <td>{a.copiers}</td><td>{a.running && <Link className="btn small" to={`/agents/${a.id}#copy`} aria-label={`Copy ${a.name}`}>Copy</Link>}</td></tr>
           ))}</tbody>
         </table></div>
       )}
@@ -306,10 +309,7 @@ function Make() {
             </label>
           ))}
         </fieldset>
-        <fieldset className="starts">
-          <legend>Starts with</legend>
-          {STARTS.map(n => <label key={n} className={usd === n ? 'on' : ''}><input type="radio" name="usd" checked={usd === n} onChange={() => setUsd(n)} />${n}</label>)}
-        </fieldset>
+        <StartWith value={usd} onChange={setUsd} name="usd" />
         <details><summary>Change its rules</summary><Knobs value={settings} onChange={setSettings} /></details>
         <label className="tick"><input type="checkbox" checked={learns} onChange={e => setLearns(e.target.checked)} /><span><b>Let it learn.</b> Once a day it may change when it sells, if that did better on newer signals. Your profit target stays yours.</span></label>
         {problem && <p className="problem" role="alert">{problem}</p>}
