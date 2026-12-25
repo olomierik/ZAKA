@@ -38,10 +38,11 @@ jobs:
           curl -sSfL https://release.anza.xyz/v3.0.13/install -o "$RUNNER_TEMP/install.sh"
           "$RUNNER_TEMP/noted" tools sh "$RUNNER_TEMP/install.sh"
           echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      # Networks have stopped taking new programs in the older formats (v0 to v2): devnet refused one on 2026-12-25.
       - name: Compile
         working-directory: programs/vault
         run: |
-          "$RUNNER_TEMP/noted" compile cargo build-sbf
+          "$RUNNER_TEMP/noted" compile cargo build-sbf --tools-version v1.59 --arch v3
           "$RUNNER_TEMP/noted" program sha256sum target/deploy/solsense_vault.so
       - name: The compiled program, as notes
         working-directory: programs/vault
@@ -51,7 +52,7 @@ jobs:
       - name: Packages
         run: |
           "$RUNNER_TEMP/noted" packages bun install --frozen-lockfile
-          "$RUNNER_TEMP/noted" litesvm bun add --no-save litesvm@0.3.3
+          "$RUNNER_TEMP/noted" litesvm bun add --no-save litesvm@0.8.0
       - name: The signer, against the standard's example
         run: '"$RUNNER_TEMP/noted" signer bun scripts/test-soldex-vault.ts'
       - name: Attack it
