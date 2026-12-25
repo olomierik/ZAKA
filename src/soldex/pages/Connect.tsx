@@ -1,7 +1,7 @@
 // Linking a person's own AI to their agents: the private link, how to add it to their app, and what the AI did with it.
 import { useMutation, useQuery } from 'convex/react'
 import { Check, Copy, Link2, Power, RefreshCw } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import { PER_PERSON } from '../../../convex/lib/agents'
@@ -42,7 +42,12 @@ const APPS = {
 export function Connect() {
   useTitle('Connect your AI | SOLSENSE')
   const { signedIn, synced } = useAccount()
-  const link = useQuery(api.connector.mine, synced ? {} : 'skip')
+  const now = useQuery(api.connector.mine, synced ? {} : 'skip')
+  // A dropped connection shows what was there before, so a link that's only shown once doesn't vanish before it's copied.
+  const last = useRef<typeof now>(undefined)
+  if (!signedIn) last.current = undefined
+  else if (now !== undefined) last.current = now
+  const link = last.current
   return (
     <main className="connect">
       <header>

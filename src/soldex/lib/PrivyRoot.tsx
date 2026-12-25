@@ -5,6 +5,7 @@ import { defaultSolanaRpcsPlugin, toSolanaWalletConnectors, useCreateWallet, use
 import { useEffect, useMemo, useRef } from 'react'
 import { PRIVY_APP_ID, setAccount, setActions, type Held } from './account'
 import { client } from './session'
+import { staySignedIn } from './staySignedIn'
 
 const CONFIG: PrivyClientConfig = {
   appearance: {
@@ -114,7 +115,7 @@ function Bridge() {
   useEffect(() => {
     if (!ready || !client) return
     if (!authenticated) { client.clearAuth(); setAccount({ synced: false }); return }
-    client.setAuth(() => token.current(), synced => setAccount({ synced }))
+    return staySignedIn(client, () => token.current(), synced => setAccount({ synced }))
   }, [ready, authenticated, user?.id])
 
   return null

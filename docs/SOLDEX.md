@@ -187,6 +187,8 @@ bun run dev
 Since 2026-12-24, Privy does both: one **Sign in** button, by email or with a Solana wallet. It opens by itself once for
 someone who arrives on the landing page, and never on other pages.
 
+- **Staying signed in (`src/soldex/lib/staySignedIn.ts`):** Convex gives up for good after one missing token, for example when a computer wakes without internet. This asks
+  Privy again until there is one, at once when the page or the connection comes back. Test: `bun scripts/test-soldex-signin.ts`.
 - **A wallet for people without one:** signing in by email makes a Solana wallet. Privy keeps its key; SOLSENSE never sees
   it. Trades from it are meant to need no pop-up, but the Privy app's own setting can still ask. To move coins out, people
   use Withdraw, or export the key.
