@@ -1,0 +1,32 @@
+# Compiles the quantum-safe vault program and attacks it in a local Solana. It deploys nothing and holds no keys.
+name: Vault
+
+on:
+  push:
+    paths: ['programs/vault/**', 'src/soldex/lib/vault.ts', '.github/workflows/vault.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  vault:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+      - name: Solana's build tools
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/v4.5.2/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - name: Compile
+        working-directory: programs/vault
+        run: cargo build-sbf
+      - name: Attack it
+        run: |
+          bun install --frozen-lockfile
+          bun add --no-save litesvm@0.3.3
+          bun scripts/test-soldex-vault.ts
+          bun programs/vault/test/attack.ts programs/vault/target/deploy/solsense_vault.so
