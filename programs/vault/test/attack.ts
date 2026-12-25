@@ -2,8 +2,24 @@
 //   cargo build-sbf && bun test/attack.ts target/deploy/solsense_vault.so      (Linux; .github/workflows/vault.yml)
 import { Buffer } from 'buffer'
 import { ComputeBudgetProgram, Keypair, PublicKey, TransactionMessage, VersionedTransaction, type TransactionInstruction } from '@solana/web3.js'
-import { FailedTransactionMetadata, LiteSVM } from 'litesvm'
+import { FailedTransactionMetadata, LiteSVM as Newest } from 'litesvm'
 import { actIx, createIx, KEYS, newVaultKey, readVault, SPENDS, vaultAddress, type Action, type VaultKey } from '../../../src/soldex/lib/vault'
+
+/** The newest litesvm takes plain addresses and bytes; this keeps the tests in web3.js's words. */
+class LiteSVM {
+  private s = new Newest() as any
+  addProgramFromFile(id: PublicKey, path: string) { this.s.addProgramFromFile(id.toBase58(), path) }
+  getClock() { return this.s.getClock() }
+  setClock(c: unknown) { this.s.setClock(c) }
+  airdrop(to: PublicKey, n: bigint) { const r = this.s.airdrop(to.toBase58(), n); if (!r || r instanceof FailedTransactionMetadata) throw new Error('no test coins: ' + r) }
+  getBalance(at: PublicKey): bigint | null { return this.s.getBalance(at.toBase58()) }
+  expireBlockhash() { this.s.expireBlockhash() }
+  latestBlockhash(): string { return this.s.latestBlockhash() }
+  minimumBalanceForRentExemption(n: bigint): bigint { return this.s.minimumBalanceForRentExemption(n) }
+  sendTransaction(tx: VersionedTransaction) { return this.s.sendTransaction({ messageBytes: tx.message.serialize(), signatures: Object.fromEntries(tx.signatures.map((x, i) => [tx.message.staticAccountKeys[i].toBase58(), x])) }) }
+  getAccount(at: PublicKey): { data: Uint8Array; lamports: bigint; owner: PublicKey } | null { const a = this.s.getAccount(at.toBase58()); return a?.exists ? { data: Uint8Array.from(a.data), lamports: a.lamports, owner: new PublicKey(a.programAddress) } : null }
+  setAccount(at: PublicKey, a: { data: Uint8Array; lamports: bigint | number; owner: PublicKey }) { this.s.setAccount({ address: at.toBase58(), data: Uint8Array.from(a.data), lamports: BigInt(a.lamports), programAddress: a.owner.toBase58(), executable: false, space: BigInt(a.data.length) }) }
+}
 
 let fails = 0
 const check = (ok: boolean, msg: string, more = '') => { if (!ok) fails++; console.log(ok ? '  ✓' : '  ✗', msg, ok ? '' : more) }
@@ -23,7 +39,7 @@ function run(ixs: TransactionInstruction[], payer = thief): Ran {
   const tx = new VersionedTransaction(new TransactionMessage({ payerKey: payer.publicKey, recentBlockhash: svm.latestBlockhash(), instructions: [ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs] }).compileToV0Message())
   tx.sign([payer])
   const size = tx.serialize().length, r = svm.sendTransaction(tx)
-  return r instanceof FailedTransactionMetadata ? { ok: false, why: r.err().toString() + ' ' + r.meta().logs().slice(-2).join(' | '), units: r.meta().computeUnitsConsumed(), size } : { ok: true, why: '', units: r.computeUnitsConsumed(), size }
+  return r instanceof FailedTransactionMetadata ? { ok: false, why: String(r.err()) + ' ' + r.meta().logs().slice(-2).join(' | '), units: r.meta().computeUnitsConsumed(), size } : { ok: true, why: '', units: r.computeUnitsConsumed(), size }
 }
 const error = (r: Ran, code: number) => !r.ok && (r.why.includes(`0x${code.toString(16)}`) || r.why.includes(String(code)))
 const W = { signature: 100, used: 101, expired: 102, onlyChange: 103, sameKey: 104, tooMuch: 105, made: 106, self: 107 }
@@ -97,7 +113,7 @@ const first = await actIx(program, a.at, a.key, 0, send)
 console.log('sending coins')
 for (const [name, owner] of [['ordinary', 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'], ['Token-2022', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']] as const) {
   const token = new PublicKey(owner), v = await make(SOL), mint = Keypair.generate().publicKey, other = Keypair.generate().publicKey, source = Keypair.generate().publicKey, to = Keypair.generate().publicKey, theirs = Keypair.generate().publicKey
-  const put = (at: PublicKey, data: Buffer, by = token) => svm.setAccount(at, { lamports: 10_000_000, data, owner: by, executable: false, rentEpoch: 0 })
+  const put = (at: PublicKey, data: Buffer, by = token) => svm.setAccount(at, { lamports: 10_000_000, data, owner: by })
   const mintData = Buffer.alloc(82); mintData.writeBigUInt64LE(1_000_000n, 36); mintData[44] = 6; mintData[45] = 1
   const holding = (m: PublicKey, who: PublicKey, n: bigint) => { const d = Buffer.alloc(165); d.set(m.toBytes(), 0); d.set(who.toBytes(), 32); d.writeBigUInt64LE(n, 64); d[108] = 1; return d }
   put(mint, mintData); put(other, mintData); put(source, holding(mint, v.at, 900n)); put(to, holding(mint, friend, 0n)); put(theirs, holding(mint, thief.publicKey, 0n))

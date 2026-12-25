@@ -52,7 +52,7 @@ jobs:
       - name: Packages
         run: |
           "$RUNNER_TEMP/noted" packages bun install --frozen-lockfile
-          "$RUNNER_TEMP/noted" litesvm bun add --no-save litesvm@0.8.0
+          "$RUNNER_TEMP/noted" litesvm bun add --no-save litesvm@1.6.5
       - name: The signer, against the standard's example
         run: '"$RUNNER_TEMP/noted" signer bun scripts/test-soldex-vault.ts'
       - name: Attack it
