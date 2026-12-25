@@ -42,7 +42,7 @@ jobs:
       - name: Compile
         working-directory: programs/vault
         run: |
-          "$RUNNER_TEMP/noted" compile cargo build-sbf --tools-version v1.59 --arch v3
+          "$RUNNER_TEMP/noted" compile cargo build-sbf --tools-version v1.59 --arch v3 -- --locked
           "$RUNNER_TEMP/noted" program sha256sum target/deploy/solsense_vault.so
       - name: The compiled program, as notes
         working-directory: programs/vault
@@ -57,3 +57,5 @@ jobs:
         run: '"$RUNNER_TEMP/noted" signer bun scripts/test-soldex-vault.ts'
       - name: Attack it
         run: '"$RUNNER_TEMP/noted" attack bun programs/vault/test/attack.ts programs/vault/target/deploy/solsense_vault.so'
+      - name: Plant bugs, and see that the attacks notice each one
+        run: '"$RUNNER_TEMP/noted" planted bun programs/vault/test/planted.ts'

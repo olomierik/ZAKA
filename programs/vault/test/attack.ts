@@ -125,6 +125,10 @@ for (const [name, owner] of [['ordinary', 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss62
   const r = seen(run([ix]))
   check(r.ok && held(source) === 500n && held(to) === 400n && state(v.at)?.next === 1, `${name}: the genuine one works`, r.why)
   check(!run([await actIx(program, v.at, v.key, 1, { ...act, amount: 501n })]).ok && state(v.at)?.next === 1 && held(source) === 500n, `${name}: more than it holds is refused, and nothing changes`)
+  check(error(run([await actIx(program, v.at, v.key, 1, { ...act, to: source })]), W.self), `${name}: sending it to where it already is is refused`)
+  // Signed for the right accounts, but the account it's taken from is somebody else's.
+  const notOurs = await actIx(program, v.at, v.key, 1, { ...act, source: theirs, amount: 0n })
+  check(!run([notOurs]).ok && state(v.at)?.next === 1, `${name}: it can’t reach into another person’s account`)
 }
 
 console.log('changing the key')
