@@ -128,6 +128,8 @@ export function Landing() {
           <p>{BUYBACK_PERCENT}% of the fees SOLSENSE collects goes to buying SENSE and burning it, which takes those coins out of supply for good. Today the fees come from <Link className="link" to="/claim">SOL Finder</Link>. We buy and burn by hand.</p>
           {official ? (
             <p>This is the only official address. Check it character by character before you buy.</p>
+          ) : official === undefined ? (
+            <p role="status">Loading the official address…</p>
           ) : (
             <p>The address isn’t published yet. When it is, it will appear here. Until then, any coin using the SENSE or SOLSENSE name is not ours.</p>
           )}
