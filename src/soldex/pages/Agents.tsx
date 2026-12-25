@@ -6,8 +6,8 @@ import { ArrowRight, Check, Dices } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
-import { LIMITS, PASS, PROFIT_FEE, STARTS, STRATEGIES, STRATEGY_NAMES, type Plan, type Settings } from '../../../convex/lib/agents'
-import { DEFAULTS, RECORD, TESTED_ON } from '../../../convex/lib/agentsSettings'
+import { FEW, LIMITS, PASS, PROFIT_FEE, STARTS, STRATEGIES, STRATEGY_NAMES, type Plan, type Settings } from '../../../convex/lib/agents'
+import { DEFAULTS, RECORD, SLOW, TESTED_ON } from '../../../convex/lib/agentsSettings'
 import { AgentLines, LINE_COLORS } from '../components/AgentLines'
 import { Bot, CREW, Face, type Who } from '../components/AgentFace'
 import { Change, Icon } from '../components/Bits'
@@ -53,7 +53,7 @@ export function Agents() {
         <Feed log={room?.log} now={now} />
       </div>
       <Proof board={board} />
-      <Ranking board={board} live={live} />
+      <Ranking board={board} live={live} now={now} />
       <Make />
     </main>
   )
@@ -239,24 +239,26 @@ function Proof({ board }: { board?: Board }) {
           <thead><tr><th scope="col">Strategy</th><th scope="col">Trades</th><th scope="col">Won</th><th scope="col">Average trade</th></tr></thead>
           <tbody>{STRATEGIES.map(s => <tr key={s}><th scope="row"><i style={{ background: LINE_COLORS[s] }} />{STRATEGY_NAMES[s]}</th><td>{RECORD[s].trades}</td><td>{RECORD[s].won}%</td><td><Change n={RECORD[s].percent} /></td></tr>)}</tbody>
         </table>
+        <p>We tested slower rules too, on hourly prices of {SLOW.coins} bigger Solana coins since {SLOW.since}: buying breakouts, dips, crashes and steady climbs, and holding for days. We tried {SLOW.rules} of them. The ones that did best up to March 2025 all lost or only broke even after it, counted in SOL and after costs, so none is offered here.</p>
         <p className="fine">Trades from <a className="link" href="https://huggingface.co/datasets/pumpdatafun/pump-fun-trades-sample" target="_blank" rel="noopener noreferrer">pumpdata.fun’s free day</a>, CC BY 4.0. Settings were picked on half the coins and judged on the other half, except Quick scalp’s, which count both.</p>
       </details>
     </section>
   )
 }
 
-function Ranking({ board, live }: { board?: Board; live: boolean }) {
+function Ranking({ board, live, now }: { board?: Board; live: boolean; now: number }) {
   return (
     <section className="ranking" aria-labelledby="ranking">
       <h2 id="ranking">Best agents</h2>
-      <p>{live ? 'Go LIVE with any of them and your trading wallet makes the same trades with real SOL. These results are from simulation.' : 'Copy any of them and your own wallet makes the same trades, with pretend money.'} Ranked by how far each one is from its start, so a $10 agent can beat a $100 one. If enough of them make a steady profit, they’ll meet in a tournament. Sense Luck buys coins at random. An agent that can’t stay ahead of it isn’t worth following.</p>
+      <p>{live ? 'Go LIVE with any of them and your trading wallet makes the same trades with real SOL. These results are from simulation.' : 'Copy any of them and your own wallet makes the same trades, with pretend money.'} Ranked by how far each one is from its start, so a $10 agent can beat a $100 one. If enough of them make a steady profit, they’ll meet in a tournament. Sense Luck buys coins at random. An agent that can’t stay ahead of it isn’t worth following. With fewer than {FEW} trades, any place here can be luck.</p>
       <MyCopies />
       {!board ? <p className="note" role="status">Loading the ranking…</p> : (
         <div className="table-wrap"><table className="agents-table">
-          <thead><tr><th scope="col">Place</th><th scope="col">Agent</th><th scope="col">Strategy</th><th scope="col">Result</th><th scope="col">Trades</th><th scope="col">Won</th><th scope="col">Copies</th><th scope="col"><span className="sr">Copy it</span></th></tr></thead>
+          <thead><tr><th scope="col">Place</th><th scope="col">Agent</th><th scope="col">Strategy</th><th scope="col">Result</th><th scope="col">Trades</th><th scope="col">Won</th><th scope="col">Running</th><th scope="col">Versions</th><th scope="col">Copies</th><th scope="col"><span className="sr">Copy it</span></th></tr></thead>
           <tbody>{board.best.map((a, i) => (
             <tr key={a.id}><td>{i + 1}</td><th scope="row"><Link to={`/agents/${a.id}`}><Face n={a.face} size={30} />{a.name}{a.house && <small>SOLSENSE</small>}{!a.running && <small>Stopped</small>}</Link></th>
               <td>{STRATEGY_NAMES[a.strategy]}</td><td><Change n={a.gain} /></td><td>{a.trades}</td><td>{a.trades ? `${Math.round((a.won / a.trades) * 100)}%` : '–'}</td>
+              <td>{a.running ? age(a.createdAt, now) : '–'}</td><td>{a.version}</td>
               <td>{a.strategy === 'random' ? '–' : a.copiers}</td><td>{a.running && a.strategy !== 'random' && (live ? <Link className="btn small" to={`/agents/${a.id}#live`} aria-label={`Go live with ${a.name}`}>Go LIVE</Link> : <Link className="btn small" to={`/agents/${a.id}#copy`} aria-label={`Copy ${a.name}`}>Copy</Link>)}</td></tr>
           ))}</tbody>
         </table></div>

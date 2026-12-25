@@ -89,6 +89,8 @@ export default defineSchema({
     trades: v.number(), won: v.number(), profit: v.number(), fees: v.number(),
     // What it began with, in SOL (10 when absent), and how far it is from that, in percent.
     start: v.optional(v.number()), gain: v.optional(v.number()),
+    // The most losses it has had in a row. Absent until its next trade ends, for agents from before this was kept.
+    worst: v.optional(v.number()),
     // How many people's wallets copy it now.
     copiers: v.optional(v.number()),
     // How many trading wallets follow it with real money.
@@ -161,7 +163,13 @@ export default defineSchema({
     // For each strategy: how many coins were left after each of its rules this minute, the best score, and the last coin that fit.
     fits: v.optional(v.array(agentFit)),
   }),
-  agentMemory: defineTable({ coins: v.array(v.string()), seen: v.array(v.object({ mint: v.string(), why: v.string() })) }),
+  agentMemory: defineTable({
+    coins: v.array(v.string()), seen: v.array(v.object({ mint: v.string(), why: v.string() })),
+    // Coins a signal was given for, whose price is kept until then.
+    follow: v.optional(v.array(v.object({ mint: v.string(), until: v.number() }))),
+  }),
+  // What the followed coins cost each minute, in SOL, for a few hours: how signals turned out is read from here.
+  agentPrices: defineTable({ at: v.number(), prices: v.record(v.string(), v.number()) }).index('by_at', ['at']),
   claims: defineTable({ signature: v.string(), wallet: v.string(), lamports: v.number(), fee: v.number(), accounts: v.number(), at: v.number(), own: v.boolean(), sharer: v.optional(v.string()), shared: v.optional(v.number()) })
     .index('by_signature', ['signature'])
     .index('by_wallet', ['wallet'])

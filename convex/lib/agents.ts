@@ -295,6 +295,22 @@ export function marks(percents: number[], share = 0.2): Marks {
   }
 }
 
+/** Finished trades before a result starts to say anything, and before it's worth comparing. */
+export const FEW = 30
+export const FAIR = 100
+/** The longest run of losses to expect somewhere in this many trades, when this percent of them win. A normal bad patch, not a broken strategy. */
+export function streakIn(trades: number, won: number): number {
+  if (won <= 0) return trades
+  const lose = Math.min(0.999, Math.max(0.01, 1 - won / 100)), each = -Math.log(lose)
+  return Math.min(trades, Math.max(1, Math.round((Math.log(trades * (1 - lose)) + 0.5772) / each - 0.5)))
+}
+/** The longest run of losses in a list of results, oldest first. */
+export function longestLoss(percents: number[]): number {
+  let run = 0, most = 0
+  for (const p of percents) { run = p > 0 ? 0 : run + 1; most = Math.max(most, run) }
+  return most
+}
+
 /** What a strategy must show on trades it never saw before it's called proven. */
 export const PASS = { trades: 300, factor: 1.2, worstDrop: 20, days: 28 } as const
 export const passes = (m: Marks) => m.trades >= PASS.trades && m.percent > 0 && m.factor >= PASS.factor && m.withoutBest >= 0 && m.worstDrop < PASS.worstDrop

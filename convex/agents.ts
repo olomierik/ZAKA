@@ -5,13 +5,13 @@
 import { v } from 'convex/values'
 import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
-import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from './_generated/server'
+import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import {
-  buyPrice, costOf, DRIFT, END_WORDS, funnel, hold, learn, LIMITS, marks, NETWORK_FEE, NO_LUCK, proof, refuse, replay, safeSettings, score, sellPrice, settle, shouldEnd, sizeOf, SMALLEST, STARTS, upOf,
+  buyPrice, costOf, DRIFT, END_WORDS, FAIR, FEW, funnel, hold, learn, LIMITS, longestLoss, marks, NETWORK_FEE, NO_LUCK, proof, refuse, replay, safeSettings, score, sellPrice, settle, shouldEnd, sizeOf, SMALLEST, STARTS, streakIn, upOf,
   STRATEGIES, STRATEGY_NAMES, type Plan, type Settings, type Snap,
 } from './lib/agents'
-import { DEFAULTS } from './lib/agentsSettings'
-import { cleanName, pathOf, snapsOf, solPriceOf, type Seen } from './lib/agentsFeed'
+import { DEFAULTS, RECORD } from './lib/agentsSettings'
+import { cleanName, pathOf, seenPath, short, snapsOf, solPriceOf, together, type Seen } from './lib/agentsFeed'
 import { letGo } from './copies'
 import { letLiveGo } from './live'
 import { jupiter } from './launches'
@@ -31,6 +31,8 @@ const MOST_OPEN = RUNNING * LIMITS.maxOpen[1] + 100
 const MIN = 60_000
 /** A coin nobody can price for this long is counted as worth nothing. */
 const LOST = 30 * MIN
+/** Minutes of a signal's path: the longest hold, and the buy and the sale. */
+const PATH = LIMITS.hold[1] + 3
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
 const round = (n: number, places = 6) => Math.round(n * 10 ** places) / 10 ** places
 
@@ -48,7 +50,7 @@ export const begin = internalMutation({
     else await ctx.db.insert('leases', { key: 'agents', at: now, count: 0 })
     const live = await unfinished(ctx)
     const memory = await ctx.db.query('agentMemory').first()
-    return { held: [...new Set(live.map(t => t.mint))], coins: memory?.coins ?? [], seen: memory?.seen ?? [] }
+    return { held: [...new Set(live.map(t => t.mint))], follow: (memory?.follow ?? []).filter(f => f.until > now).map(f => f.mint), coins: memory?.coins ?? [], seen: memory?.seen ?? [] }
   },
 })
 
@@ -57,7 +59,7 @@ const unfinished = async (ctx: MutationCtx) => (await Promise.all((['buying', 'o
 export const run = internalAction({
   args: {},
   handler: async ctx => {
-    const start: { held: string[]; coins: string[]; seen: Seen[] } | null = await ctx.runMutation(internal.agents.begin, {})
+    const start: { held: string[]; follow: string[]; coins: string[]; seen: Seen[] } | null = await ctx.runMutation(internal.agents.begin, {})
     if (!start) return
     // Scout: the busiest graduated pump.fun coins right now. When Jupiter is busy, the last list again.
     const lists = await Promise.allSettled([jupiter('/toptrending/5m?limit=100'), jupiter('/toptraded/1h?limit=100'), jupiter('/toptraded/24h?limit=100')])
@@ -65,7 +67,7 @@ export const run = internalAction({
     const found = lists.flatMap(l => (l.status === 'fulfilled' && Array.isArray(l.value) ? (l.value as Listed[]) : [])).filter(t => t.launchpad === 'pump.fun' && t.graduatedAt && t.id && isAddress(t.id)).map(t => t.id!)
     const coins = [...new Set(found.length ? found : start.coins)].slice(0, 150)
     if (!found.length) console.warn('agents: no new list this minute')
-    const pairs = await dexPairs([...new Set([...start.held, ...coins])])
+    const pairs = await dexPairs([...new Set([...start.held, ...start.follow, ...coins])])
     const solUsd = solPriceOf(pairs)
     if (!solUsd) { console.warn('agents: no prices this minute'); return }
     const now = Date.now()
@@ -97,6 +99,7 @@ export const run = internalAction({
     await ctx.runMutation(internal.agents.tick, {
       solUsd, watching: snaps.size, refused, coins, seen,
       held: start.held.flatMap(mint => { const s = snaps.get(mint); return s ? [{ mint, price: s.price / solUsd, liquidity: s.liquidity, marketCap: s.marketCap }] : [] }),
+      prices: Object.fromEntries(start.follow.flatMap(mint => { const s = snaps.get(mint); return s && s.price > 0 ? [[short(mint), Number((s.price / solUsd).toPrecision(6))]] : [] })),
       newlyRefused: blocked.length, blocked: blocked.slice(0, 4),
       signals: signals.sort((a, b) => b.score - a.score).slice(0, 16).map(sent),
       // Coins drawn blind from everything Guard let through, for pure luck.
@@ -123,6 +126,7 @@ const NOTHING = { looks: 0, refused: 0, signals: 0, vetoes: 0, buys: 0, sells: 0
 export const tick = internalMutation({
   args: {
     solUsd: v.number(), watching: v.number(), refused: v.number(), newlyRefused: v.number(), coins: v.array(v.string()), seen: v.array(v.object({ mint: v.string(), why: v.string() })),
+    prices: v.record(v.string(), v.number()),
     held: v.array(v.object({ mint: v.string(), price: v.number(), liquidity: v.number(), marketCap: v.number() })),
     blocked: v.array(v.object({ mint: v.string(), why: v.string(), symbol: v.string(), icon: v.optional(v.string()) })),
     signals: v.array(v.object(signalFields)), draw: v.array(v.object(signalFields)),
@@ -181,6 +185,7 @@ export const tick = internalMutation({
         agent.fees += fee
         fees += fee
         if (won) { agent.won++; agent.losses = 0 } else { agent.losses++; agent.lastLossAt = now }
+        agent.worst = Math.max(agent.worst ?? (await worstOf(ctx, agent._id)), agent.losses)
         agent.recent = [...agent.recent.filter(r => r.mint !== t.mint && now - r.at < LIMITS.again * MIN), { mint: t.mint, at: now }].slice(-30)
         closed.add(agent._id)
         today.sells++
@@ -197,14 +202,17 @@ export const tick = internalMutation({
 
     // Analyst's new signals, then Risk Manager's say for each agent that follows the strategy.
     const orders = new Map<Id<'agents'>, { mint: string }[]>()
+    const follow = new Map<string, number>()
     if (a.signals.length) {
       for (const t of await unfinished(ctx)) orders.set(t.agent, [...(orders.get(t.agent) ?? []), { mint: t.mint }])
       const running = await ctx.db.query('agents').withIndex('by_running', q => q.eq('running', true)).take(RUNNING)
       const ours = new Map((await ctx.db.query('agents').withIndex('by_owner', q => q.eq('owner', HOUSE)).collect()).map(h => [h.settings.strategy, h.settings]))
       type Signal = (typeof a.signals)[number]
       const fresh = async (s: Signal) => { const last = await ctx.db.query('agentCalls').withIndex('by_mint_strategy_at', q => q.eq('mint', s.mint).eq('strategy', s.strategy)).order('desc').first(); return !last || now - last.at >= 30 * MIN }
-      const keep = ({ liquidity, marketCap, icon: _i, ...rest }: Signal, rules?: Settings) =>
-        ctx.db.insert('agentCalls', { ...rest, cost: round(costOf(2 / a.solUsd, a.solUsd, liquidity, marketCap), 3), ...(rules ? { rules } : {}), at: now, done: false })
+      const keep = ({ liquidity, marketCap, icon: _i, ...rest }: Signal, rules?: Settings) => {
+        follow.set(rest.mint, now + (PATH + 2) * MIN)
+        return ctx.db.insert('agentCalls', { ...rest, cost: round(costOf(2 / a.solUsd, a.solUsd, liquidity, marketCap), 3), ...(rules ? { rules } : {}), at: now, done: false })
+      }
       const offer = async (s: Signal) => {
         const { liquidity, marketCap, icon } = s
         for (const doc of running) {
@@ -264,8 +272,10 @@ export const tick = internalMutation({
     }
 
     const memory = await ctx.db.query('agentMemory').first()
-    if (memory) await ctx.db.replace(memory._id, { coins: a.coins, seen: a.seen })
-    else await ctx.db.insert('agentMemory', { coins: a.coins, seen: a.seen })
+    const kept = { coins: a.coins, seen: a.seen, follow: [...(memory?.follow ?? []).filter(f => f.until > now && !follow.has(f.mint)), ...[...follow].map(([mint, until]) => ({ mint, until }))].slice(-300) }
+    if (memory) await ctx.db.replace(memory._id, kept)
+    else await ctx.db.insert('agentMemory', kept)
+    if (memory?.follow?.length) await ctx.db.insert('agentPrices', { at: now, prices: a.prices })
     const next = { at: now, day, solUsd: a.solUsd, watching: a.watching, refusedNow: a.refused, today, fees: round(fees), since: crew?.since ?? now,
       fits: a.fits.map(({ best, ...f }) => { const last = best ? { ...best, at: now } : crew?.fits?.find(c => c.strategy === f.strategy)?.last; return { ...f, ...(best ? { best: best.score } : {}), ...(last ? { last } : {}) } }) }
     if (crew) await ctx.db.replace(crew._id, next)
@@ -288,9 +298,30 @@ async function mark(ctx: MutationCtx, agent: Id<'agents'>, at: number, worth: nu
 
 // ── Learning ─────────────────────────────────────────────────────────
 
+/** Every half hour: how the signals turned out, from the prices the crew itself saw. Then the prices nobody needs any more go. */
+export const readSeen = internalMutation({
+  args: {},
+  handler: async ctx => {
+    const now = Date.now()
+    const due = await ctx.db.query('agentCalls').withIndex('by_done_at', q => q.eq('done', false).gt('at', now - WAIT).lt('at', now - (PATH + 2) * MIN)).take(120)
+    if (due.length) {
+      const looks = await ctx.db.query('agentPrices').withIndex('by_at', q => q.gt('at', due[0].at).lt('at', due[due.length - 1].at + (PATH + 2) * MIN)).take(700)
+      for (const c of due) {
+        const path = seenPath(c, looks, PATH)
+        if (!path) continue
+        await ctx.db.patch(c._id, { path, done: true })
+        if (c.rules) await prove(ctx, c, replay(path, c.rules, c.cost)?.percent)
+      }
+    }
+    for (const d of await ctx.db.query('agentPrices').withIndex('by_at', q => q.lt('at', now - WAIT - PATH * MIN)).take(200)) await ctx.db.delete(d._id)
+  },
+})
+/** After this long, a signal the crew's own prices couldn't answer is asked of GeckoTerminal instead. */
+const WAIT = 5 * 60 * MIN
+
 export const unread = internalQuery({
   args: {},
-  handler: async ctx => (await ctx.db.query('agentCalls').withIndex('by_done_at', q => q.eq('done', false).lt('at', Date.now() - (LIMITS.hold[1] + 8) * MIN)).take(6)).map(c => ({ id: c._id, pair: c.pair, at: c.at, tries: c.tries ?? 0 })),
+  handler: async ctx => (await ctx.db.query('agentCalls').withIndex('by_done_at', q => q.eq('done', false).lt('at', Date.now() - WAIT)).take(150)).map(c => ({ id: c._id, pair: c.pair, at: c.at, tries: c.tries ?? 0 })),
 })
 export const saveCall = internalMutation({
   args: { id: v.id('agentCalls'), path: v.union(v.array(v.number()), v.null()) },
@@ -304,6 +335,16 @@ export const saveCall = internalMutation({
     }
     else if ((doc.tries ?? 0) >= 2) await ctx.db.patch(id, { done: true })
     else await ctx.db.patch(id, { tries: (doc.tries ?? 0) + 1 })
+  },
+})
+
+/** Asks again for signals that were given up on without a result: `npx convex run agents:askAgain`. */
+export const askAgain = internalMutation({
+  args: {},
+  handler: async ctx => {
+    const lost = (await ctx.db.query('agentCalls').withIndex('by_done_at', q => q.eq('done', true)).order('desc').take(1_000)).filter(c => !c.path)
+    for (const c of lost) await ctx.db.patch(c._id, { done: false, tries: 0 })
+    return lost.length
   },
 })
 
@@ -321,16 +362,21 @@ async function prove(ctx: MutationCtx, call: Doc<'agentCalls'>, percent: number 
   else await ctx.db.insert('agentProof', { strategy, since: call.at, ...(luck ? { percents: [], recent: [], luck: next } : next) })
 }
 
-/** What each signal's coin did afterwards, traded or not: the lessons. */
+/** The same from GeckoTerminal, for signals the crew's own prices have a hole in. It answers slowly, so these can wait. */
 export const readCalls = internalAction({
   args: {},
   handler: async ctx => {
     const calls: { id: Id<'agentCalls'>; pair: string; at: number }[] = await ctx.runQuery(internal.agents.unread, {})
-    for (const c of calls) {
-      const minutes = LIMITS.hold[1] + 3, from = Math.floor(c.at / MIN)
-      const path = await getGecko(`/pools/${c.pair}/ohlcv/minute?aggregate=1&limit=${minutes + 5}&currency=usd&before_timestamp=${(from + minutes) * 60}`)
-        .then(raw => pathOf(raw, from, minutes)).catch(() => null)
-      await ctx.runMutation(internal.agents.saveCall, { id: c.id, path })
+    const each = PATH
+    for (const [i, g] of together(calls, each, 6).entries()) {
+      if (i) await new Promise(r => setTimeout(r, 4_000))
+      let raw: unknown
+      try { raw = await getGecko(`/pools/${g.pair}/ohlcv/minute?aggregate=1&limit=${g.minutes + 10}&currency=usd&before_timestamp=${(g.from + g.minutes) * 60}`) } catch (e) {
+        // Only an unknown pool is the signal's own fault. Too many questions, or no answer, says nothing about it: the rest waits.
+        if (!/answered 404/.test(String(e))) { console.warn(`agents: signal results wait, ${String(e).slice(0, 80)}`); return }
+        raw = null
+      }
+      for (const c of g.calls) await ctx.runMutation(internal.agents.saveCall, { id: c.id, path: raw ? pathOf(raw, Math.floor(c.at / MIN), each) : null })
     }
   },
 })
@@ -410,6 +456,22 @@ async function erase(ctx: MutationCtx, id: Id<'agents'>) {
 
 // ── What the page shows ──────────────────────────────────────────────
 
+/** The most losses in a row among an agent's finished trades. */
+const worstOf = async (ctx: { db: QueryCtx['db'] }, agent: Id<'agents'>) =>
+  longestLoss((await ctx.db.query('agentTrades').withIndex('by_agent_at', q => q.eq('agent', agent)).order('desc').take(500)).filter(t => t.state === 'closed').sort((x, y) => (x.closedAt ?? 0) - (y.closedAt ?? 0)).map(t => t.percent ?? 0))
+
+/** The run of losses to expect in the next `FAIR` trades. The share that wins comes from the agent's own trades once it has
+ *  enough, else from every live signal of its strategy, else from the test on past trades. */
+async function streakOf(ctx: { db: QueryCtx['db'] }, a: Doc<'agents'>) {
+  const from = (losses: number, won: number, of: 'own' | 'live' | 'past') => ({ losses, won: Math.round(won), of })
+  if (a.trades >= FEW) { const won = (a.won / a.trades) * 100; return from(streakIn(FAIR, won), won, 'own') }
+  const strategy = a.settings.strategy
+  if (strategy === 'random') return null
+  const live = (await ctx.db.query('agentProof').withIndex('by_strategy', q => q.eq('strategy', strategy)).unique())?.percents ?? []
+  const won = live.length >= FEW ? marks(live).won : RECORD[strategy].won
+  return from(streakIn(FAIR, won), won, live.length >= FEW ? 'live' : 'past')
+}
+
 const card = (a: Doc<'agents'>) => ({
   id: a._id, name: a.name, face: a.face, house: a.owner === HOUSE, strategy: a.settings.strategy, running: a.running, stopped: a.stopped, worth: a.worth, start: a.start ?? OLD_START, gain: gainOf(a), trades: a.trades, won: a.won, profit: a.profit, fees: a.fees, copiers: a.copiers ?? 0, lives: a.lives ?? 0, version: a.version, createdAt: a.createdAt,
 })
@@ -460,7 +522,7 @@ export const one = query({
     const now = Date.now(), purse = { ...roll(a, dayOf(now)), open: await openOf(ctx, a._id) }, resting = a.losses >= LIMITS.streak && now - a.lastLossAt < LIMITS.rest * MIN
     const block = !a.running ? null : hold(purse, a.settings, '', now) ?? (sizeOf(purse, a.settings, Infinity, solUsd || 1) < SMALLEST ? 'too little SOL left to spend' : null)
     const looking = crew && { at: crew.at, watching: crew.watching, safe: crew.watching - crew.refusedNow, block, ...(block && resting ? { rested: a.lastLossAt + LIMITS.rest * MIN } : {}), fit: crew.fits?.find(f => f.strategy === a.settings.strategy) }
-    return { ...card(a), solUsd, looking, mine: !!user && user.tokenIdentifier === a.owner, settings: a.settings, learns: a.learns, notes: a.notes, cash: a.cash, trades: trades.map(tradeCard), count: a.trades, points: curve?.points ?? [] }
+    return { ...card(a), solUsd, looking, worst: a.worst ?? (await worstOf(ctx, a._id)), streak: await streakOf(ctx, a), mine: !!user && user.tokenIdentifier === a.owner, settings: a.settings, learns: a.learns, notes: a.notes, cash: a.cash, trades: trades.map(tradeCard), count: a.trades, points: curve?.points ?? [] }
   },
 })
 

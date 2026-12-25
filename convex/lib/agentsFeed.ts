@@ -31,6 +31,42 @@ export function pathOf(raw: unknown, from: number, minutes: number): number[] | 
   return out
 }
 
+/** What a coin is called in the kept prices: enough letters to tell a few hundred coins apart. */
+export const short = (mint: string) => mint.slice(0, 10)
+export type Minute = { at: number; prices: Record<string, number> }
+/**
+ * A signal's path from the prices the crew itself saw, minute by minute: the ones agents really trade at. A minute the crew
+ * missed keeps the last price. A coin nobody can price for `lost` of the crew's looks is worth nothing, as it is for an
+ * agent holding it. Null when the crew looked too rarely to say: over 10 minutes apart, or not yet at the end.
+ */
+export function seenPath(call: { mint: string; at: number; price: number }, looks: Minute[], minutes: number, lost = 30): number[] | null {
+  const key = short(call.mint), out = [Number(call.price.toPrecision(6))]
+  let last = out[0], gone = 0, before = 0
+  for (const l of looks) {
+    const i = Math.round((l.at - call.at) / 60_000)
+    if (i < 1 || i <= before) continue
+    if (i - before > 10) return null
+    const p = l.prices[key]
+    if (p > 0) { while (out.length < i) out.push(last); last = p; gone = 0 } else { while (out.length < i) out.push(last); if (++gone >= lost) last = 0 }
+    out.push(last)
+    before = i
+    if (i >= minutes - 1) return out.slice(0, minutes)
+  }
+  return null
+}
+
+/** Due signals, gathered so that one question to the price service answers as many as it can: each coin's together, oldest coin first.
+ *  `from` and `minutes` cover them all, in one answer of at most `most` minutes. */
+export function together<T extends { pair: string; at: number }>(calls: T[], minutes: number, coins: number, most = 990): { pair: string; from: number; minutes: number; calls: T[] }[] {
+  const out = new Map<string, { pair: string; from: number; minutes: number; calls: T[] }>()
+  for (const c of [...calls].sort((a, b) => a.at - b.at)) {
+    const start = Math.floor(c.at / 60_000), had = out.get(c.pair)
+    if (!had) { if (out.size < coins) out.set(c.pair, { pair: c.pair, from: start, minutes, calls: [c] }) }
+    else if (start + minutes - had.from <= most) { had.minutes = start + minutes - had.from; had.calls.push(c) }
+  }
+  return [...out.values()]
+}
+
 /** A name people can read and nobody can hide things in. Empty when it isn't one. */
 export function cleanName(raw: string): string {
   const s = raw.normalize('NFKC').replace(/\s+/g, ' ').trim()

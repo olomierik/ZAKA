@@ -22,4 +22,6 @@ export const RECORD: Record<Plan, { trades: number; won: number; percent: number
   trend: { trades: 206, won: 31, percent: -2.06, factor: 0.54 },
   scalp: { trades: 32, won: 59, percent: 4.74, factor: 2.74 },
 }
+/** Slower rules on bigger coins, tested and left out (docs/SOLDEX.md, "Slower strategies"). */
+export const SLOW = { coins: 28, rules: 152, since: 2023 }
 export const TESTED_ON = { trades: 21_801_882, day: '15 October 2026' }

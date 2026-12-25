@@ -359,6 +359,22 @@ money only follows these trades, in code of its own: see "Live trading" below.
   Coins of 1 to 3 million score 40 to 59 and lost: -1.2% a trade over 44 on 15 October, -9.7% over 5 on 25 December, a day the strict
   rule had no trade at all. Their signals are kept for tuning; an agent only trades them when its lowest score is set under 60.
   On fast-rising or small coins every quick exit lost, also when watched all the time instead of once a minute.
+- **Slower strategies: tested 25 December 2026, none added.** Hourly Binance and Bybit prices of 30 bigger Solana coins since 2023 (delisted ones
+  too; 28 without SOL and one that was never big enough), a coin counting only while it was 30 days old and traded 5 million dollars a day. 22 rules (breakouts, rises, dips above the long average,
+  crashes that turn) with SOL's own trend as a filter, on dollar prices and on prices in SOL: 152 in all, each with the best of 108 ways to sell.
+  Settings were picked up to March 2025 and judged after it. Counted in SOL, 27 were ahead on the first part, 10 on the second, and one on both, at +0.0%.
+  - **Buying a 30% weekly crash as it turns** looked good in dollars (+1.7% and +2.3% a trade), and lost in SOL (-0.9% and -1.5%): the gain was
+    SOL's own bounce. No way of selling it made SOL in both parts. A wallet that puts 20% in each trade lost in dollars as well, because a crash
+    gives many signals at once and the first ones are the worst.
+  - **Test in SOL.** The wallets are SOL, so a result in dollars says little.
+  - **Holding only above the 20 to 200-day average** lost less than holding SOL since April 2025 (8 to 18% against 51%). It still lost.
+- **Reading results:** the crew keeps the price of every coin it gave a signal for, each minute for three hours, in SOL (`agentPrices`,
+  `agentMemory.follow`). `readSeen` turns those into each signal's path every half hour (`seenPath`): the prices agents really trade at.
+  A signal with a hole in them is asked of GeckoTerminal after 5 hours (`readCalls`): one question for all of a coin's signals (`together`), 4 seconds
+  apart, and a refusal stops the round without counting against a signal. Before 25 December 2026 everything came from there, a refusal
+  counted as a try, and most signals were given up on. `npx convex run agents:askAgain` puts those back in line.
+- **Track record:** an agent's page shows how long it has run, finished trades, versions, its worst run of losses (`agents.worst`) and the run to
+  expect in 100 trades (`streakIn`). The share that wins comes from its own trades after 30, else its strategy's live signals, else `RECORD`.
 - **Retuning an agent:** `npx convex run agents:retune '{"id":"…","settings":{…},"note":"…"}' --prod` gives a running agent new rules,
   inside the limits, with a note on its page. It refuses while real money follows the agent.
 - **Signals' facts:** `agentCalls.facts` keeps what the coin looked like at each signal, for tuning rules on live results.

@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
-import { END_WORDS, RULES, STRATEGY_NAMES, type Settings } from '../../../convex/lib/agents'
+import { END_WORDS, FAIR, FEW, RULES, STRATEGY_NAMES, type Settings } from '../../../convex/lib/agents'
 import { AgentLines, LINE_COLORS } from '../components/AgentLines'
 import { Face } from '../components/AgentFace'
 import { Change, Icon } from '../components/Bits'
@@ -46,6 +46,7 @@ export function Agent() {
         </dl>
       </header>
       <AgentLines lines={[{ name: a.name, color: LINE_COLORS[a.strategy], points: a.points, worth: a.worth, start: a.start }]} now={Math.floor(now / 60_000) * 60_000} />
+      <Trust a={a} now={now} />
       <Looking a={a} now={now} />
       {a.strategy !== 'random' && <div className="money" ref={box}>
         <MoneySwitch value={money} onChange={setMoney} />
@@ -80,6 +81,30 @@ export function Agent() {
         </section>
       </div>
     </main>
+  )
+}
+
+const FROM = { own: 'It wins', live: 'On live prices, this strategy’s signals win', past: 'In our test on past trades, this strategy won' }
+/** How much its result is worth: how long it's been at it, how many tries it took, and the bad patch to expect. */
+function Trust({ a, now }: { a: NonNullable<FunctionReturnType<typeof api.agents.one>>; now: number }) {
+  const n = a.count, trades = `${n} finished trade${n === 1 ? '' : 's'}`, luck = a.strategy === 'random'
+  const say = !n ? 'No finished trades yet, so there’s nothing to judge.'
+    : n < FEW ? `${trades} can’t tell skill from luck. Wait for at least ${FEW}, and better ${FAIR}.`
+    : n < FAIR ? `${trades} is a start. By ${FAIR} the result means more.`
+    : `${trades} is enough to compare it fairly with Sense Luck.`
+  return (
+    <section className="trust" aria-labelledby="trust">
+      <h2 id="trust">How much to trust this result</h2>
+      <p>{luck ? 'It’s here to be beaten. Its own result is chance.' : say}</p>
+      <dl>
+        <div><dt>{a.running ? 'Running for' : 'Made'}</dt><dd>{a.running ? age(a.createdAt, now) : `${age(a.createdAt, now)} ago`}</dd></div>
+        <div><dt>Finished trades</dt><dd>{n}</dd></div>
+        <div><dt>Versions tried</dt><dd>{a.version}</dd></div>
+        <div><dt>Most losses in a row</dt><dd>{a.worst}</dd></div>
+        {a.streak && <div><dt>Losses in a row to expect</dt><dd>{a.streak.losses}</dd></div>}
+      </dl>
+      {a.streak && <p className="fine">{FROM[a.streak.of]} {a.streak.won}% of the time. At that rate a run of about {a.streak.losses} losses is normal somewhere in {FAIR} trades{a.worst > a.streak.losses ? ', and it has already had a longer one' : ''}.{a.version > 1 && ' Its rules have changed since it started, and the result counts every version. The more versions someone tries, the more likely the best one was only lucky.'}</p>}
+    </section>
   )
 }
 

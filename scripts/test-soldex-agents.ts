@@ -1,10 +1,10 @@
 // The trading agents' rules, offline: what's refused, what's scored, how trades fill and end, the limits, and the learning.
 //   bun scripts/test-soldex-agents.ts
 import {
-  funnel, RULES, STRATEGIES,
+  funnel, longestLoss, RULES, STRATEGIES, streakIn,
   buyPrice, copySizes, costOf, CROWD, hold, learn, LIMITS, marks, neighbours, NETWORK_FEE, PASS, passes, poolFee, proof, refuse, replay, safeSettings, score, sellPrice, settle, shouldEnd, sizeOf, SMALLEST, STARTS, upOf, type Lesson, type Purse, type Settings, type Snap,
 } from '../convex/lib/agents'
-import { cleanName, pathOf, snapsOf, solPriceOf } from '../convex/lib/agentsFeed'
+import { cleanName, pathOf, seenPath, short, snapsOf, solPriceOf, together } from '../convex/lib/agentsFeed'
 import { DEFAULTS, RECORD } from '../convex/lib/agentsSettings'
 import { SOL_MINT } from '../convex/lib/market'
 import { signalsOf, trades, type Bar } from './backtest-agents'
@@ -49,6 +49,18 @@ console.log('waiting and luck')
   check(STRATEGIES.every(k => funnel(k, []).every(n => n === 0)), 'no coins, nothing left')
   check(!(STRATEGIES as readonly string[]).includes('random') && safeSettings(DEFAULTS.random).strategy === 'random', 'pure luck isn’t a strategy people can pick')
   check((['size', 'maxOpen'] as const).every(k => STRATEGIES.filter(s => DEFAULTS[s][k] === DEFAULTS.random[k]).length >= 3), 'pure luck trades the same size and as many coins as the others')
+}
+
+console.log('losing streaks')
+{
+  // Against 4,000 made-up runs of 100 trades at each share of wins.
+  for (const won of [25, 40, 59, 75]) {
+    let sum = 0
+    for (let i = 0; i < 4000; i++) sum += longestLoss(Array.from({ length: 100 }, () => (Math.random() * 100 < won ? 1 : -1)))
+    check(Math.abs(sum / 4000 - streakIn(100, won)) < 1, `winning ${won}% of 100 trades: expect ${streakIn(100, won)} losses in a row, and ${(sum / 4000).toFixed(1)} came up`)
+  }
+  check(streakIn(100, 0) === 100 && streakIn(100, 100) >= 1 && streakIn(3, 10) <= 3, 'always winning or always losing doesn’t break it')
+  check(longestLoss([1, -1, -2, 0, 3, -1]) === 3 && longestLoss([]) === 0, 'a trade that only broke even counts as a loss')
 }
 
 console.log('costs')
@@ -150,6 +162,31 @@ console.log('marks')
   check(proof(good, 0, 29 * day).checks.length === 6 && PASS.days === 28, 'six checks, four weeks')
   check(!proof([...Array(299).fill(-0.1), 900], 0, 40 * day).passed, 'nor does one lucky trade')
   check(Object.values(RECORD).every(r => r.percent < 0 || r.trades < PASS.trades), 'the page says no strategy has passed, and none has')
+}
+
+console.log('reading results')
+{
+  const m = 60_000, calls = [{ pair: 'a', at: 100 * m, n: 1 }, { pair: 'b', at: 90 * m, n: 2 }, { pair: 'a', at: 130 * m + 5, n: 3 }, { pair: 'a', at: 5_000 * m, n: 4 }, { pair: 'c', at: 200 * m, n: 5 }]
+  const got = together(calls, 183, 2)
+  check(got.map(g => g.pair).join() === 'b,a' && got[1].calls.map(c => c.n).join() === '1,3', 'one question for each coin, the longest waiting first, and one too far off waits its turn')
+  check(got[1].from === 100 && got[1].minutes === 213, 'the question covers every signal it answers')
+  // One answer must give each signal the path it would have got by itself.
+  const list = Array.from({ length: 240 }, (_, i) => { const p = 1 + i / 100; return [(95 + i) * 60, p, p, p, p, 10] }).reverse(), raw = { data: { attributes: { ohlcv_list: list } } }
+  const alone = (from: number) => pathOf({ data: { attributes: { ohlcv_list: list.filter(k => k[0] >= (from - 5) * 60 && k[0] < (from + 183) * 60) } } }, from, 183)
+  check(got[1].calls.every(c => { const from = Math.floor(c.at / m), p = pathOf(raw, from, 183); return p?.length === 183 && JSON.stringify(p) === JSON.stringify(alone(from)) }), 'a shared answer reads the same as one of its own')
+}
+
+console.log('the crew’s own prices')
+{
+  const mint = 'Coin'.padEnd(44, 'x'), at = 1_000_000, call = { mint, at, price: 2 }, k = short(mint)
+  const looks = (n: number, price: (i: number) => number | undefined, skip = (_: number) => false) => Array.from({ length: n }, (_, i) => i + 1).filter(i => !skip(i)).map(i => { const p = price(i); return { at: at + i * 60_000 + (i % 7) * 900, prices: (p === undefined ? {} : { [k]: p }) as Record<string, number> } })
+  const p = seenPath(call, looks(190, i => 2 + i / 100), 183)
+  check(p?.length === 183 && p[0] === 2 && p[1] === 2.01 && near(p[182], 3.82), 'starts at the signal’s own price, then one price for each minute')
+  check(seenPath(call, looks(100, () => 2), 183) === null && seenPath(call, looks(190, () => 2, i => i > 50 && i < 63), 183) === null, 'not over yet, or the crew was away for long: it says nothing')
+  const gap = seenPath(call, looks(190, i => i, i => i === 40 || i === 41), 183)
+  check(gap?.[41] === 39 && gap[42] === 42 && gap.length === 183, 'a missed minute keeps the last price')
+  const rug = seenPath(call, looks(190, i => (i < 60 ? 2 : undefined)), 183)
+  check(rug?.[80] === 2 && rug[90] === 0 && replay(rug, { take: 50, stop: 25, trail: 0, hold: 180 }, 1)!.percent < -99, 'a coin nobody can price for half an hour is a full loss')
 }
 
 console.log('feed')
