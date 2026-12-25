@@ -30,6 +30,7 @@ const Swap = lazy(() => import('./pages/SenseWallet').then(m => ({ default: m.Sw
 const Backup = lazy(() => import('./pages/Backup').then(m => ({ default: m.Backup })))
 const Bridge = lazy(() => import('./pages/Bridge').then(m => ({ default: m.Bridge })))
 const Agents = lazy(() => import('./pages/Agents').then(m => ({ default: m.Agents })))
+const Tournament = lazy(() => import('./pages/Tournament').then(m => ({ default: m.Tournament })))
 const Agent = lazy(() => import('./pages/Agent').then(m => ({ default: m.Agent })))
 const TokenWait = () => <main className="coin coin-wait" role="status" aria-label="Loading coin"><span /><span /></main>
 
@@ -86,6 +87,7 @@ function Shell() {
         <Route path="/token/:mint" element={<Suspense fallback={<TokenWait />}><Token /></Suspense>} />
         <Route path="/analytics" element={<Suspense fallback={<TokenWait />}><Analytics /></Suspense>} />
         <Route path="/agents" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
+        <Route path="/agents/tournament" element={<Suspense fallback={<TokenWait />}><Tournament /></Suspense>} />
         <Route path="/agents/:id" element={<Suspense fallback={<TokenWait />}><Agent /></Suspense>} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />

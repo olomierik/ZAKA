@@ -11,4 +11,5 @@ crons.interval('read how agent signals turned out', { minutes: 30 }, internal.ag
 crons.interval('ask how the rest turned out', { minutes: 10 }, internal.agents.readCalls, {})
 crons.daily('the agents learn', { hourUTC: 0, minuteUTC: 20 }, internal.agents.review, {})
 crons.interval('sweep the old agent log', { hours: 6 }, internal.agents.sweep, {})
+crons.interval('count the weekly tournament', { minutes: 5 }, internal.tournament.count, {})
 export default crons

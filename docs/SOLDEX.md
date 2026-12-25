@@ -375,6 +375,13 @@ money only follows these trades, in code of its own: see "Live trading" below.
   counted as a try, and most signals were given up on. `npx convex run agents:askAgain` puts those back in line.
 - **Track record:** an agent's page shows how long it has run, finished trades, versions, its worst run of losses (`agents.worst`) and the run to
   expect in 100 trades (`streakIn`). The share that wins comes from its own trades after 30, else its strategy's live signals, else `RECORD`.
+- **Weekly tournament (`convex/tournament.ts`, `lib/tournament.ts`, `/agents/tournament`):** a person enters one agent and it's measured from that moment, in percent.
+  Pretend money, free, no prize. `tournament:count` runs every 5 minutes: it keeps the standings in `tournaments.rows`, closes one that's over and starts
+  the next, which ends as a Monday begins (UTC) and lasts at least 4 days. Agents whose owner leaves "enter it in the next one" on go in again by themselves.
+  - **Places** need 5 finished trades (`PLACE`). SOLSENSE's own agents are listed without a place, and Sense Luck is drawn as a line.
+  - **One try each:** the entry stays when its agent is deleted, so nobody can make agents until one is lucky. A person with several sign-ins still could.
+  - **Card:** `agentCard` in `src/soldex/lib/shareCard.ts`, drawn in the browser. It shows losses too, luck's result and that the money is pretend.
+  - Tests: `bun scripts/test-soldex-tournament.ts`.
 - **Retuning an agent:** `npx convex run agents:retune '{"id":"…","settings":{…},"note":"…"}' --prod` gives a running agent new rules,
   inside the limits, with a note on its page. It refuses while real money follows the agent.
 - **Signals' facts:** `agentCalls.facts` keeps what the coin looked like at each signal, for tuning rules on live results.

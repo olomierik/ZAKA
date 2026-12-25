@@ -152,6 +152,17 @@ export default defineSchema({
     strategy, since: v.number(), percents: v.array(v.number()), recent: v.array(v.object({ mint: v.string(), at: v.number() })),
     luck: v.optional(v.object({ percents: v.array(v.number()), recent: v.array(v.object({ mint: v.string(), at: v.number() })) })),
   }).index('by_strategy', ['strategy']),
+  // The weekly tournament (tournament.ts). `rows` are the standings when they were last counted.
+  tournaments: defineTable({
+    from: v.number(), to: v.number(), done: v.boolean(), players: v.number(), at: v.number(),
+    rows: v.array(v.object({
+      agent: v.id('agents'), name: v.string(), face: v.number(), strategy, percent: v.number(), trades: v.number(), won: v.number(), running: v.boolean(),
+      house: v.optional(v.boolean()), gone: v.optional(v.boolean()), place: v.optional(v.number()),
+    })),
+  }).index('by_from', ['from']),
+  // One agent a person each time, with what it had when it entered. `stay`: it goes into the next one too.
+  tournamentEntries: defineTable({ tournament: v.id('tournaments'), owner: v.string(), agent: v.id('agents'), at: v.number(), worth: v.number(), trades: v.number(), won: v.number(), stay: v.boolean() })
+    .index('by_tournament', ['tournament']).index('by_owner_tournament', ['owner', 'tournament']),
   agentLog: defineTable({
     at: v.number(), who: v.union(v.literal('scout'), v.literal('guard'), v.literal('analyst'), v.literal('risk'), v.literal('trader')), text: v.string(),
     mint: v.optional(v.string()), symbol: v.optional(v.string()), icon: v.optional(v.string()), agent: v.optional(v.string()), tone: v.optional(v.union(v.literal('up'), v.literal('down'))),

@@ -1,6 +1,7 @@
 // One agent: how it's doing, every trade with why it was made and how it ended, and what it has learned.
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
+import { Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
@@ -14,6 +15,9 @@ import { LivePanel, MoneySwitch, useArrive, type Money } from '../components/Liv
 import { useAccount } from '../lib/account'
 import { age } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
+import { nth } from '../../../convex/lib/tournament'
+import { EnterButton } from '../components/EnterButton'
+import { signed } from '../lib/tournament'
 import { Checks, Knobs, Versus, type Proofs } from './Agents'
 
 export function Agent() {
@@ -55,6 +59,7 @@ export function Agent() {
           : <CopyAgent id={a.id} name={a.name} running={a.running} copiers={a.copiers} solUsd={a.solUsd} now={now} />}
       </div>}
       {proof && <Record proof={proof} />}
+      {a.mine && <Compete id={a.id} name={a.name} running={a.running} />}
       {a.mine && <Controls id={a.id} running={a.running} learns={a.learns} settings={s} />}
       <div className="agent-cols">
         <section>
@@ -85,6 +90,20 @@ export function Agent() {
 }
 
 const FROM = { own: 'It wins', live: 'On live prices, this strategy’s signals win', past: 'In our test on past trades, this strategy won' }
+/** The owner's way into the weekly tournament. */
+function Compete({ id, name, running }: { id: Id<'agents'>; name: string; running: boolean }) {
+  const { synced } = useAccount(), mine = useQuery(api.tournament.mine, synced ? {} : 'skip')
+  if (!mine || (!mine.now && !running)) return null
+  const e = mine.now
+  return (
+    <section className="compete">
+      <Trophy size={20} aria-hidden />
+      <p>{!e ? <><b>Put {name} in the weekly tournament.</b> It’s free, with pretend money.</> : e.row.agent === id ? <><b>{name} is in the weekly tournament.</b> {e.row.place ? `${nth(e.row.place)} of ${e.placed}, ` : ''}{signed(e.row.percent)} since it entered.</> : <><b>{e.row.name} is your agent in the tournament.</b> You can enter {name} next time.</>}</p>
+      {!e ? <EnterButton id={id} name={name} label="Enter it" /> : <Link className="btn small" to="/agents/tournament">{e.row.agent === id ? 'Get its card' : 'Standings'}</Link>}
+    </section>
+  )
+}
+
 /** How much its result is worth: how long it's been at it, how many tries it took, and the bad patch to expect. */
 function Trust({ a, now }: { a: NonNullable<FunctionReturnType<typeof api.agents.one>>; now: number }) {
   const n = a.count, trades = `${n} finished trade${n === 1 ? '' : 's'}`, luck = a.strategy === 'random'

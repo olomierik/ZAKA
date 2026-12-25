@@ -2,7 +2,7 @@
 // did in the last minute; nothing is staged.
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { ArrowRight, Check, Dices } from 'lucide-react'
+import { ArrowRight, Check, Dices, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
@@ -16,6 +16,7 @@ import { LiveRoom, MoneySwitch } from '../components/Live'
 import { signIn, useAccount } from '../lib/account'
 import { age, percent } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
+import { signed, timeLeft } from '../lib/tournament'
 
 type Room = NonNullable<FunctionReturnType<typeof api.agents.room>>
 type Entry = Room['log'][number]
@@ -46,6 +47,7 @@ export function Agents() {
           <i />{!room ? 'Starting up' : late ? `Paused. Last looked ${age(room.at, now)} ago` : `Working. Last looked ${age(room.at, now)} ago`}
         </p>
       </header>
+      {!live && <Invite />}
       {live && <LiveRoom />}
       <Floor room={room ?? undefined} />
       <div className="agents-mid">
@@ -54,8 +56,22 @@ export function Agents() {
       </div>
       <Proof board={board} />
       <Ranking board={board} live={live} now={now} />
-      <Make />
+      <Make ready={!!room && !!board} />
     </main>
+  )
+}
+
+/** The tournament that's on, in one line. */
+function Invite() {
+  const t = useQuery(api.tournament.show, {}), now = useNow()
+  if (!t || now >= t.to) return null
+  const first = t.rows.find(r => r.place === 1)
+  return (
+    <Link className="invite" to="/agents/tournament">
+      <Trophy size={20} aria-hidden />
+      <span><b>Weekly tournament.</b> {first ? <>{first.name} leads with {signed(first.percent)}.</> : 'First place is still open.'} Ends in {timeLeft(t.to - now)}.</span>
+      <em>See it and enter<ArrowRight size={15} /></em>
+    </Link>
   )
 }
 
@@ -250,7 +266,7 @@ function Ranking({ board, live, now }: { board?: Board; live: boolean; now: numb
   return (
     <section className="ranking" aria-labelledby="ranking">
       <h2 id="ranking">Best agents</h2>
-      <p>{live ? 'Go LIVE with any of them and your trading wallet makes the same trades with real SOL. These results are from simulation.' : 'Copy any of them and your own wallet makes the same trades, with pretend money.'} Ranked by how far each one is from its start, so a $10 agent can beat a $100 one. If enough of them make a steady profit, they’ll meet in a tournament. Sense Luck buys coins at random. An agent that can’t stay ahead of it isn’t worth following. With fewer than {FEW} trades, any place here can be luck.</p>
+      <p>{live ? 'Go LIVE with any of them and your trading wallet makes the same trades with real SOL. These results are from simulation.' : 'Copy any of them and your own wallet makes the same trades, with pretend money.'} Ranked by how far each one is from its start, so a $10 agent can beat a $100 one. Sense Luck buys coins at random. An agent that can’t stay ahead of it isn’t worth following. With fewer than {FEW} trades, any place here can be luck.</p>
       <MyCopies />
       {!board ? <p className="note" role="status">Loading the ranking…</p> : (
         <div className="table-wrap"><table className="agents-table">
@@ -284,7 +300,10 @@ export function Knobs({ value, onChange }: { value: Settings; onChange: (s: Sett
 }
 
 const anyFace = () => Math.floor(Math.random() * 1000)
-function Make() {
+function Make({ ready }: { ready: boolean }) {
+  // Links from the tournament lead straight here, once what's above has its full height.
+  const here = useRef<HTMLElement>(null)
+  useEffect(() => { if (ready && window.location.hash === '#make') here.current?.scrollIntoView() }, [ready])
   const { signedIn, synced } = useAccount()
   const mine = useQuery(api.agents.mine, synced ? {} : 'skip')
   const create = useMutation(api.agents.create)
@@ -311,7 +330,7 @@ function Make() {
     } finally { setBusy(false) }
   }
   return (
-    <section className="make" id="make" aria-labelledby="make-title">
+    <section className="make" id="make" ref={here} aria-labelledby="make-title">
       <div className="make-face">
         <Face n={face} size={168} busy />
         <button type="button" className="btn small" onClick={() => setFace(anyFace())}><Dices size={16} />Another look</button>
