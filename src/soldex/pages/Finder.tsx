@@ -7,13 +7,14 @@ import { api } from '../../../convex/_generated/api'
 import type { Found } from '../../../convex/lib/claim'
 import { isAddress, SOL_MINT } from '../../../convex/lib/market'
 import { openAccount, refused, signInBy, useAccount } from '../lib/account'
-import { BUYBACK_PERCENT, canReceive, claim, ClaimError, FEE_PERCENT, FEE_WALLET, outcome, rounds, SHARER_PERCENT, without, type Progress, type Result } from '../lib/claim'
+import { accounts } from '../lib/chain'
+import { BUYBACK_PERCENT, canReceive, claim, ClaimError, endOf, FEE_PERCENT, FEE_WALLET, NO_SOL, outcome, rounds, SHARER_PERCENT, without, type Progress, type Result } from '../lib/claim'
 import { detailFirst } from '../lib/direct'
 import { compact, short, usd } from '../lib/format'
 import { useCopy, usePoll, useTitle } from '../lib/hooks'
 import { foundCard } from '../lib/shareCard'
 import { linkOf, paid, useSharer } from '../lib/sharer'
-import { useDid } from '../lib/visit'
+import { useDid, useTried } from '../lib/visit'
 
 const sol = (lamports: number) => (lamports / 1e9).toFixed(lamports >= 1e10 ? 2 : 4)
 
@@ -29,7 +30,7 @@ export function Finder() {
   // Smaller requests, for a wallet that refused the usual ones.
   const [small, setSmall] = useState(false), [stuck, setStuck] = useState(false)
   const latest = useRef('')
-  const did = useDid()
+  const did = useDid(), tried = useTried()
   // Set at once: the button only goes grey on the next redraw, and a second tap can come before it.
   const busy = useRef(false)
 
@@ -53,6 +54,16 @@ export function Finder() {
   const mine = wallet?.address ?? ''
   useEffect(() => { if (mine) { setText(mine); void check(mine) } }, [mine, check])
 
+  // Every claim needs a little SOL first. A wallet with none is told before it presses anything.
+  const [noSol, setNoSol] = useState(false)
+  useEffect(() => {
+    setNoSol(false)
+    if (!mine || !checked?.found) return
+    let live = true
+    accounts([mine]).then(([a]) => { if (live) setNoSol(!a?.lamports) }, () => {})
+    return () => { live = false }
+  }, [mine, checked])
+
   const found = checked?.found
   const sharer = useSharer(checked?.address)
   const { gets, fee } = found ? outcome(found.claims, checked.address, small, !!sharer) : { gets: 0, fee: 0 }
@@ -63,12 +74,14 @@ export function Finder() {
     if (!wallet || !found || !checked || busy.current) return
     busy.current = true
     did('pressed')
+    tried('started', wallet)
     setProgress({ step: 'checking', done: 0, of: approvals, lamports: 0 })
     const before = result
     setResult(null)
     setStuck(false)
     const { ended, ...r } = await claim(wallet, found.claims, setProgress, small, sharer)
     busy.current = false
+    tried(endOf({ ...r, ended }, refused), wallet)
     setChecked({ address: checked.address, found: without(found) })
     if (ended) console.warn('claim stopped', ended)
     const note = ended ? (refused(ended) ? (r.lamports ? 'You stopped there. The rest is still yours to claim, below.' : 'You turned it down in your wallet. Nothing was claimed.') : ended instanceof ClaimError ? ended.message : 'Your wallet or Solana stopped it before it finished. You can claim the rest below.')
@@ -113,6 +126,7 @@ export function Finder() {
             </dl>
             {mine === checked.address ? (
               <>
+                {noSol && !progress && <p className="problem">{NO_SOL}</p>}
                 <button className="btn primary wide" disabled={!!progress} onClick={go}>{progress ? { checking: 'Checking with Solana…', signing: 'Approve in your wallet…', sending: 'Arriving in your wallet…' }[progress.step] + (progress.of > 1 ? ` (${progress.done + 1} of ${progress.of})` : '') : `Claim ${sol(gets)} SOL`}</button>
                 {progress && progress.of > 1 && <p className="fine">{progress.lamports > 0 ? `${sol(progress.lamports)} SOL is back in your wallet so far. ` : ''}To stop, turn down the next request. What you’ve approved stays claimed.</p>}
                 {found.empty.count + found.spare.count > found.claims.length && <p className="fine">That’s the first {found.claims.length.toLocaleString('en-US')}, the largest. Check again afterwards for the rest.</p>}

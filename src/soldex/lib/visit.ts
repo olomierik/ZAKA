@@ -2,6 +2,7 @@
 import { useMutation } from 'convex/react'
 import { useCallback, useEffect } from 'react'
 import { api } from '../../../convex/_generated/api'
+import type { End } from './claim'
 import { firstData } from './hooks'
 
 const ID = 'solsense:visitor', DAY = 'solsense:visited'
@@ -38,4 +39,13 @@ export function useDid() {
     const id = visitor()
     if (id) visit({ id, did }).catch(e => console.warn('not counted', e))
   }, [visit])
+}
+
+/** Counts how pressing Claim went, and in which wallet app, so we can see what stops people. The wallet's address isn't sent. */
+export function useTried() {
+  const tried = useMutation(api.stats.tried)
+  return useCallback((end: 'started' | End, wallet: { name: string; made: boolean }) => {
+    const id = visitor()
+    if (id) tried({ id, end, app: wallet.made ? 'solsense' : wallet.name }).catch(e => console.warn('not counted', e))
+  }, [tried])
 }

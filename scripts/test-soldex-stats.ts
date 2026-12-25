@@ -1,7 +1,7 @@
 // The analytics page's reading of Solana, offline: what counts as a SOL Finder claim, and what doesn't.
 //   bun scripts/test-soldex-stats.ts
 import { FEE_WALLET } from '../convex/lib/claim'
-import { dayOf, isVisitor, toClaim, type RawTx } from '../convex/lib/stats'
+import { appOf, dayOf, isVisitor, toClaim, type RawTx } from '../convex/lib/stats'
 
 let fails = 0
 const check = (ok: boolean, msg: string) => { if (!ok) fails++; console.log(ok ? '  ✓' : '  ✗', msg) }
@@ -53,6 +53,8 @@ console.log('visitors')
 check(isVisitor(crypto.randomUUID()), 'a browser’s random number is taken')
 check(!isVisitor('') && !isVisitor(WALLET) && !isVisitor('someone@example.com') && !isVisitor(crypto.randomUUID().toUpperCase()), 'a wallet, an email or anything else is refused')
 check(dayOf(Date.UTC(2026, 11, 24, 23, 59)) === '2026-12-24' && dayOf(Date.UTC(2026, 11, 25)) === '2026-12-25', 'days turn over at midnight UTC')
+
+check(appOf('Phantom') === 'phantom' && appOf('OKX Wallet') === 'okx' && appOf('solsense') === 'solsense' && appOf('<b>anything else</b>') === 'other' && appOf('x'.repeat(5000) + 'phantom') === 'other', 'only wallet apps we know are counted by name')
 
 console.log(fails ? `\n${fails} failed` : '\nall passed')
 process.exit(fails ? 1 : 0)

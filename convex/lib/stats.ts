@@ -44,3 +44,7 @@ export function toClaim(signature: string, tx: RawTx): Claimed | null {
 export const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
 /** The random number a browser is counted by. */
 export const isVisitor = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
+
+/** Wallet apps we count by name. Any other is 'other', so nobody can write their own words into our database. */
+const APPS = ['solsense', 'phantom', 'solflare', 'backpack', 'okx', 'jupiter', 'ledger', 'trust', 'coinbase', 'metamask']
+export const appOf = (name: string) => APPS.find(a => name.slice(0, 60).toLowerCase().includes(a)) ?? 'other'

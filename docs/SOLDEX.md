@@ -303,5 +303,6 @@ languages. Their code is still in the repository (`src/arcdex`, `engine`, `api`)
 
 - **Visitors:** each browser makes a random number (`src/soldex/lib/visit.ts`) and sends it once a day, and when it first checks a wallet or presses Claim. No wallet, name or IP address is stored with it. Browsers sending Do Not Track or Global Privacy Control are not counted. `NEW_PER_MINUTE` limits how fast a script could raise the count.
 - **Claims:** a cron reads the fee wallet's transactions from Solana every 5 minutes. `convex/lib/stats.ts` decides what is a claim: the fee has to match what came out. The fee wallet's own claims are kept apart and shown separately.
+- **How claims end:** `stats.tried` counts each press of Claim by day, wallet app and outcome (`started`, `claimed`, `refused`, `no-sol`, `nothing`, `checks`, `wallet`, `failed`, `unsure`), with no browser number or wallet. It isn't on the public page: read it with `npx convex data tries --prod`. More `started` than the rest together means pages closed or wallets that never answered. Added on 2026-12-25, after a visitor pressed Claim and nothing said why it stopped.
 - **Tests:** `scripts/test-soldex-stats.ts`, part of `bun run test:soldex`.
 - The privacy page describes this. Change them together.

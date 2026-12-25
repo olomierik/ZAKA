@@ -6,7 +6,7 @@ import { internalAction, internalMutation, internalQuery, mutation, query, type 
 import type { Doc } from './_generated/dataModel'
 import { FEE_WALLET } from './lib/claim'
 import { isAddress } from './lib/market'
-import { dayOf, isVisitor, toClaim, type Claimed, type RawTx } from './lib/stats'
+import { appOf, dayOf, isVisitor, toClaim, type Claimed, type RawTx } from './lib/stats'
 import { solana } from './wallet'
 
 /** SOL Finder opened on 24 December 2026. Nothing before that can be a claim. */
@@ -40,11 +40,11 @@ async function addDay(ctx: MutationCtx, day: string, more: { visitors?: number; 
   else await ctx.db.insert('days', next)
 }
 
-/** True while this minute still has room for new browsers. */
-async function room(ctx: MutationCtx): Promise<boolean> {
+/** True while this minute still has room for one more of these. */
+async function room(ctx: MutationCtx, key = 'visitors'): Promise<boolean> {
   const now = Date.now()
-  const lease = await ctx.db.query('leases').withIndex('by_key', q => q.eq('key', 'visitors')).unique()
-  if (!lease) { await ctx.db.insert('leases', { key: 'visitors', at: now, count: 1 }); return true }
+  const lease = await ctx.db.query('leases').withIndex('by_key', q => q.eq('key', key)).unique()
+  if (!lease) { await ctx.db.insert('leases', { key, at: now, count: 1 }); return true }
   const fresh = now - lease.at >= 60_000
   if (!fresh && lease.count >= NEW_PER_MINUTE) return false
   await ctx.db.patch(lease._id, fresh ? { at: now, count: 1 } : { count: lease.count + 1 })
@@ -68,6 +68,21 @@ export const visit = mutation({
     if (seen?.day !== day) await addDay(ctx, day, { visitors: 1 })
     if (!seen) await ctx.db.insert('visitors', { key: id, day, ...marks })
     else if (seen.day !== day || Object.keys(more).length) await ctx.db.patch(seen._id, { day, ...marks })
+  },
+})
+
+/** Counts how pressing Claim went: when it starts and how it ended. More starts than ends means pages closed, or wallets that never answered. */
+export const tried = mutation({
+  args: {
+    id: v.string(), app: v.string(),
+    end: v.union(...(['started', 'claimed', 'refused', 'no-sol', 'nothing', 'checks', 'wallet', 'failed', 'unsure'] as const).map(e => v.literal(e))),
+  },
+  handler: async (ctx, { id, end, app: name }) => {
+    if (!isVisitor(id) || !(await room(ctx, 'tries'))) return
+    const day = dayOf(Date.now()), app = appOf(name)
+    const doc = await ctx.db.query('tries').withIndex('by_day_app_end', q => q.eq('day', day).eq('app', app).eq('end', end)).unique()
+    if (doc) await ctx.db.patch(doc._id, { count: doc.count + 1 })
+    else await ctx.db.insert('tries', { day, app, end, count: 1 })
   },
 })
 

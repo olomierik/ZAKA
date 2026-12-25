@@ -37,6 +37,7 @@ export function Privacy() {
 
       <h2>How we count visitors</h2>
       <p>The first time you visit, your browser makes up a random number and keeps it. It sends us that number once a day, and when you first check a wallet or press Claim in SOL Finder. We store the number, the last day it came, and those two facts. We don’t store your name, IP address or wallet address with it, and we don’t use it for anything else.</p>
+      <p>When you press Claim, we also add one to a daily count of how claims went, such as “claimed” or “turned down”, and in which wallet app. That count isn’t linked to your browser’s number or your wallet.</p>
       <p>The totals are on our <Link to="/analytics">analytics page</Link>, along with claims made through SOL Finder, which we read from Solana’s public record and keep a copy of, including the wallet that claimed and the wallet whose share link it used. You won’t be counted if your browser sends “Do Not Track” or a Global Privacy Control signal.</p>
 
       <h2>Quantum-safe keys</h2>

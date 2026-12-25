@@ -55,6 +55,8 @@ export default defineSchema({
   // The analytics page (stats.ts). A visitor is a random number from one browser, with the last day it came.
   visitors: defineTable({ key: v.string(), day: v.string(), checked: v.boolean(), pressed: v.boolean() }).index('by_key', ['key']),
   days: defineTable({ day: v.string(), visitors: v.number(), claims: v.number(), lamports: v.number() }).index('by_day', ['day']),
+  // How pressing Claim went, by day and wallet app. Kept for ourselves: read it with `convex data tries`.
+  tries: defineTable({ day: v.string(), app: v.string(), end: v.string(), count: v.number() }).index('by_day_app_end', ['day', 'app', 'end']),
   // One document. `own` numbers are the fee wallet's own claims, kept out of the others.
   totals: defineTable({
     visitors: v.number(), checked: v.number(), pressed: v.number(), claims: v.number(), wallets: v.number(), lamports: v.number(), fees: v.number(),

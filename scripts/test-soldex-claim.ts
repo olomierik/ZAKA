@@ -5,7 +5,7 @@ import { Buffer } from 'buffer'
 import { PROGRAMS, WSOL } from '../api/_solCore'
 import { claimOf, find, MOST, needed, type Claim, type RawAccount } from '../convex/lib/claim'
 import { TOKEN, TOKEN_2022 } from '../src/soldex/lib/chain'
-import { build, canReceive, claim, ClaimError, FEE, FEE_WALLET, net, outcome, PER_SHARED_TX, PER_TX, prepare, rounds, share, sharerCut, split, total, without } from '../src/soldex/lib/claim'
+import { build, canReceive, claim, ClaimError, endOf, FEE, FEE_WALLET, net, NO_SOL, outcome, PER_SHARED_TX, PER_TX, prepare, rounds, share, sharerCut, split, total, without } from '../src/soldex/lib/claim'
 import { linkOf, sharerFrom } from '../src/soldex/lib/sharer'
 import { shapeOf } from '../src/soldex/lib/swap'
 
@@ -113,7 +113,7 @@ same([kept?.claims.map(c => c.account), bad.sizes], [[three[0].account, three[2]
 same(await prepare(three, owner, BLOCK, run([{ err: { InstructionError: [3, 'x'] } }]).run), null, 'none left: nothing to sign')
 check(/less than expected/.test(await thrown(prepare(three, owner, BLOCK, run([{ err: null, short: 1 }]).run, 1))), 'one lamport short is stopped')
 same((await prepare(three, owner, BLOCK, run([{ err: null, short: 5 }, { err: null }]).run, 1))?.claims.length, 3, 'unless the next reading is right')
-check(/little SOL first/.test(await thrown(prepare(three, owner, BLOCK, run([{ err: 'InsufficientFundsForFee' }]).run))) && /turned this down/.test(await thrown(prepare(three, owner, BLOCK, run([{ err: 'BlockhashNotFound' }]).run))), 'an empty wallet and other refusals are said in words')
+check(/Send it 0\.001 SOL/.test(await thrown(prepare(three, owner, BLOCK, run([{ err: 'InsufficientFundsForFee' }]).run))) && /turned this down/.test(await thrown(prepare(three, owner, BLOCK, run([{ err: 'BlockhashNotFound' }]).run))), 'an empty wallet and other refusals are said in words')
 
 console.log('a whole claim, on a stand-in network')
 {
@@ -121,7 +121,7 @@ console.log('a whole claim, on a stand-in network')
   const holds = new Map(lots(30, 12).map((c, i) => { const account = Keypair.generate().publicKey.toBase58(); return [account, { ...c, account, lamports: 1_000_000 + i }] }))
   const list = [...holds.values()]
   let wallet = 5_000_000, blocks = 0
-  let refuses = false
+  let refuses = false, stuck = false
   const aCoin = Keypair.generate().publicKey.toBase58(), empty = Keypair.generate().publicKey.toBase58()
   const leaves = (sum: number) => sum - Math.floor(sum / 20) - FEE
   const seenTx: string[] = [], landed = new Set<string>()
@@ -132,7 +132,7 @@ console.log('a whole claim, on a stand-in network')
     const answers: Record<string, () => unknown> = {
       getLatestBlockhash: () => ({ value: { blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 9 + blocks++ } }),
       getMultipleAccounts: () => ({ value: (params[0] as string[]).map(a => (a === owner ? me(wallet) : a === friend ? me(1_000_000) : a === aCoin ? { ...me(1_000_000), owner: TOKEN } : null)) }),
-      simulateTransaction: () => ({ value: { err: null, logs: [], accounts: [me(wallet + leaves(worth(params[0]).sum))] } }),
+      simulateTransaction: () => stuck ? { value: { err: { InstructionError: [3, 'x'] }, logs: [], accounts: null } } : ({ value: { err: null, logs: [], accounts: [me(wallet + leaves(worth(params[0]).sum))] } }),
       sendTransaction: () => { const { t, sum } = worth(params[0]); const s = Buffer.from(t.signatures[0]).toString('hex'); if (!landed.has(s)) { landed.add(s); seenTx.push(s); wallet += leaves(sum); for (const k of t.message.staticAccountKeys) holds.delete(k.toBase58()) } return s },
       getSignatureStatuses: () => ({ value: [{ err: refuses ? 'refused' : null, confirmationStatus: 'confirmed' }] }),
     }
@@ -174,6 +174,15 @@ console.log('a whole claim, on a stand-in network')
   refuses = true
   const failed = await claim(signer(0), again, () => {})
   same([asked, failed.failed, failed.lamports, failed.gone.length, without({ accounts: 30, empty: { count: 30, lamports: 1 }, spare: { count: 0, lamports: 0 }, claims: again }).claims.length], [1, 1, 0, 0, 30], 'one that fails on Solana stops the rest, and stays on offer')
+  refuses = false
+  const none = { lamports: 0, fee: 0, shared: 0, signatures: [], unsure: [], failed: 0, gone: [] }, no = (e: unknown) => (e as { code?: number })?.code === 4001
+  // Accounts Solana won't let go, all of them: the page has to say so.
+  stuck = true
+  asked = 0
+  const kept = await claim(signer(0), again.slice(0, 5), () => {})
+  same([asked, kept.ended instanceof ClaimError && /won’t release/.test(kept.ended.message), endOf(kept, no)], [0, true, 'nothing'], 'when no account can be claimed, it says so and never opens the wallet')
+  same([endOf(first, no), endOf({ ...none, ended: { code: 4001 } }, no), endOf({ ...none, ended: new ClaimError(NO_SOL, 'no-sol') }, no), endOf({ ...none, ended: new Error('boom') }, no), endOf(failed, no), endOf({ ...none, unsure: ['x'] }, no), endOf(two, no)],
+    ['claimed', 'refused', 'no-sol', 'wallet', 'failed', 'unsure', 'checks'], 'each way of ending has its own word')
   globalThis.fetch = real
 }
 

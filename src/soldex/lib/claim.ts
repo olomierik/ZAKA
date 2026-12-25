@@ -36,7 +36,13 @@ export const LOADS = 10_000_000
 /** Network fees for one transaction, in lamports. */
 export const FEE = 5_000 + Math.ceil((UNITS * UNIT_PRICE) / 1e6)
 
-export class ClaimError extends Error {}
+/** How pressing Claim ended, for our own count of what stops people (convex/stats.ts). */
+export type End = 'claimed' | 'refused' | 'no-sol' | 'nothing' | 'checks' | 'wallet' | 'failed' | 'unsure'
+export class ClaimError extends Error {
+  constructor(message: string, readonly why: End = 'checks') { super(message) }
+}
+/** What to tell a wallet with no SOL. Solana won't deliver less than 0.00033 to an empty one (2026-12-25), so a smaller amount would only bounce. */
+export const NO_SOL = 'This wallet has no SOL to pay the network fee. Send it 0.001 SOL from another wallet or an exchange, then claim again. You keep what isn’t used.'
 
 export const total = (claims: Claim[]) => claims.reduce((s, c) => s + c.lamports, 0)
 /** The fee on one transaction. SOLSENSE's own wallet doesn't pay itself. */
@@ -148,7 +154,7 @@ export async function prepare(claims: Claim[], owner: string, blockhash: string,
     }
     // The failing instruction names its account, counted after the setup ones.
     const at = (err as { InstructionError?: [number, unknown] }).InstructionError?.[0]
-    if (at === undefined || at < SETUP || at >= SETUP + left.length) throw new ClaimError(/insufficient|AccountNotFound|InvalidAccountForFee/i.test(JSON.stringify(err)) ? 'This wallet needs a little SOL first, about 0.00001, to pay the network fee.' : 'Solana turned this down, so nothing was sent. Try again in a moment.')
+    if (at === undefined || at < SETUP || at >= SETUP + left.length) throw /insufficient|AccountNotFound|InvalidAccountForFee/i.test(JSON.stringify(err)) ? new ClaimError(NO_SOL, 'no-sol') : new ClaimError('Solana turned this down, so nothing was sent. Try again in a moment.')
     left = left.filter((_, i) => i !== at - SETUP)
   }
   return null
@@ -197,7 +203,7 @@ async function claimAll(wallet: Signer, claims: Claim[], onStep: (p: Progress) =
   const sharer = from && sharerCut(claims, wallet.address, from) > 0 && (await canReceive(from).catch(() => canReceive(from)).catch(() => false)) ? from : undefined
   const all = rounds(claims.filter(c => !spent.has(c.account)), !!wallet.signAll, small, !!sharer)
   const out: Result = { lamports: 0, fee: 0, shared: 0, signatures: [], unsure: [], failed: 0, gone: [] }
-  let now: Omit<Progress, 'lamports'> = { step: 'checking', done: 0, of: all.length }, ended: unknown
+  let now: Omit<Progress, 'lamports'> = { step: 'checking', done: 0, of: all.length }, ended: unknown, asked = 0
   const say = (step: Progress['step'], done: number) => { now = { step, done, of: all.length }; onStep({ ...now, lamports: out.lamports }) }
   try {
     for (const [i, round] of all.entries()) {
@@ -205,6 +211,7 @@ async function claimAll(wallet: Signer, claims: Claim[], onStep: (p: Progress) =
       const { list, until } = await ready(round, wallet.address, sharer)
       if (!list.length) continue
       say('signing', i)
+      asked++
       const raw = list.map(r => r.tx.serialize())
       const signed = wallet.signAll ? await wallet.signAll(raw) : [await wallet.sign(raw[0])]
       for (const c of list.flatMap(r => r.claims)) spent.add(c.account)
@@ -221,6 +228,16 @@ async function claimAll(wallet: Signer, claims: Claim[], onStep: (p: Progress) =
       }))
       if (out.failed || out.unsure.length) break
     }
+    // Every account was left out by the checks: say so, or the button would seem to do nothing.
+    if (!asked) throw new ClaimError('Solana won’t release these accounts right now, so nothing was sent. Check the wallet again in a minute.', 'nothing')
   } catch (e) { ended = e }
   return { ...out, ended }
+}
+
+/** Why a claim ended, in one word. What arrived counts first: someone who stops halfway has still claimed. */
+export function endOf(r: Result & { ended?: unknown }, refused: (e: unknown) => boolean): End {
+  if (r.lamports > 0) return 'claimed'
+  if (r.unsure.length) return 'unsure'
+  if (r.failed) return 'failed'
+  return r.ended instanceof ClaimError ? r.ended.why : refused(r.ended) ? 'refused' : 'wallet'
 }
