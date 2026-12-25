@@ -11,7 +11,7 @@ const budget = { programId: 'ComputeBudget111111111111111111111111111111', data:
 const close = (programId = TOKEN) => ({ programId, parsed: { type: 'closeAccount', info: {} } })
 const pay = (lamports: number, destination = FEE_WALLET) => ({ programId: '11111111111111111111111111111111', parsed: { type: 'transfer', info: { destination, lamports } } })
 /** Ten closed accounts: 20,392,800 lamports out, 9,000 to the network, and the fee. */
-const OUT = 20_392_800, NET = 9_000, FEE = Math.floor(OUT * 0.2)
+const OUT = 20_392_800, NET = 9_000, FEE = Math.floor(OUT * 0.05)
 const tx = (over: { ix?: RawTx['transaction']['message']['instructions']; wallet?: string; fee?: number; err?: unknown; gain?: number; time?: number | null } = {}): RawTx => {
   const fee = over.fee ?? FEE
   return {
@@ -27,7 +27,10 @@ check(c?.wallet === WALLET && c.lamports === OUT - NET - FEE && c.fee === FEE &&
 check(toClaim('sig', tx({ ix: [budget, close(TOKEN_2022), { programId: TOKEN, data: 'f' }, { programId: TOKEN_2022, data: 'A' }, pay(FEE)] }))?.accounts === 3, 'both token programs count, and surpluses a node gives only as bytes')
 check(toClaim('sig', tx({ wallet: FEE_WALLET, fee: 0, ix: [budget, close()] }))?.wallet === FEE_WALLET, 'our own wallet’s claims are read though they pay no fee')
 
+check(toClaim('sig', tx({ fee: Math.floor(OUT * 0.2) }))?.fee === Math.floor(OUT * 0.2), 'one from a page still open at the old 20% counts too')
+
 console.log('not claims')
+check(toClaim('sig', tx({ fee: Math.floor(OUT * 0.1) })) === null, 'a share SOL Finder never charged')
 check(toClaim('sig', tx({ err: { InstructionError: [3, 'x'] } })) === null, 'one that failed')
 check(toClaim('sig', tx({ ix: [budget, pay(149_181_070)], gain: -149_190_070 })) === null, 'an ordinary payment to our wallet')
 check(toClaim('sig', tx({ fee: 1, ix: [budget, close(), pay(1)] })) === null, 'closing accounts elsewhere and sending us a speck')

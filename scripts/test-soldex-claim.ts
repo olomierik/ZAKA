@@ -63,7 +63,7 @@ check(s.instructions.slice(0, 3).every(ix => ix.program.startsWith('ComputeBudge
 check(Buffer.from(s.instructions[2].data).readUInt32LE(1) >= 5_000_000, 'with room for the checks a wallet adds, which load a program of their own')
 {
   const last = s.instructions[s.instructions.length - 1], d = Buffer.from(last.data)
-  same([last.program, last.accounts, d.readUInt32LE(0), Number(d.readBigUInt64LE(4))], ['11111111111111111111111111111111', [owner, '9ZL4E7WLXx1c4Qxqmtd9E7VEhGVa13DoUu3Gw6CXrnrA'], 2, Math.floor(total(claims) / 5)], 'and SOLSENSE’s 20%, to its own wallet, last')
+  same([last.program, last.accounts, d.readUInt32LE(0), Number(d.readBigUInt64LE(4))], ['11111111111111111111111111111111', [owner, '9ZL4E7WLXx1c4Qxqmtd9E7VEhGVa13DoUu3Gw6CXrnrA'], 2, Math.floor(total(claims) / 20)], 'and SOLSENSE’s 5%, to its own wallet, last')
   same([(await shapeOf(await build(claims, FEE_WALLET, BLOCK))).instructions.length, share(claims, FEE_WALLET), net(claims, owner)], [PER_TX.close + 3, 0, total(claims) - share(claims, owner) - FEE], 'which that wallet doesn’t pay itself')
 }
 const lots = (close: number, spare: number): Claim[] => Array.from({ length: close + spare }, (_, i) => ({ ...claims[0], account: String(i), how: i < close ? 'close' : 'spare' }))
@@ -102,7 +102,7 @@ console.log('a whole claim, on a stand-in network')
   const list = [...holds.values()]
   let wallet = 5_000_000, blocks = 0
   let refuses = false
-  const leaves = (sum: number) => sum - Math.floor(sum / 5) - FEE
+  const leaves = (sum: number) => sum - Math.floor(sum / 20) - FEE
   const seenTx: string[] = [], landed = new Set<string>()
   const worth = (raw: string) => { const t = VersionedTransaction.deserialize(Buffer.from(raw, 'base64')); return { t, sum: t.message.staticAccountKeys.reduce((s, k) => s + (holds.get(k.toBase58())?.lamports ?? 0), 0) } }
   globalThis.fetch = (async (_: string, o: { body: string }) => {

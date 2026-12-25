@@ -1,5 +1,5 @@
 // Reading SOL Finder's claims off Solana, for the analytics page.
-import { FEE_PERCENT, FEE_WALLET } from './claim'
+import { FEE_PERCENT, FEE_WALLET, OLD_FEE_PERCENT } from './claim'
 
 const BUDGET = 'ComputeBudget111111111111111111111111111111'
 const TOKENS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']
@@ -30,8 +30,8 @@ export function toClaim(signature: string, tx: RawTx): Claimed | null {
   if (lamports <= 0) return null
   const fee = message.instructions.reduce((sum, x) => sum + (x.parsed?.type === 'transfer' && x.parsed.info?.destination === FEE_WALLET ? Number(x.parsed.info.lamports ?? 0) : 0), 0)
   if (wallet !== FEE_WALLET) {
-    const due = ((lamports + fee + meta.fee) * FEE_PERCENT) / 100
-    if (Math.abs(fee - due) > due * 0.02) return null
+    const out = lamports + fee + meta.fee
+    if (![FEE_PERCENT, OLD_FEE_PERCENT].some(rate => Math.abs(fee - (out * rate) / 100) <= (out * rate * 0.02) / 100)) return null
   }
   return { signature, wallet, lamports, fee, accounts, at: tx.blockTime * 1000 }
 }

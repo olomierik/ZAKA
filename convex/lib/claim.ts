@@ -26,7 +26,9 @@ export const MOST = 1_000
 /** Where SOLSENSE's share of each claim goes. */
 export const FEE_WALLET = '9ZL4E7WLXx1c4Qxqmtd9E7VEhGVa13DoUu3Gw6CXrnrA'
 /** SOLSENSE's share of what's claimed, in %. */
-export const FEE_PERCENT = 20
+export const FEE_PERCENT = 5
+/** What it was until 25 December 2026. A page opened before the change still charges it, and its claims still count. */
+export const OLD_FEE_PERCENT = 20
 /** A surplus under this isn't worth its place in a transaction. */
 const LEAST = 10_000
 

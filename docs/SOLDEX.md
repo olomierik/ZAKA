@@ -44,8 +44,8 @@ land and move the header price and the chart's newest candles.
   (SIMD-0437), with two more cuts planned, each of which frees more.
 - **Left alone:** wrapped SOL, and closing any account that is frozen, that someone else may close, or that holds back
   fees or a private balance.
-- **The fee:** 20% of each transaction, sent by a transfer at its end to `FEE_WALLET` (`lib/claim.ts`). That wallet pays none.
-  80% of every fee (16% of a claim) goes to buying and burning SENSE, the owner's decision on 2026-12-24 (it was half).
+- **The fee:** 5% of each transaction (20% until 25 December 2026, when the owner lowered it), sent by a transfer at its end to `FEE_WALLET` (`lib/claim.ts`). That wallet pays none.
+  80% of every fee (4% of a claim) goes to buying and burning SENSE, the owner's decision on 2026-12-24 (it was half).
   **That is done by hand by the owner; nothing in the code buys or burns.** The wallet also gets other SOL, so the claims are what to add up.
 - **Before signing:** each transaction is tried out on Solana, and the wallet must gain the SOL promised. An account
   Solana won't let go is dropped and the rest tried again.

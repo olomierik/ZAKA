@@ -2,9 +2,10 @@
 // service for something, change them with it, and move the date.
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { FEE_PERCENT } from '../../../convex/lib/claim'
 import { useTitle } from '../lib/hooks'
 
-const UPDATED = '24 December 2026'
+const UPDATED = '25 December 2026'
 const CONTACT = 'godvilconsult@gmail.com'
 const Mail = () => <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
 const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>
@@ -98,7 +99,7 @@ export function Terms() {
 
       <h2>Fees</h2>
       <p>Jupiter’s fee and Solana’s network costs apply to trades. The trading fee is shown with each quote before you trade. SOLSENSE doesn’t add its own fee to trades today. If that changes, it will be included in the fee shown.</p>
-      <p>SOL Finder is free to check. If you claim, SOLSENSE keeps 20% of the SOL claimed, taken inside each claim and shown before you approve it. </p>
+      <p>SOL Finder is free to check. If you claim, SOLSENSE keeps {FEE_PERCENT}% of the SOL claimed, taken inside each claim and shown before you approve it. </p>
       <p>We use 80% of the fees SOLSENSE collects to buy the SENSE token and burn it. We do this by hand, at times we choose, and may change or stop it. It’s no promise about the token’s price, and it gives nobody a right to payment.</p>
 
       <h2>Market data</h2>
