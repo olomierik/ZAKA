@@ -130,7 +130,7 @@ export function Install({ r, fresh, onKey }: { r: Robot; fresh: string; onKey: (
       <ol className="robot-steps">
         <li><h2>Get your key</h2><p>It tells your robot apart from everyone else’s. It can’t be used to trade or to reach your account.</p><Key fresh={fresh} onKey={onKey} made={r.made} /></li>
         <li><h2>Download the robot</h2><p><a className="btn primary" href={FILE} download>Download SOLSENSE.ex5</a></p><p className="fine">Want to see what it does first? <a className="link" href={SOURCE} download>Read its code</a>.</p></li>
-        <li><h2>Put it in MT5</h2><p>In MT5, choose <b>File</b>, then <b>Open Data Folder</b>. Open <b>MQL5</b>, then <b>Experts</b>, and move the file there. Back in MT5, right-click <b>Expert Advisors</b> in the Navigator and choose <b>Refresh</b>.</p></li>
+        <li><h2>Put it in MT5</h2><p>In MT5, choose <b>File</b>, then <b>Open Data Folder</b>. Open <b>MQL5</b>, then <b>Experts</b>, and move the file there. Back in MT5, right-click <b>Expert Advisors</b> in the Navigator and choose <b>Refresh</b>.</p><p className="fine">Can’t see it? Scroll down the Navigator: SOLSENSE comes after the folders that MT5 brings.</p></li>
         <li><h2>Let it call SOLSENSE</h2><p>Choose <b>Tools</b>, <b>Options</b>, <b>Expert Advisors</b>. Tick <b>Allow WebRequest for listed URL</b>, add this address, and press OK.</p><div className="robot-key"><code>{ADDRESS}</code><div className="row"><CopyBit text={ADDRESS} name="address" /></div></div></li>
         <li><h2>Start it</h2><p>Press <b>Algo Trading</b> at the top so it turns green. Drag <b>SOLSENSE</b> from the Navigator onto any chart. Under <b>Inputs</b>, paste your key, and press OK. One chart is enough for every market.</p></li>
       </ol>
