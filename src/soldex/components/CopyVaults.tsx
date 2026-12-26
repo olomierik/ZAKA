@@ -45,7 +45,7 @@ export function CopyVaults({
           <h2>Copy a vault in one click</h2>
           <p>Each vault follows the same seven-agent desk. It trades about twice a week. Your copy buys and sells in proportion the next time you open this page, at the price it is then, with the same costs. A performance fee is charged only when your equity makes a new high. A few trades prove nothing: the desk has to finish 300 and beat luck before live copying opens.</p>
         </div>
-        <p className="copy-pro"><Link className="link" to="/desk">Live chart and floor</Link> · <Link className="link" to="/brokers">Broker hub</Link></p>
+        <p className="copy-pro"><Link className="link" to="/desk">Live chart and floor</Link> · <Link className="link" to="/brokers">MT5 robot</Link></p>
       </section>
 
       <ul className="copy-cards">

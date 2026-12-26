@@ -49,24 +49,6 @@ export const agentFit = v.object({ strategy, steps: v.array(v.number()), best: v
 const { icon: _i, liquidity: _l, marketCap: _m, ...callFields } = signalFields
 
 const deskMarket = v.union(v.literal('major'), v.literal('stock'), v.literal('forex'))
-/** Someone's demo account at their broker (brokers.ts). `remote` is its id at MetaApi or cTrader; `access` and `refresh` are cTrader's keys, locked. */
-export const brokerFields = {
-  owner: v.string(), kind: v.union(v.literal('mt'), v.literal('ct')),
-  status: v.union(v.literal('making'), v.literal('login'), v.literal('choose'), v.literal('checking'), v.literal('on'), v.literal('ended'), v.literal('off')),
-  live: v.boolean(), problem: v.optional(v.string()), platform: v.optional(v.string()), server: v.optional(v.string()), remote: v.optional(v.string()), link: v.optional(v.string()),
-  choices: v.optional(v.array(v.object({ id: v.string(), login: v.string(), broker: v.string() }))),
-  access: v.optional(v.string()), refresh: v.optional(v.string()), until: v.optional(v.number()),
-  name: v.optional(v.string()), login: v.optional(v.string()), balance: v.optional(v.number()), equity: v.optional(v.number()),
-  markets: v.array(deskMarket), offered: v.optional(v.array(v.object({ symbol: v.string(), name: v.string(), least: v.number(), fits: v.boolean() }))), checked: v.optional(v.number()),
-  resting: v.boolean(), agreed: v.number(), starts: v.array(v.number()), began: v.optional(v.number()), busy: v.number(), at: v.number(),
-}
-/** One of the agents' trades on one of those accounts. `left`: still open there when its owner disconnected. */
-export const orderFields = {
-  broker: v.id('brokers'), fill: v.string(), symbol: v.string(), market: deskMarket, share: v.number(), tag: v.string(),
-  state: v.union(v.literal('ready'), v.literal('sent'), v.literal('open'), v.literal('selling'), v.literal('closed'), v.literal('missed'), v.literal('gone'), v.literal('left')),
-  sell: v.boolean(), tries: v.number(), units: v.optional(v.number()), sentAt: v.optional(v.number()), lost: v.optional(v.number()), position: v.optional(v.string()), price: v.optional(v.number()),
-  profit: v.optional(v.number()), pnl: v.optional(v.number()), why: v.optional(v.string()), opened: v.optional(v.number()), closed: v.optional(v.number()),
-}
 
 export default defineSchema({
   // The whole screener is one document, so every visitor shares one cached read of it.
@@ -97,8 +79,20 @@ export default defineSchema({
     owner: v.string(), start: v.number(), markets: v.array(v.union(v.literal('major'), v.literal('stock'), v.literal('forex'))),
     resting: v.boolean(), state: v.string(), at: v.number(), restarts: v.number(),
   }).index('by_owner', ['owner']),
-  brokers: defineTable(brokerFields).index('by_owner', ['owner']).index('by_status', ['status']).index('by_kind_live', ['kind', 'live']),
-  brokerOrders: defineTable(orderFields).index('by_broker', ['broker']).index('by_broker_state', ['broker', 'state']).index('by_broker_symbol', ['broker', 'symbol']).index('by_broker_fill', ['broker', 'fill']),
+  // Someone's SOLSENSE robot in their own MT5 (robot.ts). `hash` and `account` are fingerprints of its key and of the account
+  // it works on; without a `hash` it has been removed. `run`: which copy of MT5 is calling. `least`: the broker's smallest trade, in dollars.
+  robots: defineTable({
+    owner: v.string(), hash: v.optional(v.string()), account: v.optional(v.string()), run: v.optional(v.string()), on: v.boolean(), markets: v.array(deskMarket), resting: v.boolean(),
+    agreed: v.number(), made: v.number(), keys: v.array(v.number()), began: v.optional(v.number()), seen: v.optional(v.number()), minute: v.number(), calls: v.number(), problem: v.optional(v.string()),
+    broker: v.optional(v.string()), login: v.optional(v.string()), balance: v.optional(v.number()), equity: v.optional(v.number()), offered: v.optional(v.array(v.object({ symbol: v.string(), name: v.string(), least: v.optional(v.number()) }))),
+  }).index('by_owner', ['owner']).index('by_hash', ['hash']).index('by_on', ['on']),
+  // One of the agents' trades on one of those accounts. `left`: still open there when its owner removed the robot.
+  robotOrders: defineTable({
+    robot: v.id('robots'), fill: v.string(), symbol: v.string(), market: deskMarket, share: v.number(), at: v.number(), tag: v.string(), sell: v.boolean(),
+    state: v.union(v.literal('ready'), v.literal('sent'), v.literal('open'), v.literal('selling'), v.literal('closed'), v.literal('missed'), v.literal('gone'), v.literal('left')),
+    lots: v.optional(v.number()), units: v.optional(v.number()), sentAt: v.optional(v.number()), sellAt: v.optional(v.number()), lost: v.optional(v.number()), position: v.optional(v.string()), price: v.optional(v.number()),
+    profit: v.optional(v.number()), pnl: v.optional(v.number()), why: v.optional(v.string()), opened: v.optional(v.number()), closed: v.optional(v.number()),
+  }).index('by_robot', ['robot']).index('by_robot_state', ['robot', 'state']).index('by_robot_symbol', ['robot', 'symbol']).index('by_robot_tag', ['robot', 'tag']),
   // The coin checker (check.ts): each coin's newest report. `facts` is lib/standard.ts's Facts, as JSON.
   checks: defineTable({
     chain: v.string(), address: v.string(), state: v.union(v.literal('reading'), v.literal('done'), v.literal('none'), v.literal('failed')),

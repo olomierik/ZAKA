@@ -1,0 +1,86 @@
+// The SOLSENSE robot: a small Expert Advisor in someone's own MetaTrader 5 (public/robot/SOLSENSE.mq5). It says how the
+// account stands and does what it's told; everything worth deciding is decided here, so the agents can change without
+// anyone downloading it again. This file has the sums and the words both sides use. Nothing here talks to anyone.
+import type { MarketKind } from '../../src/core/types'
+
+/** What the robot's first line says it speaks. Older than OLDEST: it's asked to be downloaded again. */
+export const OLDEST = 1
+/** Only dollar accounts for now: every size is worked out in dollars. */
+export const CURRENCY = 'USD'
+/** A buy later than this after the agents' own is left alone: the price they chose has gone. */
+export const LATE = 3 * 3_600_000
+/** How far a broker's price may be from ours before we doubt it's the same thing. */
+export const APART = 0.03
+/** The longest message a robot may send. Its first one lists every symbol its broker has. */
+export const LONGEST = 400_000
+
+export type Account = { kind: string; currency: string; balance: number; equity: number; login: string; broker: string; server: string; hedge: boolean; trades: boolean; algo: boolean }
+export type Price = { bid: number; ask: number; lot: number; min: number; step: number; max: number; open: boolean }
+export type Held = { ticket: string; name: string; lots: number; price: number; profit: number; tag: string }
+export type Hello = { version: number; run: string; account: Account; names: string[] | null; prices: Record<string, Price>; held: Held[]; done: { tag: string; price: number; pnl: number }[]; no: { tag: string; code: number }[] }
+
+const TAG = /^[a-z2-9]{8}$/, clean = (s: string, n: number) => s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, n)
+/** Reads what a robot said: one thing a line, its parts split by “|”. Null when it isn't from a robot of ours. */
+export function readHello(text: string): Hello | null {
+  if (text.length > LONGEST) return null
+  const lines = text.split(/\r?\n/).filter(Boolean).map(l => l.split('|'))
+  if (lines[0]?.[0] !== 'HELLO' || lines[1]?.[0] !== 'ACCOUNT' || lines[1].length < 11) return null
+  const version = Number(lines[0][1]), run = lines[0][2] ?? '', a = lines[1], out: Hello = {
+    version, run, names: null, prices: {}, held: [], done: [], no: [],
+    account: { kind: a[1], currency: clean(a[2], 8), balance: Number(a[3]), equity: Number(a[4]), login: clean(a[5], 20), broker: clean(a[6], 60), server: clean(a[7], 60), hedge: a[8] === 'hedge', trades: a[9] === '1', algo: a[10] === '1' },
+  }
+  if (!Number.isInteger(version) || !/^\d{1,12}$/.test(run) || !/^\d{1,20}$/.test(out.account.login) || !Number.isFinite(out.account.balance) || !Number.isFinite(out.account.equity)) return null
+  for (const [what, ...f] of lines.slice(2)) {
+    const n = (i: number) => (f[i] === undefined || f[i] === '' ? NaN : Number(f[i])), fine = (...x: number[]) => x.every(Number.isFinite)
+    if (what === 'SYMBOLS') out.names = [...(out.names ?? []), ...f.filter(Boolean)].slice(0, 20_000)
+    else if (what === 'PRICE' && fine(n(1), n(2), n(3), n(4), n(5), n(6)) && n(3) > 0 && n(5) > 0) out.prices[f[0]] = { bid: n(1), ask: n(2), lot: n(3), min: n(4), step: n(5), max: n(6), open: f[7] === '1' }
+    else if (what === 'HELD' && /^\d{1,20}$/.test(f[0]) && fine(n(2), n(3), n(4)) && TAG.test(f[5] ?? '') && out.held.length < 200) out.held.push({ ticket: f[0], name: f[1], lots: n(2), price: n(3), profit: n(4), tag: f[5] })
+    else if (what === 'DONE' && TAG.test(f[0]) && fine(n(1), n(2)) && out.done.length < 200) out.done.push({ tag: f[0], price: n(1), pnl: n(2) })
+    else if (what === 'NO' && TAG.test(f[0]) && fine(n(1)) && out.no.length < 200) out.no.push({ tag: f[0], code: n(1) })
+  }
+  return out
+}
+export const tagOf = () => Array.from({ length: 8 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('')
+
+const NAMES: Record<string, string[]> = { 'XAU/USD': ['XAUUSD', 'GOLD'] }
+/** Brokers add their own endings: EURUSDm, EURUSD.a, AAPL.US, #AAPL. Futures (XAUUSD-F, GOLD.Z6) are something else. */
+const ending = (rest: string) => rest === '' || /^[a-z]{1,5}$/.test(rest) || /^[+!#]$/.test(rest) || /^[._-][A-Za-z0-9]{1,6}$/.test(rest) && !/^[._-](F|FUT|[FGHJKMNQUVXZ]\d{1,2})$/i.test(rest)
+/** What a broker calls one of our markets, or null if it doesn't offer it. */
+export function pickSymbol(ours: string, theirs: string[]): string | null {
+  const names = NAMES[ours] ?? [ours.replace('/', '')]
+  for (const name of names) {
+    const fits = theirs.flatMap(t => { const bare = t.replace(/^#/, '').replace(/[/\s]/g, ''); return bare.startsWith(name) && ending(bare.slice(name.length)) ? [{ t, n: t.length }] : [] })
+    if (fits.length) return fits.sort((a, b) => a.n - b.n || (a.t < b.t ? -1 : 1))[0].t
+  }
+  return null
+}
+
+/** Dollars in one unit (a euro, an ounce, a share, a coin): a dollar for USD/JPY, else the price. */
+export const unitUsd = (symbol: string, price: number) => (symbol.startsWith('USD/') ? 1 : price)
+export const least = (symbol: string, p: Price) => p.min * p.lot * unitUsd(symbol, p.ask)
+/** Whole steps only, always rounded down, so a trade is never bigger than the agents chose. Zero: it doesn't fit. */
+export function lotsFor(usd: number, symbol: string, p: Price): number {
+  const lots = Math.min(usd / unitUsd(symbol, p.ask) / p.lot, p.max), n = Number((Math.floor(lots / p.step + 1e-9) * p.step).toFixed(8))
+  return n > 0 && n >= p.min - 1e-9 ? n : 0
+}
+export const near = (ours: number, theirs: number) => ours > 0 && theirs > 0 && Math.abs(theirs / ours - 1) <= APART
+
+/** Why nothing can be placed on an account, in words for its owner. Null: it's fine. */
+export function accountProblem(a: Account): string | null {
+  if (a.kind !== 'demo') return 'This isn’t a demo account. The robot only works on demo accounts for now, so it’s doing nothing here.'
+  if (a.currency !== CURRENCY) return `This demo account is in ${a.currency || 'another currency'}. Only US dollar accounts work for now. Open a USD demo account and put the robot there.`
+  if (!a.trades) return 'MT5 is signed in with a password that can only look. Sign in again with the main trading password.'
+  if (!a.algo) return 'Algo Trading is off in MT5. Press the Algo Trading button at the top, and allow it in the robot’s own settings too.'
+  return null
+}
+/** Enough of an account number for its owner to know it. */
+export const masked = (login: string) => (login.length > 3 ? '•••' + login.slice(-3) : '•••')
+
+/** Why MT5 or the robot itself said no. `again`: the reason may pass, so it can be tried again for an hour. */
+export function refusal(code: number): { why: string; again: boolean } {
+  const again: Record<number, string> = { 4: 'Algo Trading was off in MT5', 10004: 'the price moved', 10018: 'the market was closed at your broker', 10020: 'the price moved', 10021: 'your broker had no price', 10024: 'your broker asked us to slow down', 10026: 'your broker has automatic trading switched off', 10027: 'Algo Trading was off in MT5' }
+  const never: Record<number, string> = { 1: 'the robot found it too big for this account', 2: 'the price had moved too far', 3: 'you already hold this yourself, and this account can’t keep the two apart', 10014: 'your broker doesn’t take that size', 10017: 'your broker doesn’t allow trading it', 10019: 'there wasn’t enough free money', 10030: 'your broker doesn’t take this kind of order', 10033: 'your broker’s limit on orders was reached', 10034: 'your broker’s limit on size was reached', 10040: 'your broker’s limit on open trades was reached', 10042: 'your broker only allows selling here', 10044: 'your broker only allows closing trades in it' }
+  return again[code] ? { why: again[code], again: true } : { why: never[code] ?? `your broker refused it (code ${code})`, again: false }
+}
+
+export type Follow = { id: string; symbol: string; market: Exclude<MarketKind, 'launchpad'>; side: 'buy' | 'sell'; at: number; share: number }

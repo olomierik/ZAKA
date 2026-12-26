@@ -119,6 +119,12 @@
 .sim-form input[type=text] { width: min(320px, 100%); height: 42px; padding: 0 12px; color: var(--text); background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r); font: inherit; }
 .sim > .problem, .broker-leave p { max-width: 70ch; } .sim > .problem { color: var(--down); }
 .broker-steps ol { display: grid; gap: 14px; margin: 0; padding-left: 20px; color: var(--soft); } .broker-steps b { color: var(--text); }
+.robot-steps { display: grid; gap: 28px; max-width: 74ch; padding: 0; list-style: none; counter-reset: step; }
+.robot-steps > li { counter-increment: step; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px 14px; } .robot-steps > li > * { grid-column: 2; }
+.robot-steps > li::before { content: counter(step); grid-row: 1; width: 28px; height: 28px; display: grid; place-items: center; color: var(--sun); border: 1px solid var(--line-2); border-radius: 50%; font-weight: 700; font-size: 14px; }
+.robot-steps p { color: var(--soft); } .robot-steps b { color: var(--text); }
+.robot-key { display: grid; justify-items: start; gap: 10px; min-width: 0; } .robot-key code { max-width: 100%; padding: 10px 12px; overflow-wrap: anywhere; color: var(--text); background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r); font-size: 14px; }
+.robot-more { display: grid; gap: 12px; color: var(--soft); } .robot-more summary { cursor: pointer; } .robot-more > :not(summary) { margin-top: 12px; }
 .broker-orders, .broker-fits, .broker-leave { display: grid; gap: 12px; min-width: 0; } .broker-fits p { max-width: 70ch; color: var(--soft); }
 .sim-body .sim-stats dd.small { font-size: 18px; line-height: 34px; } .sim-stats dd small { color: var(--mute); font-weight: 500; }
 .broker-orders .mission-table td:last-child { white-space: normal; min-width: 180px; color: var(--soft); }

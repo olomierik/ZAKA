@@ -1,0 +1,275 @@
+// The MT5 robot's server (convex/robot.ts) run for real, against a pretend MetaTrader and a database in memory: lost
+// answers, crashes, two computers, real-money accounts, strangers. The pretend robot does what SOLSENSE.mq5 does, step by
+// step; the last part checks the two still agree on their words. Nothing is sent anywhere.
+//   bun scripts/test-soldex-robot.ts
+import { readFileSync } from 'node:fs'
+import { getFunctionName } from 'convex/server'
+import * as robot from '../convex/robot'
+import { accountProblem, lotsFor, near, pickSymbol, readHello, refusal } from '../convex/lib/robot'
+import { fingerprint } from '../convex/lib/connector'
+import { openDays, pack, TRADED } from '../src/core/daily'
+
+let fails = 0
+const check = (ok: boolean, msg: string, more?: unknown) => { if (!ok) fails++; console.log(ok ? '  ✓' : '  ✗', msg, ok || more === undefined ? '' : JSON.stringify(more).slice(0, 500)) }
+type Row = Record<string, any>
+const MIN = 60_000, HOUR = 60 * MIN
+
+let now = Date.UTC(2027, 0, 5, 0, 5)
+const realNow = Date.now
+Date.now = () => now
+
+class Db {
+  rows = new Map<string, Row>(); n = 0
+  all(table: string) { return [...this.rows.values()].filter(r => r._id.startsWith(table + ':')) }
+  async get(id: string) { const r = this.rows.get(id); return r ? structuredClone(r) : null }
+  async insert(table: string, doc: Row) { const _id = `${table}:${++this.n}`; this.rows.set(_id, { ...structuredClone(doc), _id, _creationTime: now }); return _id }
+  async patch(id: string, change: Row) { const r = this.rows.get(id)!; for (const [k, x] of Object.entries(change)) if (x === undefined) delete r[k]; else r[k] = structuredClone(x) }
+  async replace(id: string, doc: Row) { this.rows.set(id, { ...Object.fromEntries(Object.entries(structuredClone(doc)).filter(([, x]) => x !== undefined)), _id: id, _creationTime: this.rows.get(id)!._creationTime }) }
+  query(table: string) {
+    const tests: ((r: Row) => boolean)[] = []; let down = false
+    const q: any = { eq: (k: string, x: unknown) => { tests.push(r => r[k] === x); return q } }
+    const list = () => { const l = this.all(table).filter(r => tests.every(t => t(r))).map(r => structuredClone(r)); return down ? l.reverse() : l }
+    const out: any = {
+      withIndex: (_: string, f?: (x: any) => unknown) => { f?.(q); return out }, order: (o: string) => { down = o === 'desc'; return out }, take: async (n: number) => list().slice(0, n), collect: async () => list(), first: async () => list()[0] ?? null,
+      unique: async () => { const l = list(); if (l.length > 1) throw new Error('not unique'); return l[0] ?? null },
+      paginate: async ({ cursor, numItems }: Row) => { const from = Number(cursor ?? 0), l = list(); return { page: l.slice(from, from + numItems), isDone: from + numItems >= l.length, continueCursor: String(from + numItems) } },
+    }
+    return out
+  }
+}
+
+const OURS = { 'EUR/USD': 1.07, 'GBP/USD': 1.28, 'USD/JPY': 161.8, 'XAU/USD': 3646, 'BTC/USD': 49_400, AAPL: 345.7 } as Record<string, number>
+class Server {
+  db = new Db(); jobs: Row[] = []
+  async open(to = 'on') { await this.db.insert('settings', { key: 'robot', value: to }); await this.db.insert('deskNow', { prices: OURS }); await this.holds([]); return this }
+  /** What the agents' own book holds. */
+  async holds(symbols: string[]) {
+    const d = openDays(); d.book.positions = symbols.map(symbol => ({ id: symbol, symbol, market: 'forex', strategy: 'trend', qty: 1, entry: 1, cost: 1, opened: 0, high: 1, poolThen: 1, taken: 0 }) as any)
+    const old = this.db.all('deskRecord')[0]; if (old) await this.db.patch(old._id, { state: pack(d) }); else await this.db.insert('deskRecord', { state: pack(d), at: 0 })
+  }
+  ctx(user?: string): any {
+    const run = async (ref: any, args: Row) => structuredClone(await (robot as any)[getFunctionName(ref).split(':')[1]]._handler(this.ctx(), args))
+    return { db: this.db, auth: { getUserIdentity: async () => (user ? { tokenIdentifier: user } : null) }, runMutation: run, scheduler: { runAfter: async (_: number, ref: any, args: Row) => { this.jobs.push({ ref, args }) } } }
+  }
+  as(user: string | undefined, fn: keyof typeof robot, args: Row = {}): Promise<any> { return (robot as any)[fn]._handler(this.ctx(user), args) }
+  async trade(side: 'buy' | 'sell', symbol: string, share = 0.2, at = now, id = `${symbol}-${at}-${side}`) {
+    await this.as(undefined, 'follow', { trades: [{ id, symbol, market: TRADED.find(t => t.symbol === symbol)!.market, side, at, share }] })
+    while (this.jobs.length) { const j = this.jobs.shift()!; await this.ctx().runMutation(j.ref, j.args) }
+  }
+  row(user = 'ann') { return this.db.all('robots').find(r => r.owner === user)! }
+  orders(symbol?: string) { return this.db.all('robotOrders').filter(o => !symbol || o.symbol === symbol) }
+  async call(key: string, body: string, more: Record<string, string> = {}) {
+    const r: Response = await (robot.door as any)._handler(this.ctx(), new Request('https://x/ea', { method: 'POST', body, headers: { Authorization: 'Bearer ' + key, ...more } }))
+    return { status: r.status, text: await r.text() }
+  }
+}
+
+// ── A pretend MetaTrader with the robot in it ──
+type Position = { ticket: number; symbol: string; lots: number; price: number; tag: string; ours: boolean }
+const LOT: Record<string, number> = { EURUSDm: 100_000, USDJPYm: 100_000, XAUUSDm: 100, BTCUSDm: 1, AAPLm: 100, EURGBPm: 100_000 }
+class Terminal {
+  kind = 'demo'; currency = 'USD'; balance = 100_000; login = '12345678'; where = 'Exness-MT5Trial7'; hedge = true; trades = true; algo = true
+  price: Record<string, number> = { EURUSDm: 1.07, USDJPYm: 161.8, XAUUSDm: 3646, BTCUSDm: 49_400, AAPLm: 345.7, EURGBPm: 0.84 }
+  positions: Position[] = []; deals: { tag: string; ticket: number; price: number; pnl: number }[] = []; kept = new Set<string>(); n = 100; log: string[] = []; shut = new Set<string>()
+  watched: string[] = []; names = false; refused: string[] = []; next = 0; said = ''; stopped = false; calls = 0
+  /** Which way things go wrong: `deaf` the call is lost, `mute` its answer is; `lost` the broker does it but never says so; `void` it never does it nor says. */
+  mood: '' | 'deaf' | 'mute' | 'lost' | 'void' | 'closed' | 'broke' | 'off' = ''; blind = false
+  constructor(public server: Server, public key: string, public run = '111111') {}
+  report() {
+    const l = [`HELLO|1|${this.run}`, `ACCOUNT|${this.kind}|${this.currency}|${this.balance.toFixed(2)}|${this.balance.toFixed(2)}|${this.login}|Exness|${this.where}|${this.hedge ? 'hedge' : 'net'}|${this.trades ? 1 : 0}|${this.algo ? 1 : 0}`]
+    if (this.kind !== 'demo') return l.join('\n') + '\n'
+    if (this.names) l.push('SYMBOLS|' + Object.keys(this.price).join('|'))
+    for (const s of this.watched) l.push(`PRICE|${s}|${this.price[s] * 0.9999}|${this.price[s]}|${LOT[s]}|0.01|0.01|100|${this.shut.has(s) ? 0 : 1}`)
+    if (!this.blind) for (const p of this.positions) if (p.ours) l.push(`HELD|${p.ticket}|${p.symbol}|${p.lots}|${p.price}|12.50|${p.tag}`)
+    for (const d of this.deals) l.push(`DONE|${d.tag}|${d.price}|${d.pnl}`)
+    for (const r of this.refused) l.push('NO|' + r)
+    return l.join('\n') + '\n'
+  }
+  async call() {
+    this.calls++; this.next = now + MIN
+    if (this.mood === 'deaf') return
+    const told = this.refused.length, r = await this.server.call(this.key, this.report())
+    if (this.mood === 'mute') return
+    if (r.status === 200) { this.refused.splice(0, told); this.names = false }
+    for (const line of r.text.split('\n')) {
+      const p = line.split('|')
+      if (p[0] === 'OK') this.next = now + 1000 * Number(p[1])
+      else if (p[0] === 'SAY') this.said = p[1]
+      else if (p[0] === 'STOP') { this.said = p[1]; this.next = now + 10 * MIN; return }
+      else if (r.status !== 200) continue
+      else if (p[0] === 'NAMES') this.names = true
+      else if (p[0] === 'WATCH') this.watched = p.slice(1)
+      else if (p[0] === 'BUY') this.buy(p[1], p[2], Number(p[3]), Number(p[4]))
+      else if (p[0] === 'SELL') this.sell(p[1], Number(p[2]))
+    }
+  }
+  buy(tag: string, symbol: string, lots: number, most: number) {
+    if (this.kept.has(tag)) return
+    if (!this.algo || this.mood === 'off') { this.refused.push(tag + '|4'); return }
+    if (this.price[symbol] > most) { this.refused.push(tag + '|2'); return }
+    if (lots * LOT[symbol] * (symbol.startsWith('USD') ? 1 : this.price[symbol]) > 0.31 * this.balance) { this.refused.push(tag + '|1'); return }
+    if (!this.hedge && this.positions.some(p => p.symbol === symbol)) { this.refused.push(tag + '|3'); return }
+    this.kept.add(tag); this.log.push(`buy ${symbol} ${lots}`)
+    if (this.mood === 'closed' || this.mood === 'broke') { this.kept.delete(tag); this.refused.push(`${tag}|${this.mood === 'closed' ? 10018 : 10019}`); return }
+    if (this.mood !== 'void') this.positions.push({ ticket: ++this.n, symbol, lots, price: this.price[symbol], tag, ours: true })
+  }
+  sell(tag: string, ticket: number) {
+    const p = this.positions.find(x => x.ticket === ticket)
+    if (!p?.ours || p.tag !== tag) return
+    if (!this.algo) { this.refused.push(tag + '|4'); return }
+    this.log.push(`sell ${p.symbol} ${p.lots}`)
+    if (this.mood === 'closed') { this.refused.push(tag + '|10018'); return }
+    if (this.mood === 'void') return
+    this.positions = this.positions.filter(x => x !== p); this.deals.push({ tag, ticket, price: this.price[p.symbol], pnl: 37 })
+  }
+}
+/** Lets the clock run, with every terminal calling when it should. */
+async function pass(ms: number, ...t: Terminal[]) {
+  const end = now + ms
+  for (;;) { const due = t.filter(x => x.next <= end).sort((a, b) => a.next - b.next)[0]; if (!due) break; now = Math.max(now, due.next); await due.call() }
+  now = end
+}
+const KEYS = [...'ABCDEFGH'].map(c => c.repeat(43)), ALL = ['major', 'stock', 'forex']
+async function working(more: Partial<Terminal> = {}, to = 'on') {
+  const s = await new Server().open(to); await s.as('ann', 'start', { hash: await fingerprint(KEYS[0]), markets: ALL, agreed: true })
+  const t = Object.assign(new Terminal(s, KEYS[0]), more); t.next = now; await pass(2 * MIN, t)
+  return { s, t }
+}
+
+console.log('The sums')
+check(pickSymbol('EUR/USD', ['EURUSD.a', 'EURUSDm', 'EURUSD']) === 'EURUSD' && pickSymbol('EUR/USD', ['EURUSDT', 'EURUSDm']) === 'EURUSDm' && pickSymbol('BTC/USD', ['BTCUSDT']) === null, 'it finds a broker’s own name, and never a coin that only looks like it')
+check(pickSymbol('XAU/USD', ['XAUUSD-F', 'GOLD.Z6', 'GOLD']) === 'GOLD' && pickSymbol('AAPL', ['AAPL.US', '#AAPL']) === '#AAPL' && pickSymbol('META', ['METAL', 'METAm']) === 'METAm', 'gold, shares, and no futures or lookalikes')
+const p = { bid: 1.0699, ask: 1.07, lot: 100_000, min: 0.01, step: 0.01, max: 100, open: true }
+check(lotsFor(10_000, 'EUR/USD', p) === 0.09 && lotsFor(1000, 'EUR/USD', p) === 0 && lotsFor(10_000, 'USD/JPY', { ...p, ask: 161.8 }) === 0.1 && lotsFor(1e12, 'EUR/USD', p) === 100, 'sizes are whole steps, rounded down, and yen counts in dollars')
+check(near(100, 102) && !near(100, 104) && !near(0, 1), 'a price more than 3% from ours is doubted')
+check(refusal(10018).again && !refusal(10019).again && !refusal(99_999).again && /99999/.test(refusal(99_999).why), 'a closed market is worth another try; no money isn’t')
+check(readHello('hi') === null && readHello('HELLO|1|1\nACCOUNT|demo|USD|x|1|1|a|b|hedge|1|1') === null && readHello('HELLO|1|1\nACCOUNT|demo|USD|1|1|1|a|b|hedge|1|1\nHELD|1|X|NaN|1|1|abcdefgh\nHELD|1|X|1|1|1|../../..\nPRICE|X|1||1|1|1|1|1')!.held.length === 0, 'nonsense is left out')
+check(accountProblem({ kind: 'contest', currency: 'USD', trades: true, algo: true } as any) !== null, 'only “demo” counts as a demo')
+
+console.log('Keys')
+{
+  const s = await new Server().open('off'), hash = await fingerprint(KEYS[0]), go = { hash, markets: ALL, agreed: true }
+  check(/isn’t open/.test((await s.as('ann', 'start', go)).problem) && (await s.as('ann', 'mine')).open === false, 'shut means shut')
+  const one = await new Server().open('ann')
+  check(/isn’t open/.test((await one.as('bob', 'start', go)).problem) && (await one.as('bob', 'mine')).open === false && (await one.as(undefined, 'mine')).open === false && (await one.as('ann', 'start', go)).problem === null, 'opened for one person means that person')
+  check((await one.as(undefined, 'start', go).then(() => '', e => e.message)) === 'Sign in first', 'nobody gets a key without signing in')
+  const r = await new Server().open()
+  check(!!(await r.as('ann', 'start', { ...go, agreed: false })).problem && !!(await r.as('ann', 'start', { ...go, markets: [] })).problem && !!(await r.as('ann', 'start', { ...go, hash: 'x' })).problem, 'it needs a yes, a market and a proper key')
+  await r.as('ann', 'start', go)
+  check(/already/.test((await r.as('ann', 'start', { ...go, hash: await fingerprint(KEYS[1]) })).problem) && /used before/.test((await r.as('bob', 'start', go)).problem), 'one robot each, and no two keys alike')
+  const t = new Terminal(r, KEYS[0]); t.next = now; await pass(MIN, t)
+  check((await r.call(KEYS[5], t.report())).status === 401 && (await r.call('short', t.report())).status === 401 && (await r.call(KEYS[0], t.report(), { origin: 'https://evil.example' })).status === 403 && (await r.call(KEYS[0], 'x'.repeat(400_001))).status === 413, 'a wrong key, no key, a web page and a flood are turned away')
+  check(!JSON.stringify([...r.db.rows.values()]).includes(KEYS[0]) && !JSON.stringify([...r.db.rows.values()]).includes('12345678'), 'neither the key nor the account number is kept')
+  const seen = await r.as('ann', 'mine')
+  check(!/hash|owner|"run"|account"/.test(JSON.stringify(seen)) && (await r.as('bob', 'mine')).robot === null, 'the page isn’t told more than it needs, and nobody else sees it', seen)
+  await r.as('ann', 'newKey', { hash: await fingerprint(KEYS[1]) })
+  check((await r.call(KEYS[0], t.report())).status === 401, 'a new key stops the old one at once'); t.key = KEYS[1]; await t.call(); check(/Working/.test(t.said), 'and carries on with the same account', t.said)
+  for (let i = 0; i < 12; i++) await r.as('ann', 'newKey', { hash: await fingerprint('k' + i) })
+  check(/enough new keys/.test((await r.as('ann', 'newKey', { hash: await fingerprint('z') })).problem), 'ten keys a day is plenty')
+  const { s: b, t: x } = await working(); let last = 0; for (let i = 0; i < 40; i++) last = (await b.call(KEYS[0], x.report())).status
+  check(last === 429, 'one that calls without a break is told to wait')
+}
+
+console.log('Following the agents')
+{
+  const { s, t } = await working(), row = s.row()
+  check(row.on && row.offered.length === 5 && row.offered.find((o: Row) => o.symbol === 'EUR/USD').name === 'EURUSDm' && row.offered.find((o: Row) => o.symbol === 'XAU/USD').least === 3646 && row.login === '•••678', 'it finds this broker’s names and its smallest trades', row)
+  const before = t.calls; await pass(HOUR, t); check(t.calls - before <= 61, 'a quiet hour is about sixty calls', t.calls - before)
+  await s.trade('buy', 'EUR/USD'); await s.trade('buy', 'EUR/USD'); await pass(5 * MIN, t)
+  check(t.log.join() === 'buy EURUSDm 0.18' && s.orders().length === 1 && s.orders()[0].state === 'open' && s.orders()[0].units === 18_000 && s.orders()[0].profit === 12.5, 'a buy is placed once, at the agents’ share of the account', [t.log, s.orders()])
+  t.positions.push({ ticket: 9, symbol: 'EURUSDm', lots: 1, price: 1, tag: '', ours: false })
+  await s.trade('sell', 'EUR/USD'); await pass(5 * MIN, t)
+  check(t.positions.length === 1 && t.positions[0].ticket === 9 && s.orders()[0].state === 'closed' && s.orders()[0].pnl === 37, 'the sale closes the agents’ trade, and leaves the person’s own alone', [t.log, s.orders()])
+  await s.trade('buy', 'EUR/USD', 0.2, now, 'next'); await pass(3 * MIN, t); check(s.orders().length === 2 && s.orders()[1].state === 'open', 'and the next buy is a new trade')
+}
+{
+  const { s, t } = await working()
+  t.mood = 'mute'; await s.trade('buy', 'EUR/USD'); await pass(2 * MIN, t); t.mood = ''; await pass(20 * MIN, t)
+  check(!t.log.length && s.orders()[0].state === 'missed' && /never reached/.test(s.orders()[0].why), 'if our answer is lost the trade is missed, not sent again', [t.log, s.orders()])
+  t.mood = 'deaf'; await s.trade('buy', 'EUR/USD', 0.2, now, 'b'); await pass(2 * MIN, t); t.mood = ''; await pass(5 * MIN, t)
+  check(t.log.length === 1 && s.orders()[1].state === 'open', 'if its call is lost, the next one gets the trade')
+  t.mood = 'void'; await s.trade('buy', 'AAPL'); await pass(MIN, t); t.mood = ''; await pass(20 * MIN, t)
+  check(t.log.length === 2 && s.orders('AAPL')[0].state === 'missed', 'a broker that never answers and never buys: let go, not sent again', [t.log, s.orders('AAPL')])
+  t.mood = 'broke'; await s.trade('buy', 'BTC/USD'); await pass(30 * MIN, t)
+  check(t.log.length === 3 && /free money/.test(s.orders('BTC/USD')[0].why), 'a clear no is written down and left')
+}
+{
+  const { s, t } = await working()
+  t.mood = 'closed'; await s.trade('buy', 'EUR/USD'); await pass(12 * MIN, t); const tries = t.log.length; t.mood = ''; await pass(5 * MIN, t)
+  check(tries >= 4 && tries <= 8 && t.positions.length === 1 && s.orders()[0].state === 'open', 'a closed market is tried again, calmly, until it opens', [tries, s.orders()])
+  t.mood = 'closed'; await s.trade('sell', 'EUR/USD'); await pass(3 * HOUR, t); check(s.orders()[0].state === 'selling' && /market was closed/.test(s.orders()[0].why), 'a sale is tried for as long as it takes'); t.mood = ''; await pass(5 * MIN, t)
+  check(!t.positions.length && s.orders()[0].state === 'closed', 'and goes through when it can')
+  t.shut.add('AAPLm'); t.log = []; await s.trade('buy', 'AAPL'); await pass(70 * MIN, t); check(!t.log.length && s.orders('AAPL')[0].state === 'missed', 'a market that stays shut an hour is let go')
+}
+{
+  // The robot restarts right after buying, before it could tell anyone, and loses sight of its trades for a moment.
+  const { s, t } = await working(); await s.trade('buy', 'EUR/USD'); await pass(MIN, t); await s.holds(['EUR/USD'])
+  t.blind = true; await pass(3 * MIN, t); const meanwhile = s.orders()[0].state; t.blind = false; await pass(2 * MIN, t)
+  check(meanwhile === 'open' && s.orders()[0].state === 'open' && t.log.length === 1, 'one empty answer isn’t believed')
+  t.blind = true; await pass(12 * MIN, t); check(s.orders()[0].state === 'gone', 'a trade closed by hand is noticed'); t.blind = false; await pass(3 * MIN, t)
+  check(s.orders()[0].state === 'open' && s.orders()[0].closed === undefined, 'and one that turns up again is looked after again')
+  t.blind = true; await pass(12 * MIN, t); await s.trade('sell', 'EUR/USD'); await s.holds([]); t.blind = false; await pass(5 * MIN, t)
+  check(!t.positions.length && s.orders()[0].state === 'closed', 'and sold, if the agents had sold it meanwhile', s.orders())
+}
+{
+  const { s, t } = await working()
+  await s.trade('buy', 'EUR/USD'); await pass(2 * MIN, t); t.next = now + 26 * HOUR; await s.trade('sell', 'EUR/USD'); await s.trade('buy', 'AAPL'); await pass(27 * HOUR, t)
+  check(!t.positions.length && s.orders('EUR/USD')[0].state === 'closed' && /was off/.test(s.orders('AAPL')[0].why), 'after a day switched off, it sells what’s due and doesn’t chase an old buy', s.orders())
+  await s.trade('buy', 'AAPL', 0.2, now, 'x'); await s.trade('sell', 'AAPL'); await pass(3 * MIN, t); check(t.log.filter(l => l.includes('AAPL')).length === 0, 'bought and sold before it called: it does neither')
+}
+
+console.log('Staying inside the lines')
+{
+  for (const [more, why] of [[{ kind: 'real' }, /isn’t a demo/], [{ kind: 'contest' }, /isn’t a demo/], [{ currency: 'TZS' }, /TZS/], [{ trades: false }, /only look/], [{ algo: false }, /Algo Trading/]] as [Partial<Terminal>, RegExp][]) {
+    const { s, t } = await working(more); await s.trade('buy', 'EUR/USD'); await pass(5 * MIN, t)
+    check(!t.log.length && why.test(s.row().problem) && why.test(t.said), `nothing is placed: ${JSON.stringify(more)}`, [t.said, s.row()])
+  }
+  const { s, t } = await working(); await s.trade('buy', 'EUR/USD'); await pass(2 * MIN, t); t.kind = 'real'; await s.trade('buy', 'AAPL'); await s.trade('sell', 'EUR/USD'); await pass(5 * MIN, t)
+  check(t.log.length === 1 && /isn’t a demo/.test(t.said), 'nor on one that turns out to be real later')
+  const o = await working(); o.t.login = '999'; await o.s.trade('buy', 'EUR/USD'); await pass(3 * MIN, o.t); check(!o.t.log.length && /another MT5 account/.test(o.t.said), 'one key, one account')
+  await o.s.as('ann', 'leave'); await o.s.as('ann', 'start', { hash: await fingerprint(KEYS[2]), markets: ALL, agreed: true }); o.t.key = KEYS[2]; o.t.next = now; await pass(3 * MIN, o.t); check(/Working/.test(o.t.said), 'until it’s set up again', o.t.said)
+}
+{
+  const { s, t } = await working(), two = new Terminal(s, KEYS[0], '222222'); two.next = now
+  await s.trade('buy', 'EUR/USD'); await pass(5 * MIN, t, two); check(t.log.length === 1 && !two.log.length && /another computer/.test(two.said), 'two computers with one key: only the first trades')
+  two.positions = t.positions; t.next = Infinity; await s.trade('buy', 'AAPL'); await pass(8 * MIN, two); check(two.log.length === 1 && /Working/.test(two.said), 'and the second takes over when the first goes quiet', [two.log, two.said])
+}
+{
+  const { s, t } = await working({ balance: 1000 }); await s.trade('buy', 'EUR/USD'); await pass(2 * MIN, t)
+  check(!t.log.length && /smallest trade/.test(s.orders()[0].why), 'a small account is told what it’s too small for', s.orders())
+  t.balance = 1e5; t.price.EURUSDm = 1.2; await s.trade('buy', 'EUR/USD', 0.2, now, 'x2'); await pass(2 * MIN, t); check(!t.log.length && /too far/.test(s.orders()[1].why), 'a price that isn’t ours is left alone'); t.price.EURUSDm = 1.07
+  await s.trade('buy', 'EUR/USD', 0.2, now - 4 * HOUR, 'late'); await s.trade('buy', 'EUR/USD', 3, now, 'huge'); await s.trade('buy', 'GBP/USD', 0.2, now, 'none'); check(s.orders().length === 2, 'late buys, silly sizes and markets the broker hasn’t got are never written down')
+  for (const x of ['EUR/USD', 'USD/JPY', 'XAU/USD', 'BTC/USD', 'AAPL']) await s.trade('buy', x, 0.24, now, 'f' + x)
+  await pass(5 * MIN, t); check(t.positions.length < 5 && s.orders().some(o => /never borrow/.test(o.why ?? '')) && t.positions.reduce((n, q) => n + q.lots * LOT[q.symbol] * (q.symbol.startsWith('USD') ? 1 : q.price), 0) <= 1e5, 'and it never borrows', s.orders().map(o => [o.symbol, o.state, o.why]))
+}
+{
+  const { s, t } = await working(); await s.as('ann', 'rest', { on: true }); await s.trade('buy', 'EUR/USD'); await pass(3 * MIN, t); check(!t.log.length, 'paused, it buys nothing')
+  await s.as('ann', 'rest', { on: false }); await s.trade('buy', 'EUR/USD', 0.2, now, 'y'); await pass(2 * MIN, t); await s.as('ann', 'rest', { on: true }); await s.trade('sell', 'EUR/USD'); await pass(3 * MIN, t); check(t.log.length === 2 && !t.positions.length, 'and still sells')
+  await s.as('ann', 'rest', { on: false }); await s.trade('buy', 'AAPL'); await s.as(undefined, 'open', { to: 'off' }); await pass(6 * MIN, t); check(t.log.length === 2 && s.orders('AAPL')[0].state === 'ready', 'the off switch stops buys already on their way')
+  await s.as(undefined, 'open', { to: 'on' }); await pass(3 * MIN, t); check(t.positions.length === 1, 'and lets them go when it’s back on')
+  await s.as('ann', 'leave'); t.next = now; await pass(3 * MIN, t); await s.trade('sell', 'AAPL'); await pass(12 * MIN, t)
+  check(t.positions.length === 1 && s.orders('AAPL')[0].state === 'left' && (await s.as('ann', 'mine')).robot === null && !/hash|equity|"login"|broker"/.test(JSON.stringify(s.row())), 'removing it forgets the account and touches nothing in MT5', s.row())
+}
+{
+  const { s, t } = await working({ hedge: false }); t.positions.push({ ticket: 5, symbol: 'EURUSDm', lots: 1, price: 1, tag: '', ours: false }); await s.trade('buy', 'EUR/USD'); await pass(3 * MIN, t)
+  check(!t.log.length && /hold this yourself/.test(s.orders()[0].why), 'where MT5 can’t keep two trades apart, it leaves yours alone')
+}
+{
+  // Two hundred and fifty people at once.
+  const s = await new Server().open(); for (let i = 0; i < 250; i++) await s.db.insert('robots', { owner: 'p' + i, on: true, resting: false, markets: ALL, began: 0, offered: [{ symbol: 'EUR/USD', name: 'E' }], agreed: 0, keys: [], made: 0, minute: 0, calls: 0 })
+  await s.trade('buy', 'EUR/USD'); check(s.orders().length === 250 && new Set(s.orders().map(o => o.tag)).size === 250, 'everyone gets the trade, however many there are', s.orders().length)
+}
+
+console.log('The robot’s own file')
+{
+  const code = readFileSync(new URL('../public/robot/SOLSENSE.mq5', import.meta.url), 'utf8'), source = readFileSync(new URL('../convex/robot.ts', import.meta.url), 'utf8')
+  check(!/[^\x00-\x7f]/.test(code), 'plain letters only, so MetaEditor reads it the same everywhere')
+  check(['OK', 'SAY', 'STOP', 'NAMES', 'WATCH', 'BUY', 'SELL'].every(w => (code.includes(`"${w}"`) || code.includes(`"${w}|"`)) && source.includes(w)), 'it knows every word the server says')
+  check(['HELLO|', 'ACCOUNT|', 'SYMBOLS', 'PRICE|', 'HELD|', 'DONE|', 'NO|'].every(w => code.includes(`"${w}`)), 'and says every word the server listens for')
+  check((code.match(/WebRequest\(/g) ?? []).length === 1 && code.includes('#define HOME     "https://arcsense.site"') && !/#import|ShellExecute|FileOpen|SendMail|SendFTP/.test(code), 'it calls arcsense.site and nothing else, and loads no outside code')
+  check((code.match(/ACCOUNT_TRADE_MODE_DEMO/g) ?? []).length >= 4 && !/input (?!string Key)/.test(code), 'demo-only is built in, with no setting to turn it off')
+}
+
+Date.now = realNow
+console.log(fails ? `\n${fails} failed` : '\nAll passed')
+process.exit(fails ? 1 : 0)

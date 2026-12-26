@@ -71,6 +71,13 @@
   status = 200
   force = true
 
+# The SOLSENSE robot in people's own MT5 checks in here (convex/robot.ts), with its key in a header.
+[[redirects]]
+  from = "/ea"
+  to = "https://valiant-dodo-986.convex.site/ea"
+  status = 200
+  force = true
+
 # The old app's API paths, and code files from an old build: a plain 404, not the app's HTML.
 [[redirects]]
   from = "/api/*"
