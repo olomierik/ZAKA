@@ -12,6 +12,9 @@ export type Role = (typeof ROLES)[number]
 export const STRATEGIES = ['breakout', 'reversion', 'orderflow', 'session', 'luck'] as const
 export type StrategyId = (typeof STRATEGIES)[number]
 
+export type FeedMode = 'live' | 'replay'
+export type Scenario = 'none' | 'rug' | 'spread' | 'shock'
+
 export type Bar = { t: number; o: number; h: number; l: number; c: number; v: number }
 
 export type Safety = {
@@ -44,6 +47,12 @@ export type Quote = {
   session: 'asia' | 'london' | 'newyork' | 'overlap' | 'closed'
   bars: Bar[]
   safety?: Safety
+  feed?: FeedMode
+  source?: string
+  mint?: string
+  buys5?: number
+  sells5?: number
+  buyers5?: number
 }
 
 export type Signal = {
@@ -77,6 +86,11 @@ export type Position = {
   high: number
   poolThen: number
   taken: number
+  stopPct?: number
+  tp1?: number
+  tp2?: number
+  trailPct?: number
+  holdMs?: number
 }
 
 export type CoordinationEvent = {
@@ -107,6 +121,22 @@ export type Shadow = {
   why: string
 }
 
+export type ClosedTrade = {
+  symbol: string
+  market: MarketKind
+  strategy: StrategyId
+  side: 'buy'
+  pnl: number
+  pct: number
+  at: number
+  entry: number
+  exit: number
+  size: number
+  fee: number
+  slipBps: number
+  reason: string
+}
+
 export type Book = {
   cash: number
   equity: number
@@ -114,9 +144,21 @@ export type Book = {
   dayStart: number
   day: string
   positions: Position[]
-  closed: { symbol: string; strategy: StrategyId; pnl: number; pct: number; at: number }[]
+  closed: ClosedTrade[]
   recent: { symbol: string; at: number }[]
   losses: number
   lastLossAt: number
   halted: string | null
+}
+
+export type FeedStatus = { mode: FeedMode; source: string; at: number; why?: string }
+
+export type Metrics = {
+  trades: number
+  sharpe: number
+  sortino: number
+  factor: number
+  expectancy: number
+  drawdown: number
+  luckDelta: number
 }

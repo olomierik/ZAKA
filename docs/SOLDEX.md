@@ -343,7 +343,7 @@ Free: anyone pastes a coin from Solana, Ethereum, Base, BNB Chain, Arbitrum or R
 
 ## Mission control (/agents)
 
-`/agents` is the local multi-market desk. Seven roles run in the browser, with no model API: Ingest, Safety Guard, Regime, Strategy desk, Risk, Execution, and Allocator. Markets are Solana memecoins, forex (EUR/USD, GBP/USD, USD/JPY, XAU/USD) and crypto majors. The same `src/core` step is used for the replay. Live capital stays locked until `proof()` passes, including a win over Sense Luck. The Solana paper crew is still at `/agents/crew`.
+`/agents` is the local multi-market desk. Seven roles run in the browser, with no model API: Ingest, Safety Guard, Regime, Strategy desk, Risk, Execution, and Allocator. Markets are Solana memecoins, forex (EUR/USD, GBP/USD, USD/JPY, XAU/USD) and crypto majors (BTC, ETH, SOL). Live public feeds (Coinbase/Kraken, Coinbase FX and gold-api, Convex launches / DexScreener / Jupiter / check reports) fall back to the deterministic replay when an upstream is down; each market shows a Live or Replay badge. Strategies are regime-gated: session breakout, VWAP/Bollinger reversion, orderflow micro-pullback, and cross-market trend following, with Sense Luck on the same feed and costs. Walk-forward is in the page and `bun scripts/walkforward-desk.ts`. Live capital stays locked until `proof()` passes, including a win over Sense Luck. The Solana paper crew is still at `/agents/crew`.
 
 ## Trading agents (/agents/crew)
 
