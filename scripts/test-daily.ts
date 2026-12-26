@@ -1,5 +1,5 @@
 // The seven agents' daily rules: no peeking ahead, one record for everyone, honest costs. Run: bun scripts/test-daily.ts
-import { DAY, dayChart, leave, look, oneADay, putIn, quoteDay, readRule, runDays, scoreOf, SHOWN, SIZE, testDays, WARMUP, openDesk, type History } from '../src/core'
+import { advance, DAY, dayChart, openDays, usualNights, leave, look, oneADay, putIn, quoteDay, readRule, runDays, scoreOf, SHOWN, SIZE, testDays, WARMUP, openDesk, type History } from '../src/core'
 import { MessageBus } from '../src/core/bus'
 import type { Bar } from '../src/core/types'
 
@@ -27,6 +27,20 @@ check(desk.fills.filter(f => f.side === 'buy').every((f, _, l) => l.filter(x => 
 check(desk.fills.every(f => desk.trail[f.id]?.length === 7), 'all seven agents have their say on each one')
 check(Math.abs(desk.book.cash + desk.book.positions.reduce((s, p) => s + p.cost, 0) - 10_000 - desk.book.closed.reduce((s, t) => s + t.pnl, 0)) < 0.01, 'the money adds up')
 check(desk.book.cash >= 0 && desk.equity.every(e => e > 0), 'it never spends money it hasn’t got')
+
+// Overnight fees
+const free = runDays(all, since, undefined, 10_000, () => 0), dear = runDays(all, since, undefined, 10_000, () => 0.2)
+check(dear.book.equity < desk.book.equity && desk.book.equity < free.book.equity && dear.luck.equity < free.luck.equity, 'holding overnight costs money, for the agents and for luck')
+check(Math.abs(dear.book.cash + dear.book.positions.reduce((s, p) => s + p.cost, 0) - 10_000 - dear.book.closed.reduce((s, t) => s + t.pnl, 0)) < 0.01, 'and the money still adds up')
+check(usualNights('BTC/USD', 'major', 0) === 0 && usualNights('NVDA', 'stock', 0) > 0.05 && usualNights('XAU/USD', 'forex', 0) > 0.04 && usualNights('USD/JPY', 'forex', 0) === 0, 'crypto is free to hold, and shares and gold aren’t')
+{
+  // One share held from a Friday to the Monday, at a price that doesn't move: three nights, not one.
+  const one = openDays(), px = 100, bars = [T + 4 * DAY, T + 7 * DAY].map(t => ({ t, o: px, h: px, l: px, c: px, v: 1 }))
+  one.day = Math.floor(bars[0].t / DAY); one.done.NVDA = one.day; one.marks.NVDA = px; one.book.cash = 9_000
+  one.book.positions.push({ id: 'x', symbol: 'NVDA', market: 'stock', strategy: 'reversion', qty: 10, entry: px, cost: 1_000, opened: bars[0].t, high: px, poolThen: 1e9, taken: 0 })
+  advance(one, [{ market: 'stock', symbol: 'NVDA', bars }], 0, undefined, () => 0.36)
+  check(Math.abs(9_000 - one.book.cash - 3) < 1e-9, 'a weekend is charged as three nights')
+}
 
 const calm = made(9)
 check(putIn(10_000, 10_000, calm) <= 10_000 * SIZE.most && putIn(10_000, 50, calm) === 0, 'a trade is a quarter of the book at most, and never dust')

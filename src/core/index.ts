@@ -1,5 +1,5 @@
 export { openDesk, quotesFor, nextReplay, step, tape } from './engine'
-export { DAY, SHOWN, SINCE, SIZE, TESTED, TRADED, addDays, advance, asOf, currencyDays, daysOf, openDays, pack, unpack, dayChart, look, testDays, WARMUP, RULE_NAME, leave, lineOf, oneADay, putIn, quoteDay, read as readRule, ruleOf, rulesFor, runDays, scoreOf, shares, strategyOf } from './daily'
+export { DAY, SHOWN, SINCE, NIGHTS, SIZE, TESTED, usualNights, TRADED, addDays, advance, asOf, currencyDays, daysOf, openDays, pack, unpack, dayChart, look, testDays, WARMUP, RULE_NAME, leave, lineOf, oneADay, putIn, quoteDay, read as readRule, ruleOf, rulesFor, runDays, scoreOf, shares, strategyOf } from './daily'
 export type { ChartModel, ChartTrade, DayDesk, History, Reading, Rule, Step } from './daily'
 export { guard } from './guard'
 export { detect } from './regime'

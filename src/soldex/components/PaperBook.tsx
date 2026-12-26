@@ -32,7 +32,7 @@ export function PaperBook({ book, quotes, marks, start }: {
       <div className="mission-paper-head">
         <div>
           <h2>Trades</h2>
-          <p>Pretend money, at real prices. Started with ${start.toLocaleString('en-US')}. Results are after trading costs.</p>
+          <p>Pretend money, at real prices. Started with ${start.toLocaleString('en-US')}. Results are after trading costs and overnight fees.</p>
         </div>
         <div className="seg" role="group" aria-label="Which trades">
           {([['all', 'All'], ['open', 'Held now'], ['closed', 'Finished']] as const).map(([id, label]) => (

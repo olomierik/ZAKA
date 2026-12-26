@@ -26,7 +26,7 @@ const NODES: { role: Role; name: string; job: string }[] = [
   { role: 'regime', name: 'Regime', job: 'Says whether the market is going up over the long run.' },
   { role: 'strategy', name: 'Strategy desk', job: 'Follows trends in crypto, and buys dips in markets that are going up.' },
   { role: 'risk', name: 'Risk', job: 'Puts less into wilder markets, and stops buying if the book falls 20%.' },
-  { role: 'execution', name: 'Execution', job: 'Buys and sells at the day’s opening price, costs included.' },
+  { role: 'execution', name: 'Execution', job: 'Buys and sells at the day’s opening price, trading and overnight costs included.' },
   { role: 'allocator', name: 'Allocator', job: 'Keeps score of each rule and where the money is.' },
 ]
 const MARKETS_NEEDED = 14
@@ -318,7 +318,7 @@ export function Mission() {
               <thead><tr><th>$10,000 became</th><td>Agents</td><td>Luck</td><td>Worst fall</td></tr></thead>
               <tbody>{TESTED.map(t => <tr key={t.when}><th>{t.when}<small>{t.note}, {t.trades} trades</small></th><td>${t.end.toLocaleString('en-US')}</td><td>${t.luck.toLocaleString('en-US')}</td><td>{t.fall}%</td></tr>)}</tbody>
             </table>
-            <p className="note">2026 is the fair test, and they only broke even in it. Bitcoin and Ethereum fell by almost half that year. Past results don’t promise future ones.</p>
+            <p className="note">2026 is the fair test, and they lost a little in it. Bitcoin and Ethereum fell by almost half that year. These results count trading costs and what brokers charge to hold shares, forex and gold overnight. Holding crypto at a broker costs more, and 2026 would have ended at $9,578. Past results don’t promise future ones.</p>
           </div>
         </section>
 

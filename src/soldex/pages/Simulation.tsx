@@ -92,7 +92,7 @@ function SetUp({ plan, onChange, onStart, busy, problem, signedIn, again, onBack
         <legend>Markets</legend>
         {CHOICES.map(c => <label key={c.id} className="tick"><input type="checkbox" checked={plan.markets.includes(c.id)} onChange={() => flip(c.id)} /><span><b>{c.name}:</b> {c.what}. About {c.pace} trades a year.</span></label>)}
       </fieldset>
-      {pace > 0 && pace < 20 && <p className="note">That’s a very quiet choice: weeks can pass with no trade. Add another market to see more.</p>}
+      {pace > 0 && pace < 20 && <p className="note">That’s a very quiet choice: a month or more can pass with no trade. Add another market to see more.</p>}
       {problem && <p className="problem" role="alert">{problem}</p>}
       <div className="row">
         <button className="btn primary" disabled={busy || !plan.markets.length || !(plan.start >= 100 && plan.start <= 100_000)}>{busy ? 'Starting…' : again ? 'Start over' : 'Start my simulation'}</button>
@@ -139,7 +139,7 @@ function LastYear({ plan }: { plan: Plan }) {
           </dl>
           <EquityChart desk={desk.equity} luck={desk.luckEquity} />
           <Key />
-          <p className="fine">Worked out from past prices, trading costs included. It isn’t what will happen next, and the agents haven’t proven they make a profit.</p>
+          <p className="fine">Worked out from past prices, after trading costs and what brokers charge to hold shares, forex and gold overnight. It isn’t what will happen next, and the agents haven’t proven they make a profit.</p>
         </>}
     </section>
   )

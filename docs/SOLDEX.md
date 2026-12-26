@@ -33,8 +33,14 @@ Their backend and records are still in `convex`. `npx convex run agents:power '{
   - **How they were chosen:** the old minute-by-minute rules lost to their own costs on real prices. 45 slower rules were tried on 1-hour, 4-hour and daily prices, with costs of 0.27% (crypto),
     0.31% (stocks), 0.04% (forex) and 0.30% (gold) there and back. Nothing on 1-hour or 4-hour prices beat simply holding. These daily ones did, on our markets to the end of 2025 and on
     29 other coins and 22 plain funds they weren't tuned on. Then they were fixed, and 2026 was opened once.
-  - **Results, $10,000 each time (agents / luck's middle result of 60 tries / deepest fall):** 2018 to 2024 $49,310 / $15,293 / 13.8%. 2025 $11,759 / $10,220 / 6.1%.
-    **2026, unseen: $9,962 / $9,203 / 9.4%**, better than 48 of 60 lucky books, which isn't proof. BTC and ETH fell 44% and 47% that year.
+  - **Overnight fees (retested 2026-12-26):** a broker charges on the whole trade for each night it's held. Shares: the US interest rate plus 2.5% a year (Pepperstone's cost document, June 2026).
+    Gold about 5%, EUR/USD 2.6%, GBP/USD 1.4% (IC Markets' nightly figures). Crypto at a broker: 16% (IG), 20% (IC Markets), 22.5% (Pepperstone); in a wallet, nothing.
+    `usualNights` in `daily.ts` charges today's rates in the public record, the simulations and every chart test, with crypto counted as held in a wallet. Update `NIGHTS` when interest rates move.
+  - **Results after all of that, $10,000 each time (agents / luck's middle result of 60 tries with the same fees / deepest fall):** 2018 to 2024 $46,538 / $14,991 / 14.4%. 2025 $11,624 / $9,803 / 6.2%.
+    **2026, unseen: $9,879 / $8,982 / 9.7%**, better than 51 of 60 lucky books, which isn't proof. With crypto at a broker too, at 20%: $37,789, $11,336 and $9,578.
+  - **One market at a time, after fees (2018 to 2024 / 2025 / 2026):** crypto in a wallet $36,592 / $11,113 / $9,763. Shares $13,221 / $10,183 / $9,870. Gold $10,891 / $10,288 / $10,115, on only 3 to 7 trades a year.
+    **Forex pairs alone $9,711 / $10,113 / $10,071 on 4 or 5 trades a year, and worse than most lucky books in the years the rules were chosen on: there's no sign of an edge there.** Don't sell the agents as a forex product.
+    BTC and ETH fell 44% and 47% in 2026.
   - Don't re-tune on 2026: it's been seen now. The public record is the next fair test. The stocks are today's winners, which flatters the early years.
 - **Robinhood Chain coins** go past the Guard but aren't traded, because there are no past prices to test on. The Robinhood Chain copy vault is closed for the same reason.
 - **Copy vaults** take the desk's new trades when the visitor's page next sees them, at the price then.

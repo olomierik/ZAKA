@@ -16,7 +16,10 @@ type Mine = FunctionReturnType<typeof api.brokers.mine>
 type Account = NonNullable<Mine['account']>
 type Order = Mine['orders'][number]
 type Pick = 'major' | 'stock' | 'forex'
-const MARKETS: { id: Pick; name: string }[] = [{ id: 'forex', name: 'Forex and gold' }, { id: 'major', name: 'Bitcoin and Ethereum' }, { id: 'stock', name: 'US stocks' }]
+const MARKETS: { id: Pick; name: string; what: string }[] = [
+  { id: 'stock', name: 'US stocks', what: 'About 50 trades a year.' }, { id: 'forex', name: 'Forex and gold', what: 'Only about 9 trades a year, half of them gold.' },
+  { id: 'major', name: 'Bitcoin and Ethereum', what: 'Brokers charge about 16% to 22% a year to hold these overnight. In your own wallet that’s free.' },
+]
 const NAME: Record<string, string> = { mt4: 'MT4', mt5: 'MT5', ctrader: 'cTrader' }
 const dollars = (n: number) => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const when = (t: number) => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
@@ -83,7 +86,7 @@ const Shut = ({ why }: { why?: string }) => (
 export function SetUp({ ways }: { ways: Mine['ways'] }) {
   const { signedIn } = useAccount(), startMt = useMutation(api.brokers.startMt), startCt = useMutation(api.brokers.startCt)
   const [kind, setKind] = useState<'mt5' | 'mt4' | 'ctrader'>(ways.mt ? 'mt5' : 'ctrader'), [server, setServer] = useState('')
-  const [markets, setMarkets] = useState<Pick[]>(['forex', 'major', 'stock']), [agreed, setAgreed] = useState(false)
+  const [markets, setMarkets] = useState<Pick[]>(['stock', 'forex']), [agreed, setAgreed] = useState(false)
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('')
   const kinds = [...(ways.mt ? ['mt5', 'mt4'] as const : []), ...(ways.ct ? ['ctrader'] as const : [])], mt = kind !== 'ctrader'
   const go = async (e: FormEvent) => {
@@ -111,7 +114,7 @@ export function SetUp({ ways }: { ways: Mine['ways'] }) {
         </fieldset>
         <fieldset>
           <legend>Markets</legend>
-          {MARKETS.map(m => <label key={m.id} className="tick"><input type="checkbox" checked={markets.includes(m.id)} onChange={() => setMarkets(markets.includes(m.id) ? markets.filter(x => x !== m.id) : [...markets, m.id])} /><span>{m.name}</span></label>)}
+          {MARKETS.map(m => <label key={m.id} className="tick"><input type="checkbox" checked={markets.includes(m.id)} onChange={() => setMarkets(markets.includes(m.id) ? markets.filter(x => x !== m.id) : [...markets, m.id])} /><span><b>{m.name}.</b> {m.what}</span></label>)}
         </fieldset>
         <label className="tick"><input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} /><span>I let SOLSENSE’s agents buy and sell on this demo account by themselves, until I pause or disconnect it.</span></label>
         {problem && <p className="problem" role="alert">{problem}</p>}
@@ -123,7 +126,7 @@ export function SetUp({ ways }: { ways: Mine['ways'] }) {
           <li><b>A demo account in US dollars.</b> Your broker makes one free. Choose $20,000 or more of pretend money: brokers have a smallest trade, and gold’s is often about $4,000.</li>
           {mt ? <li><b>Its number and trading password.</b> You type them on MetaApi’s page, never here. MetaApi is the company that links us to MT4 and MT5, and it keeps them until you disconnect.</li>
             : <li><b>Your cTrader ID.</b> You sign in at cTrader and tick the demo account to share. We never see your password.</li>}
-          <li><b>Some patience.</b> The agents finish about two trades a week, and none on many days.</li>
+          <li><b>Some patience.</b> The agents finish about one trade a week in shares, forex and gold, and none on most days.</li>
         </ol>
         <p className="fine">The agents haven’t proven they make a profit. This is for seeing how they do at your broker’s own prices and costs.</p>
       </section>

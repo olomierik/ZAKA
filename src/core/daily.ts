@@ -180,6 +180,20 @@ const keyOf = (t: number) => Math.floor(t / DAY)
 export const openDays = (cash = 10_000): DayDesk => ({ ...openDesk(cash), bus: new MessageBus(), trail: {}, heldDays: {}, days: [], done: {}, day: 0, resting: false })
 type Watch = (h: History, i: number, events: CoordinationEvent[], fills: DeskFill[]) => void
 
+/** What holding something overnight costs, as a share of its value for a whole year. Zero: nothing. */
+export type Nightly = (symbol: string, market: MarketKind, t: number) => number
+/** What brokers charged a year in December 2026, on the whole trade. Shares: the US interest rate (4.14%) plus 2.5%, Pepperstone's own formula.
+ *  Forex and gold: IC Markets' nightly figures, as a yearly rate. Brokers pay a little for holding dollars against yen; that's left out.
+ *  Crypto is free to hold in your own wallet, which is how it's counted here. At a broker it's 16% (IG) to 22.5% (Pepperstone). */
+export const NIGHTS: Record<string, number> = { stock: 0.066, 'XAU/USD': 0.052, 'EUR/USD': 0.026, 'GBP/USD': 0.014 }
+export const usualNights: Nightly = (symbol, market) => NIGHTS[symbol] ?? NIGHTS[market] ?? 0
+/** Charges for the nights until the market day that comes next. It's part of what each trade cost. */
+function sleep(desk: DayDesk, nights: number, nightly: Nightly) {
+  for (const b of [desk.book, desk.luck]) for (const p of b.positions) {
+    const fee = p.qty * (desk.marks[p.symbol] ?? p.entry) * nightly(p.symbol, p.market, desk.day * DAY) * nights / 360
+    b.cash -= fee; p.cost += fee
+  }
+}
 /** Ends a day: what everything closed at, and what the books are worth. */
 function settle(desk: DayDesk, all: History[]) {
   for (const h of all) for (let i = h.bars.length - 1; i >= 0 && keyOf(h.bars[i].t) >= desk.day; i--) if (keyOf(h.bars[i].t) === desk.day) desk.marks[h.symbol] = h.bars[i].c
@@ -187,12 +201,12 @@ function settle(desk: DayDesk, all: History[]) {
   desk.equity.push(desk.book.equity); desk.luckEquity.push(desk.luck.equity); desk.days.push(desk.day * DAY)
 }
 /** Takes a desk through every market day it hasn't dealt with, in the order they opened. Answers how many there were. */
-export function advance(desk: DayDesk, all: History[], since: number, watch?: Watch): number {
+export function advance(desk: DayDesk, all: History[], since: number, watch?: Watch, nightly: Nightly = usualNights): number {
   const from = keyOf(since), jobs: { h: History; i: number; k: number; n: number }[] = []
   all.forEach((h, n) => { for (let i = h.bars.length - 1; i >= 0; i--) { const k = keyOf(h.bars[i].t); if (k < from || k <= (desk.done[h.symbol] ?? 0)) break; jobs.push({ h, i, k, n }) } })
   jobs.sort((x, y) => x.k - y.k || x.h.bars[x.i].t - y.h.bars[y.i].t || x.n - y.n)
   for (const { h, i, k } of jobs) {
-    if (k > desk.day) { if (desk.day) settle(desk, all); desk.day = k }
+    if (k > desk.day) { if (desk.day) { settle(desk, all); sleep(desk, k - desk.day, nightly) } desk.day = k }
     const n = desk.fills.length
     trade(desk, h, i)
     desk.done[h.symbol] = k
@@ -201,9 +215,9 @@ export function advance(desk: DayDesk, all: History[], since: number, watch?: Wa
   return jobs.length
 }
 /** Runs the seven agents over every day from `since`, one book for all markets. `watch` hears each market's day. */
-export function runDays(all: History[], since: number, watch?: Watch, cash = 10_000): DayDesk {
+export function runDays(all: History[], since: number, watch?: Watch, cash = 10_000, nightly?: Nightly): DayDesk {
   const desk = openDays(cash)
-  if (advance(desk, all, since, watch)) settle(desk, all)
+  if (advance(desk, all, since, watch, nightly)) settle(desk, all)
   desk.weights = shares(desk.book, desk.marks)
   desk.events = desk.bus.recent()
   return desk
@@ -324,8 +338,9 @@ export function testDays(q: Quote): ChartModel | null {
 }
 
 /** The test that chose these rules, start $10,000 each time. 2026 was kept unseen until the rules were fixed, and nothing was changed after. */
+/** With overnight fees at each year's own interest rates: shares, forex and gold at a broker, crypto in your own wallet. */
 export const TESTED = [
-  { when: '2018 to 2024', note: 'Used to choose the rules', end: 49_310, luck: 15_293, fall: 13.8, trades: 605 },
-  { when: '2025', note: 'Used to check them', end: 11_759, luck: 10_220, fall: 6.1, trades: 98 },
-  { when: '2026 to 24 December', note: 'Never seen before the test', end: 9_962, luck: 9_203, fall: 9.4, trades: 86 },
+  { when: '2018 to 2024', note: 'Used to choose the rules', end: 46_538, luck: 14_991, fall: 14.4, trades: 605 },
+  { when: '2025', note: 'Used to check them', end: 11_624, luck: 9_803, fall: 6.2, trades: 98 },
+  { when: '2026 to 24 December', note: 'Never seen before the test', end: 9_879, luck: 8_982, fall: 9.7, trades: 86 },
 ] as const
