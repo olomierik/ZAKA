@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { getDeskHud, subscribeDeskHud } from '../lib/deskHud'
+import { TOKEN } from '../../core/tokenConfig'
 import { AccountButton } from './Wallet'
 import { Search } from './Search'
 
 const SHEETS = [
-  ['ZAKA', '#zaka'],
+  ['ArcSense', '#arcsense'],
   ['Sheet1 Markets', '#sheet1'],
   ['Plot1 Execution Chart', '#plot1'],
   ['Desk1 Agent Floor', '#desk1'],
@@ -30,8 +31,9 @@ export function WorkbookChrome({ official: _official }: { official?: string | nu
           <b className="num">{px}</b>
           <span className={hud.change >= 0 ? 'up' : 'down'}>{ch}</span>
         </div>
-        <Link to="/" className="wb-brand" aria-label="ZAKA desk">ZAKA <span>ZAKA · agentic trading desk</span></Link>
+        <Link to="/" className="wb-brand" aria-label="ArcSense desk">ArcSense <span>ArcSense · agentic trading desk</span></Link>
         <div className="wb-pills">
+          <span className="wb-pill ghost">{TOKEN.badge}</span>
           <AccountButton />
         </div>
       </div>

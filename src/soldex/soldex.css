@@ -1,6 +1,6 @@
 @import "./mission.css";
 @import "./workbook.css";
-/* ZAKA scientific workbook: parchment chrome, white sheets, amber tabs, obsidian live canvases. */
+/* ArcSense scientific workbook: parchment chrome, white sheets, amber tabs, obsidian live canvases. */
 :root {
   --bg: #f5f0e6; --panel: #ffffff; --raise: #f7f3ea; --line: #d8cebe; --line-2: #c9bba6;
   --text: #1e232a; --soft: #3d4654; --mute: #66707d;
@@ -447,7 +447,7 @@ ul.terms { color: var(--soft); }
   .stats-main { grid-template-columns: minmax(0, 1fr); }
   .stats-main div + div { border-left: 0; border-top: 1px solid var(--line-2); }
 }
-/* SENSE Wallet */
+/* SOLSENSE Wallet */
 .wallet-tabs { display: flex; align-items: center; gap: 6px 20px; padding: 0 var(--pad); border-bottom: 1px solid var(--line); }
 .wallet-tabs b { white-space: nowrap; font-stretch: 110%; }
 .wallet-tabs div { display: flex; gap: 18px; min-width: 0; overflow-x: auto; scrollbar-width: none; }

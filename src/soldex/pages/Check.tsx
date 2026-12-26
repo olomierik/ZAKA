@@ -1,4 +1,4 @@
-// The coin checker: paste a coin from any chain we read, get its report, judged by SOLSENSE's own standard
+// The coin checker: paste a coin from any chain we read, get its report, judged by ArcSense's own standard
 // (convex/lib/standard.ts). The standard's page is written from the same rules the reports use.
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { ArrowRight, Check as Tick, CircleHelp, ExternalLink, RefreshCw, Search as SearchIcon, TriangleAlert, X } from 'lucide-react'
@@ -67,7 +67,7 @@ function Finder({ start = '' }: { start?: string }) {
 const Badge = ({ verdict }: { verdict: Verdict }) => <span className={'verdict ' + verdict}>{VERDICTS[verdict]}</span>
 
 export function Check() {
-  useTitle('Check a coin before you buy | SOLSENSE')
+  useTitle('Check a coin before you buy | ArcSense')
   const recent = useQuery(api.check.recent, {})
   const now = useNow(10_000)
   return (
@@ -81,7 +81,7 @@ export function Check() {
       <section aria-labelledby="six">
         <h2 id="six">Six questions, the same for every coin</h2>
         <ol className="check-six">{AREAS.map(a => <li key={a}>{AREA_NAMES[a]}</li>)}</ol>
-        <p><Link className="link" to="/check/standard">Read the SOLSENSE standard</Link>: every rule, and the exact line where a coin fails it.</p>
+        <p><Link className="link" to="/check/standard">Read the ArcSense standard</Link>: every rule, and the exact line where a coin fails it.</p>
       </section>
       <Track />
       {!!recent?.length && (
@@ -137,7 +137,7 @@ export function CheckReport() {
   const first = useRef('')
   useEffect(() => { if (first.current !== `${chain}${address}`) { first.current = `${chain}${address}`; ask(false) } })
   const facts = r && 'facts' in r ? r.facts : null
-  useTitle(`${facts?.symbol ? `${facts.symbol} check` : 'Coin check'} | SOLSENSE`)
+  useTitle(`${facts?.symbol ? `${facts.symbol} check` : 'Coin check'} | ArcSense`)
 
   const reading = !!r && r.state === 'reading' && now - r.at < 120_000
   if (!chain || asked === 'bad' || r?.state === 'bad') return <Nothing title="That isn’t a coin address"><p>Paste the coin’s address or a link to its page, and we’ll find its chain.</p></Nothing>
@@ -229,11 +229,11 @@ function Report({ f, at, now, reading, late, again }: { f: Facts; at: number; no
 }
 
 export function Standard() {
-  useTitle('The SOLSENSE standard | SOLSENSE')
+  useTitle('The ArcSense standard | ArcSense')
   return (
     <main className="check standard">
       <header>
-        <h1>The SOLSENSE standard</h1>
+        <h1>The ArcSense standard</h1>
         <p>What a newly launched coin has to show, on every chain we read. Every report on this site is judged by exactly these rules, and nobody can pay to change a result.</p>
         <Link className="btn primary" to="/check">Check a coin <ArrowRight size={16} /></Link>
       </header>

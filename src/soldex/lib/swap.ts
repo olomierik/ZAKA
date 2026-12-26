@@ -1,7 +1,7 @@
-// Trading inside SOLSENSE, through Jupiter's Swap API V2, straight from the visitor's browser.
+// Trading inside ArcSense, through Jupiter's Swap API V2, straight from the visitor's browser.
 //
-// SOLSENSE never holds coins or keys: Jupiter builds the transaction, the visitor's wallet signs it, Jupiter lands it.
-// What SOLSENSE adds is checking. Before the wallet is asked to sign, the order must be the trade on screen, the
+// ArcSense never holds coins or keys: Jupiter builds the transaction, the visitor's wallet signs it, Jupiter lands it.
+// What ArcSense adds is checking. Before the wallet is asked to sign, the order must be the trade on screen, the
 // transaction must not hand the wallet's coins to anyone, and a trial run on Solana must take no more than the amount
 // and deliver at least the minimum. A lost answer is asked for again with the same signed transaction, which Jupiter
 // runs once; it is never signed twice.
@@ -20,7 +20,7 @@ const MAX_FEE_BPS = 100
 
 const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {}
-/** SOLSENSE's referral account at Jupiter. With one, trades pay SOLSENSE 0.5%; without one, SOLSENSE takes nothing. */
+/** ArcSense's referral account at Jupiter. With one, trades pay ArcSense 0.5%; without one, ArcSense takes nothing. */
 export const REFERRAL = ADDRESS.test(env.VITE_JUP_REFERRAL_ACCOUNT ?? '') ? env.VITE_JUP_REFERRAL_ACCOUNT! : null
 export const REFERRAL_BPS = 50
 
@@ -66,7 +66,7 @@ function whyNot(router: string, code: number, message: string): string {
 
 /** Jupiter's answer, checked against what was asked. */
 export function checkOrder(raw: unknown, a: Ask, referral = REFERRAL): Order {
-  const refuse = (why: string): never => { throw new SwapError(`SOLSENSE stopped this trade: ${why}.`) }
+  const refuse = (why: string): never => { throw new SwapError(`ArcSense stopped this trade: ${why}.`) }
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   if (!o.requestId || (!o.inputMint && typeof o.error === 'string')) throw new SwapError(typeof o.error === 'string' ? noRoute(o.error) : 'Jupiter sent an empty answer. Try again.')
   if (o.inputMint !== a.inputMint || o.outputMint !== a.outputMint) refuse('the quote is for different coins')
@@ -103,7 +103,7 @@ export async function getOrder(a: Ask, f: typeof fetch = fetch): Promise<Order> 
   if (res.status === 429) throw new SwapError('Too many quotes at once. The next one comes in a few seconds.')
   const body: unknown = await res.json().catch(() => null)
   if (!body) throw new SwapError(`Jupiter isn’t available right now (${res.status}).`)
-  // On a fast-moving coin Jupiter's automatic slippage can pass SOLSENSE's limit: ask again, held to the limit.
+  // On a fast-moving coin Jupiter's automatic slippage can pass ArcSense's limit: ask again, held to the limit.
   if (a.slippageBps === null && Number((body as { slippageBps?: unknown }).slippageBps) > MAX_SLIPPAGE_BPS) return await getOrder({ ...a, slippageBps: MAX_SLIPPAGE_BPS }, f)
   return checkOrder(body, a)
 }
@@ -207,7 +207,7 @@ export async function swap(wallet: Signer, ask: Omit<Ask, 'taker'>, shown: Order
   const { VersionedTransaction } = await import('@solana/web3.js')
   const tx = VersionedTransaction.deserialize(fromBase64(o.transaction!))
   const problem = txProblem(await shapeOf(tx), o, wallet.address)
-  if (problem) throw new SwapError(`SOLSENSE stopped this trade: ${problem}.`)
+  if (problem) throw new SwapError(`ArcSense stopped this trade: ${problem}.`)
   const addresses = await watched(wallet.address, o.inputMint, o.outputMint)
   const before = await accounts(addresses)
   const run = await simulate(tx, addresses)

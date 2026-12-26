@@ -75,7 +75,7 @@ export async function readAddress(text: string): Promise<string> {
 
 /** Refuses anything but the transfer asked for: who pays, who's paid, on which network, in what, and how much. */
 export function checkAnswer(a: Ask, j: Answer): Quote {
-  const stop = (why: string): never => { throw new BridgeError(`SOLSENSE stopped this transfer: ${why}.`) }
+  const stop = (why: string): never => { throw new BridgeError(`ArcSense stopped this transfer: ${why}.`) }
   const d = j.details, input = d?.currencyIn, output = d?.currencyOut, step = j.steps?.[0], v2 = j.protocol?.v2, order = v2?.orderData, pay = v2?.paymentDetails
   if (!d || !input || !output || !step || !order || !v2?.orderId || !pay) return stop('Relay’s answer is incomplete')
   if (d.sender !== a.from) stop('it isn’t from your wallet')
@@ -97,7 +97,7 @@ export function checkAnswer(a: Ask, j: Answer): Quote {
   // The deposit itself.
   const data = step.items?.[0]?.data, list = data?.instructions ?? [], ix = list[0]
   if (j.steps!.length !== 1 || step.id !== 'deposit' || step.kind !== 'transaction' || step.items?.length !== 1 || list.length !== 1) stop('it needs more than one deposit')
-  if (ix.programId !== DEPOSITORY) stop('it uses a program SOLSENSE doesn’t know')
+  if (ix.programId !== DEPOSITORY) stop('it uses a program ArcSense doesn’t know')
   if (ix.keys.some(k => k.isSigner && k.pubkey !== a.from)) stop('someone else would have to sign')
   if (!ix.keys.some(k => k.pubkey === VAULT)) stop('it doesn’t go to Relay’s vault')
   const amount = new DataView(new ArrayBuffer(8))

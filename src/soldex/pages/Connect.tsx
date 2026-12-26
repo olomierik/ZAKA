@@ -16,7 +16,7 @@ const APPS = {
       <li>Open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noreferrer">Connectors</a> in Claude, on the web or in the desktop app.</li>
       <li>Press <b>Add</b>, then <b>Add custom connector</b>.</li>
       <li>Paste your link as the server URL and press <b>Continue</b>.</li>
-      <li>Name it SOLSENSE. If it asks how to sign in, pick <b>No sign-in</b>. Press <b>Add</b>.</li>
+      <li>Name it ArcSense. If it asks how to sign in, pick <b>No sign-in</b>. Press <b>Add</b>.</li>
     </>,
     note: 'Claude’s free plan allows one custom connector.',
   },
@@ -24,9 +24,9 @@ const APPS = {
     steps: <>
       <li>Open <a href="https://chatgpt.com/plugins" target="_blank" rel="noreferrer">Plugins</a> in ChatGPT on the web.</li>
       <li>Press the plus button, then <b>Add custom MCP server</b>.</li>
-      <li>Name it SOLSENSE, paste your link as the <b>Server URL</b>, and pick <b>No authentication</b>.</li>
+      <li>Name it ArcSense, paste your link as the <b>Server URL</b>, and pick <b>No authentication</b>.</li>
       <li>Read ChatGPT’s warning and accept it, then press <b>Create as a plugin</b> and install it.</li>
-      <li>In a chat, type @ and pick SOLSENSE.</li>
+      <li>In a chat, type @ and pick ArcSense.</li>
     </>,
     note: 'Some ChatGPT plans don’t have this.',
   },
@@ -40,7 +40,7 @@ const APPS = {
 } as const
 
 export function Connect() {
-  useTitle('Connect your AI | SOLSENSE')
+  useTitle('Connect your AI | ArcSense')
   const { signedIn, synced } = useAccount()
   const now = useQuery(api.connector.mine, synced ? {} : 'skip')
   // A dropped connection shows what was there before, so a link that's only shown once doesn't vanish before it's copied.
@@ -154,7 +154,7 @@ function Apps() {
       <p className="fine">{APPS[app].note}</p>
       <h3>Then try asking</h3>
       <ul className="connect-say">
-        <li>“Show me the SOLSENSE strategies and how each has really done.”</li>
+        <li>“Show me the ArcSense strategies and how each has really done.”</li>
         <li>“Make me an agent called Night Owl that buys dips, with $10.”</li>
         <li>“How is Night Owl doing, and is it beating luck?”</li>
       </ul>

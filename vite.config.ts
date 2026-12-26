@@ -20,7 +20,7 @@ export default defineConfig({
           const yahoo = fx ? `${key}=X` : key
           return `/v8/finance/chart/${yahoo}?interval=1m&range=1d`
         },
-        headers: { 'User-Agent': 'Mozilla/5.0 ZAKA desk' },
+        headers: { 'User-Agent': 'Mozilla/5.0 ArcSense desk' },
       },
     },
   },

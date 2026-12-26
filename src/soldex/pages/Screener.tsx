@@ -27,7 +27,7 @@ function FramePicker({ frame, onPick }: { frame: Frame; onPick: (f: Frame) => vo
 const HOOD_FILTERS = ['All', 'PONS', 'Stock Coins', 'Flap', 'Doppler', 'Flywheel'] as const
 
 export function Screener() {
-  useTitle('Robinhood Chain screener | ZAKA')
+  useTitle('Robinhood Chain screener | ArcSense')
   const [filter, setFilter] = useState<(typeof HOOD_FILTERS)[number]>('All')
   const [rows, setRows] = useState<ScreenRow[]>([])
   const [feed, setFeed] = useState<'live' | 'replay'>('replay')
@@ -111,7 +111,7 @@ export function Screener() {
 }
 
 export function Watchlist() {
-  useTitle('Watchlist | SOLSENSE')
+  useTitle('Watchlist | ArcSense')
   const { mints, synced } = useWatchlist()
   const board = useBoard()
   const load = useAction(api.market.tokens)

@@ -1,7 +1,7 @@
 // The pictures people share, after SOL Finder pays out or from a tournament: 1200×630, drawn in the browser, so nothing is uploaded.
 const W = 1200, H = 630
 
-/** A blank card with SOLSENSE's name on it. */
+/** A blank card with ArcSense's name on it. */
 async function blank() {
   const c = document.createElement('canvas')
   c.width = W
@@ -14,7 +14,7 @@ async function blank() {
   g.fillRect(0, 0, W, H)
   if (mark.naturalWidth) g.drawImage(mark, 72, 64, 72, 72)
   const say = (text: string, x: number, y: number, font: string, color: string) => { g.font = `${font} Archivo, system-ui, sans-serif`; g.fillStyle = color; g.fillText(text, x, y) }
-  say('SOLSENSE', 162, 115, '700 40px', '#edf0f7')
+  say('ArcSense', 162, 115, '700 40px', '#edf0f7')
   return { c, g, say }
 }
 const png = (c: HTMLCanvasElement) => new Promise<Blob>((done, fail) => c.toBlob(b => (b ? done(b) : fail(new Error('The picture couldn’t be made'))), 'image/png'))

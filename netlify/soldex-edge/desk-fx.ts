@@ -9,7 +9,7 @@ export default async (req: Request) => {
   const yahoo = STOCKS.has(pair) ? pair : pair === 'XAUUSD' ? 'XAUUSD=X' : `${pair}=X`
   try {
     const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${yahoo}?interval=1m&range=1d`, {
-      headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 ZAKA desk' },
+      headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 ArcSense desk' },
       signal: AbortSignal.timeout(8_000),
     })
     const body = await res.text()

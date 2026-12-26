@@ -1,4 +1,4 @@
-// SENSE Wallet: the signed-in wallet's pages under one row of tabs (components/WalletTabs.tsx). Coins and Send are Portfolio.tsx and Withdraw.tsx;
+// SOLSENSE Wallet: the signed-in wallet's pages under one row of tabs (components/WalletTabs.tsx). Coins and Send are Portfolio.tsx and Withdraw.tsx;
 // Receive and Swap are here, and the quantum-safe key is Quantum.tsx. The wallet itself is Privy's or the person's own.
 import { useAction, useQuery } from 'convex/react'
 import { useEffect, useState } from 'react'
@@ -15,7 +15,7 @@ import { price, short } from '../lib/format'
 import { usePoll, useTitle } from '../lib/hooks'
 
 export function Receive() {
-  useTitle('Receive | SENSE Wallet')
+  useTitle('Receive | SOLSENSE Wallet')
   const { wallet, signedIn, restoring } = useAccount()
   const address = wallet?.address ?? ''
   const [qr, setQr] = useState('')
@@ -39,7 +39,7 @@ export function Receive() {
 }
 
 export function Swap() {
-  useTitle('Swap | SENSE Wallet')
+  useTitle('Swap | SOLSENSE Wallet')
   const { wallet } = useAccount()
   const official = useQuery(api.settings.officialToken, {})
   const [params, setParams] = useSearchParams()

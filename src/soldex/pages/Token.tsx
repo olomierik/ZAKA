@@ -78,7 +78,7 @@ function Coin({ t, stale }: { t: Detail; stale: boolean }) {
   const latest = live[0]?.price ?? t.price
   const flash = useFlash(latest)
   const now = useNow()
-  useTitle(`${t.symbol} ${price(latest)} | SOLSENSE`)
+  useTitle(`${t.symbol} ${price(latest)} | ArcSense`)
   const thin = t.liquidity > 0 && t.liquidity < 10_000
   const young = t.createdAt > 0 && now - t.createdAt < 86_400_000
   return (
@@ -86,7 +86,7 @@ function Coin({ t, stale }: { t: Detail; stale: boolean }) {
       <header className="coin-head">
         <Icon src={t.icon} symbol={t.symbol} size={48} />
         <div className="coin-title">
-          <h1>{t.name} {official && <span className="official-badge"><BadgeCheck size={15} /> Official SENSE token</span>}</h1>
+          <h1>{t.name} {official && <span className="official-badge"><BadgeCheck size={15} /> Official SOLSENSE ($SENSE)</span>}</h1>
           <p>{t.symbol}/{t.quote}{t.dex && ` on ${dexName(t.dex)}`} <Address value={t.mint} /></p>
         </div>
         <div className="coin-price"><b className={'price ' + flash}>{price(latest)}</b><span><Change n={t.change.h24} /> <small>24h</small></span></div>
