@@ -1,6 +1,6 @@
 /** Real prices for the desk: days for crypto, forex and stocks, and what Robinhood Chain coins are doing now. */
 import { PASSING } from '../../core/adapters'
-import { DAY, oneADay, quoteDay } from '../../core/daily'
+import { DAY, daysOf, oneADay, quoteDay } from '../../core/daily'
 import { applyTick, coinbaseBars, coinbaseTicker, dexPairs, geckoPairs, isStockSymbol, krakenBars, launchQuote, pairSafety, yahooBars } from '../../core/feeds'
 import type { Bar, FeedStatus, MarketKind, Quote } from '../../core/types'
 import type { DexPair } from '../../core/feeds'
@@ -68,7 +68,7 @@ export function isClosed(q: Quote, now = Date.now()): boolean {
 }
 
 const yahooDays = (market: MarketKind, symbols: readonly string[]) => Promise.all(symbols.map(async symbol => {
-  const got = yahooBars(await getJson(`/desk/fx?pair=${slash(symbol)}&days=1`).catch(() => null)), bars = oneADay(got?.bars ?? [])
+  const got = yahooBars(await getJson(`/desk/fx?pair=${slash(symbol)}&days=1`).catch(() => null)), bars = daysOf(market, symbol, got?.bars ?? [])
   return bars.length > 1 ? [quoteDay({ market, symbol }, bars, { source: 'Yahoo', at: got!.at })] : []
 })).then(x => x.flat())
 

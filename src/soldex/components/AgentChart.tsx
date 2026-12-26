@@ -41,7 +41,7 @@ export function AgentChart({ quotes, desk, symbol, onSymbol }: { quotes: Quote[]
           <select aria-label="Chart pair" value={symbol} onChange={e => { onSymbol(e.target.value); setShort(false); setTest(null); setPicked(null) }}>
             <optgroup label="Forex and gold">{FOREX_PAIRS.map(p => <option key={p}>{p}</option>)}</optgroup>
             <optgroup label="Crypto">{CRYPTO_PAIRS.map(p => <option key={p}>{p}</option>)}</optgroup>
-            <optgroup label="Stock coins">{names('stock', STOCK_PAIRS).map(p => <option key={p}>{p}</option>)}</optgroup>
+            <optgroup label="US stocks">{names('stock', STOCK_PAIRS).map(p => <option key={p}>{p}</option>)}</optgroup>
             <optgroup label="PONS and launchpads">{names('launchpad', LAUNCH_PAIRS).map(p => <option key={p}>{p}</option>)}</optgroup>
           </select>
         </label>

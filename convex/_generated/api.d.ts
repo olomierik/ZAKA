@@ -15,6 +15,7 @@ import type * as check from "../check.js";
 import type * as connector from "../connector.js";
 import type * as copies from "../copies.js";
 import type * as crons from "../crons.js";
+import type * as desk from "../desk.js";
 import type * as http from "../http.js";
 import type * as launches from "../launches.js";
 import type * as lib_agents from "../lib/agents.js";
@@ -59,6 +60,7 @@ declare const fullApi: ApiFromModules<{
   connector: typeof connector;
   copies: typeof copies;
   crons: typeof crons;
+  desk: typeof desk;
   http: typeof http;
   launches: typeof launches;
   "lib/agents": typeof lib_agents;

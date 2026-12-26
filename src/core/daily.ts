@@ -9,11 +9,12 @@ import { maxDrawdown, profitFactor } from './math'
 import type { Bar, Book, CoordinationEvent, DeskFill, MarketKind, Position, Quote, StrategyId } from './types'
 
 export const DAY = 86_400_000
-/** The public record starts here. Every visitor's page works it out from the same real prices, so everyone sees the same one. */
+/** The public record starts here. The server keeps it (convex/desk.ts), from the same prices for everyone. */
 export const SINCE = Date.UTC(2026, 11, 27)
 /** Days of prices a rule needs before it can say anything. */
 export const WARMUP = 201
-export const SIZE = { most: 0.25, dayMove: 0.005, least: 100 } as const
+/** Shares of the book: the most in one trade, how far an ordinary day should move it, and the least worth buying. */
+export const SIZE = { most: 0.25, dayMove: 0.005, least: 0.01 } as const
 
 export type History = { market: MarketKind; symbol: string; bars: Bar[] }
 export type Rule = 'trend' | 'dip' | 'drop'
@@ -79,10 +80,16 @@ export function putIn(equity: number, cash: number, b: Bar[]) {
   let a = 0
   for (const q of b.slice(-14)) a += (q.h - q.l) / q.c / 14
   const n = Math.min(equity * Math.min(SIZE.most, a > 0 ? SIZE.dayMove / a : 0), cash)
-  return n >= SIZE.least ? n : 0
+  return n >= equity * SIZE.least ? n : 0
 }
 
-export type DayDesk = DeskState & { trail: Record<string, Step[]>; heldDays: Record<string, number>; days: number[] }
+export type DayDesk = DeskState & {
+  trail: Record<string, Step[]>; heldDays: Record<string, number>; days: number[]
+  /** The last day each market was dealt with, and the day being dealt with now. */
+  done: Record<string, number>; day: number
+  /** Its owner has paused it: what it holds is still sold when it's due, and nothing new is bought. */
+  resting: boolean
+}
 
 /** The same draw for everyone, from the date and the market. */
 function luckyNumber(symbol: string, t: number) {
@@ -156,6 +163,7 @@ function trade(desk: DayDesk, h: History, i: number) {
   say('strategy', strategyOf(pick.rule), 'approved', pick.why, 'risk')
   desk.book.equity = worth(desk.book, desk.marks); desk.book.peak = Math.max(desk.book.peak, desk.book.equity)
   if (desk.book.equity <= desk.book.peak * 0.8) desk.book.halted = 'The book is down 20% from its best, so buying has stopped.'
+  if (desk.resting) { say('risk', 'Paused', 'blocked', 'You’ve paused buying.', 'done'); return }
   if (desk.book.halted) { say('risk', 'MaxDrawdown', 'blocked', desk.book.halted, 'done'); return }
   const put = putIn(desk.book.equity, desk.book.cash, past)
   if (!put) { say('risk', 'NoCash', 'blocked', 'There’s no money left to put in.', 'done'); return }
@@ -168,23 +176,63 @@ function trade(desk: DayDesk, h: History, i: number) {
 const TITLES: Record<string, string> = { ingest: 'Ingest', guard: 'Safety Guard', regime: 'Regime', strategy: 'Strategy', risk: 'Risk', execution: 'Execution', allocator: 'Allocator' }
 const show = (n: number) => (n >= 100 ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : n.toFixed(4))
 
-/** Runs the seven agents over every day from `since`, one book for all markets. `watch` hears each market's day. */
-export function runDays(all: History[], since: number, watch?: (h: History, i: number, events: CoordinationEvent[], fills: DeskFill[]) => void): DayDesk {
-  const desk: DayDesk = { ...openDesk(), bus: new MessageBus(), trail: {}, heldDays: {}, days: [] }
-  const by = new Map<number, [History, number][]>()
-  for (const h of all) h.bars.forEach((b, i) => { if (b.t >= since) { const k = Math.floor(b.t / DAY); by.set(k, [...(by.get(k) ?? []), [h, i]]) } })
-  for (const k of [...by.keys()].sort((a, z) => a - z)) {
-    for (const [h, i] of by.get(k)!) {
-      const n = desk.fills.length
-      trade(desk, h, i)
-      watch?.(h, i, desk.bus.recent().filter(e => e.at === h.bars[i].t && e.symbol === h.symbol), desk.fills.slice(n))
-    }
-    for (const [h, i] of by.get(k)!) desk.marks[h.symbol] = h.bars[i].c
-    for (const b of [desk.book, desk.luck]) { b.equity = worth(b, desk.marks); b.peak = Math.max(b.peak, b.equity) }
-    desk.equity.push(desk.book.equity); desk.luckEquity.push(desk.luck.equity); desk.days.push(k * DAY)
+const keyOf = (t: number) => Math.floor(t / DAY)
+export const openDays = (cash = 10_000): DayDesk => ({ ...openDesk(cash), bus: new MessageBus(), trail: {}, heldDays: {}, days: [], done: {}, day: 0, resting: false })
+type Watch = (h: History, i: number, events: CoordinationEvent[], fills: DeskFill[]) => void
+
+/** Ends a day: what everything closed at, and what the books are worth. */
+function settle(desk: DayDesk, all: History[]) {
+  for (const h of all) for (let i = h.bars.length - 1; i >= 0 && keyOf(h.bars[i].t) >= desk.day; i--) if (keyOf(h.bars[i].t) === desk.day) desk.marks[h.symbol] = h.bars[i].c
+  for (const b of [desk.book, desk.luck]) { b.equity = worth(b, desk.marks); b.peak = Math.max(b.peak, b.equity) }
+  desk.equity.push(desk.book.equity); desk.luckEquity.push(desk.luck.equity); desk.days.push(desk.day * DAY)
+}
+/** Takes a desk through every market day it hasn't dealt with, in the order they opened. Answers how many there were. */
+export function advance(desk: DayDesk, all: History[], since: number, watch?: Watch): number {
+  const from = keyOf(since), jobs: { h: History; i: number; k: number; n: number }[] = []
+  all.forEach((h, n) => { for (let i = h.bars.length - 1; i >= 0; i--) { const k = keyOf(h.bars[i].t); if (k < from || k <= (desk.done[h.symbol] ?? 0)) break; jobs.push({ h, i, k, n }) } })
+  jobs.sort((x, y) => x.k - y.k || x.h.bars[x.i].t - y.h.bars[y.i].t || x.n - y.n)
+  for (const { h, i, k } of jobs) {
+    if (k > desk.day) { if (desk.day) settle(desk, all); desk.day = k }
+    const n = desk.fills.length
+    trade(desk, h, i)
+    desk.done[h.symbol] = k
+    watch?.(h, i, desk.bus.recent().filter(e => e.at === h.bars[i].t && e.symbol === h.symbol), desk.fills.slice(n))
   }
+  return jobs.length
+}
+/** Runs the seven agents over every day from `since`, one book for all markets. `watch` hears each market's day. */
+export function runDays(all: History[], since: number, watch?: Watch, cash = 10_000): DayDesk {
+  const desk = openDays(cash)
+  if (advance(desk, all, since, watch)) settle(desk, all)
   desk.weights = shares(desk.book, desk.marks)
   desk.events = desk.bus.recent()
+  return desk
+}
+
+/** What the server keeps of a desk. The newest trades keep what each agent said. */
+const KEEP = { fills: 400, trail: 60, closed: 1_000 } as const
+export function pack(desk: DayDesk): string {
+  const { book, luck, startCash, marks, heldDays, days, done, day, resting, equity, luckEquity, regimes } = desk
+  const fills = desk.fills.slice(-KEEP.fills), told = new Set(fills.slice(-KEEP.trail).map(f => f.id)), open = new Set([...book.positions.map(p => p.id), ...luck.positions.map(p => 'luck ' + p.id)])
+  return JSON.stringify({
+    startCash, marks, days, done, day, resting, equity, luckEquity, regimes, fills,
+    book: { ...book, closed: book.closed.slice(-KEEP.closed) }, luck: { ...luck, closed: luck.closed.slice(-KEEP.closed) },
+    heldDays: Object.fromEntries(Object.entries(heldDays).filter(([id]) => open.has(id))), trail: Object.fromEntries(Object.entries(desk.trail).filter(([id]) => told.has(id))),
+  })
+}
+export function unpack(kept: string): DayDesk {
+  const k = JSON.parse(kept)
+  return { ...openDays(k.startCash), ...k }
+}
+/** A kept desk at the prices of this moment, for showing. */
+export function asOf(kept: string, prices: Record<string, number>): DayDesk {
+  const desk = unpack(kept)
+  Object.assign(desk.marks, prices)
+  if (desk.day) {
+    for (const b of [desk.book, desk.luck]) { b.equity = worth(b, desk.marks); b.peak = Math.max(b.peak, b.equity) }
+    desk.equity.push(desk.book.equity); desk.luckEquity.push(desk.luck.equity); desk.days.push(desk.day * DAY)
+  }
+  desk.weights = shares(desk.book, desk.marks)
   return desk
 }
 /** How much of the book each kind of trade holds right now. */
@@ -203,10 +251,30 @@ export function oneADay(bars: Bar[]): Bar[] {
   for (const b of bars) {
     if (!(b.c > 0 && b.o > 0)) continue
     const p = out[out.length - 1]
-    if (p && Math.floor(p.t / DAY) === Math.floor(b.t / DAY)) { p.h = Math.max(p.h, b.h); p.l = Math.min(p.l, b.l); p.c = b.c; p.v = Math.max(p.v, b.v) } else out.push({ ...b })
+    if (p && keyOf(p.t) === keyOf(b.t)) { p.h = Math.max(p.h, b.h); p.l = Math.min(p.l, b.l); p.c = b.c; p.v = Math.max(p.v, b.v) } else out.push({ ...b })
   }
   return out
 }
+const london = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' })
+/** Currency days start at midnight in London, which is the evening before in UTC for half the year. There are none at weekends. */
+export function currencyDays(bars: Bar[]): Bar[] {
+  return oneADay(bars.map(b => ({ ...b, t: Date.parse(london.format(b.t) + 'T00:00:00Z') })).filter(b => { const w = new Date(b.t).getUTCDay(); return w > 0 && w < 6 }))
+}
+export const daysOf = (market: MarketKind, symbol: string, bars: Bar[]) => (market === 'forex' && symbol !== 'XAU/USD' ? currencyDays(bars) : oneADay(bars))
+/** Adds what a price service says now to the days already kept. A day that's over never changes again, and nor does an open: only the newest day's high, low and close do, until the next one begins. */
+export function addDays(kept: Bar[], fresh: Bar[]): Bar[] {
+  const last = kept[kept.length - 1]
+  if (!last) return fresh
+  const end = fresh.find(b => keyOf(b.t) === keyOf(last.t))
+  return [...kept.slice(0, -1), end ? { ...last, h: Math.max(last.h, end.h), l: Math.min(last.l, end.l), c: end.c, v: end.v } : last, ...fresh.filter(b => keyOf(b.t) > keyOf(last.t))]
+}
+
+/** Every market the agents trade, and what the price services call it. */
+export const TRADED: { market: MarketKind; symbol: string; asks: string }[] = [
+  { market: 'major', symbol: 'BTC/USD', asks: 'BTC-USD' }, { market: 'major', symbol: 'ETH/USD', asks: 'ETH-USD' },
+  ...['NVDA', 'TSLA', 'AAPL', 'SPY', 'MSFT', 'AMZN', 'META', 'QQQ'].map(s => ({ market: 'stock' as const, symbol: s, asks: s })),
+  { market: 'forex', symbol: 'EUR/USD', asks: 'EURUSD=X' }, { market: 'forex', symbol: 'GBP/USD', asks: 'GBPUSD=X' }, { market: 'forex', symbol: 'USD/JPY', asks: 'USDJPY=X' }, { market: 'forex', symbol: 'XAU/USD', asks: 'GC=F' },
+]
 
 // ── What the pages show ──────────────────────────────────────────────
 
@@ -257,7 +325,7 @@ export function testDays(q: Quote): ChartModel | null {
 
 /** The test that chose these rules, start $10,000 each time. 2026 was kept unseen until the rules were fixed, and nothing was changed after. */
 export const TESTED = [
-  { when: '2018 to 2024', note: 'Used to choose the rules', end: 49_814, luck: 15_293, fall: 13.8, trades: 608 },
-  { when: '2025', note: 'Used to check them', end: 11_705, luck: 10_220, fall: 6.1, trades: 97 },
+  { when: '2018 to 2024', note: 'Used to choose the rules', end: 49_310, luck: 15_293, fall: 13.8, trades: 605 },
+  { when: '2025', note: 'Used to check them', end: 11_759, luck: 10_220, fall: 6.1, trades: 98 },
   { when: '2026 to 24 December', note: 'Never seen before the test', end: 9_962, luck: 9_203, fall: 9.4, trades: 86 },
 ] as const

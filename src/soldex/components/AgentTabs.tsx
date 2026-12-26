@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { getDeskHud, subscribeDeskHud } from '../lib/deskHud'
 
-const PAGES = [{ to: '/agents', label: 'The desk' }, { to: '/copy', label: 'Copy vaults' }, { to: '/brokers', label: 'Brokers' }]
+const PAGES = [{ to: '/agents', label: 'The desk' }, { to: '/simulation', label: 'My simulation' }, { to: '/copy', label: 'Copy vaults' }, { to: '/brokers', label: 'Brokers' }]
 const PARTS = [['Markets', '#sheet1'], ['Chart', '#plot1'], ['Floor', '#desk1'], ['Equations', '#eq1'], ['Trades', '#log1'], ['Equity', '#plot4'], ['Weights', '#eq2']]
 export const inAgents = (path: string) => path === '/desk' || path.startsWith('/agents/') || PAGES.some(p => p.to === path)
 

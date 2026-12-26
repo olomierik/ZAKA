@@ -14,4 +14,5 @@ crons.interval('sweep the old agent log', { hours: 6 }, internal.agents.sweep, {
 crons.interval('count the weekly tournament', { minutes: 5 }, internal.tournament.count, {})
 crons.interval('see what became of checked coins', { minutes: 10 }, internal.check.follow, {})
 crons.interval('check new coins by ourselves', { minutes: 30 }, internal.check.sample, {})
+crons.interval('run the seven agents', { minutes: 10 }, internal.desk.tick, {})
 export default crons

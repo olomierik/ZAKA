@@ -48,6 +48,8 @@
 .floor-hud { position: absolute; left: 8px; bottom: 6px; margin: 0; font-size: 12px; color: var(--soft); pointer-events: none; }
 .obsidian-plot { background: var(--bg); }
 .mission-eq { background: var(--bg); border: 0; border-radius: 0; }
+.mission-eq path, .mission-eq line { vector-effect: non-scaling-stroke; }
+.mission-eq .from { stroke: var(--line-2); stroke-width: 1; }
 .mission-eq .desk { stroke: var(--up); }
 .mission-eq .luck { stroke: var(--sun); }
 .agent-chart-canvas { border-radius: 0; border-color: var(--line); background: var(--bg); }
@@ -74,3 +76,44 @@
 .tested small { display: block; color: var(--mute); font-size: 11px; font-weight: 400; }
 .tested thead td, .tested thead th { font-size: 12px; }
 .eq-card .tex { white-space: normal; overflow-wrap: anywhere; }
+/* A person's own simulation, and the broker page */
+.sim { display: grid; align-content: start; gap: 28px; width: 100%; max-width: 1180px; margin: 0 auto; padding-bottom: 64px; }
+.sim > :not(.desk-head) { margin-inline: var(--pad); }
+.sim .desk-head { padding-bottom: 0; }
+.sim-top { display: flex !important; flex-wrap: wrap; align-items: end; justify-content: space-between; }
+.sim-top > div:first-child { display: grid; gap: 12px; }
+.sim h2 { font-size: 20px; }
+.sim-set { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: start; }
+.sim-form, .sim-year, .sim-body, .sim-next, .sim-live { display: grid; align-content: start; gap: 18px; min-width: 0; }
+.sim-form { gap: 26px; }
+.sim-form fieldset { display: grid; justify-items: start; gap: 14px; margin: 0; padding: 0; border: 0; }
+.sim-form legend { padding: 0; font-size: 18px; font-weight: 700; margin-bottom: 14px; }
+.sim-form fieldset > label:not(.tick) { display: grid; gap: 6px; color: var(--soft); font-size: 14px; }
+.sim-form input[type=number] { width: 180px; height: 42px; padding: 0 12px; color: var(--text); background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r); font: inherit; }
+.sim-form .seg button { min-height: 40px; padding: 0 18px; font-size: 15px; }
+.sim-form .tick { display: grid; grid-template-columns: 20px 1fr; gap: 10px; align-items: start; color: var(--soft); font-size: 15px; }
+.sim-form .tick input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--sun); }
+.sim-form .tick b { color: var(--text); }
+.sim-form .problem { color: var(--down); }
+.sim .row { display: flex; flex-wrap: wrap; gap: 10px; }
+.sim-year { padding: 24px; background: var(--panel); border-radius: var(--r); }
+.sim-stats { display: flex; flex-wrap: wrap; gap: 18px 40px; margin: 0; }
+.sim-stats dt { color: var(--mute); font-size: 13px; }
+.sim-stats dd { margin: 2px 0 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sim-body .sim-stats dd { font-size: 26px; }
+.sim-body { gap: 28px; }
+.sim-key { display: flex; flex-wrap: wrap; gap: 6px 20px; color: var(--soft); font-size: 13px; }
+.sim-key span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.sim-key i { width: 16px; height: 3px; border-radius: 2px; background: var(--up); }
+.sim-key .k-luck { background: var(--sun); }
+.sim-key .k-from { height: 1px; background: var(--soft); }
+.sim-next p, .sim-live p { max-width: 64ch; color: var(--soft); }
+.sim-next ul, .sim-live ul, .broker-ways { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.sim-next li { color: var(--soft); } .sim-next li b { display: inline-block; min-width: 130px; color: var(--text); }
+.sim-live li { display: grid; grid-template-columns: 74px 1fr; } .sim-live ul b { color: var(--mute); } .sim-live .ok b { color: var(--up); } .sim-live small { color: var(--mute); }
+.sim-live .btn { justify-self: start; }
+.sim-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; color: var(--mute); font-size: 14px; }
+.broker-ways { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 32px; }
+.broker-ways li { display: grid; align-content: start; gap: 8px; } .broker-ways p { color: var(--soft); } .broker-ways b { color: var(--text); }
+.broker-safe { max-width: 70ch; }
+@media (max-width: 800px) { .sim-set { grid-template-columns: minmax(0, 1fr); gap: 32px; } .sim-year { padding: 18px; } }

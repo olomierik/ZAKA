@@ -11,9 +11,16 @@ The Solana agents, make-your-own, copying an agent, the tournament, outside bots
 Their backend and records are still in `convex`. `npx convex run agents:power '{"on":false}' --prod` stops the minute's work, and `{"on":true}` starts it again.
 `/agents/crew` (linked from the wallet menu for people with a trading wallet) lists a person's old agents and lets them take their money out.
 
-- **One record (`src/core/daily.ts`):** the desk looks at finished days only and trades at the next day's opening price. Every page works the book out from the same real
-  daily prices since `SINCE` (27 December 2026), so everyone sees the same record and nothing is stored. Prices: Coinbase (Kraken as a spare) and Yahoo through `/desk/fx?days=1`,
-  two years each. So the record can be rebuilt for about a year; before then it should move to the server.
+- **How a day works (`src/core/daily.ts`):** the desk looks at finished days only and trades at the next day's opening price. `runDays` does a whole stretch in one go;
+  `advance` takes a kept book through only the days it hasn't dealt with, and gives the same trades.
+- **On the server (`convex/desk.ts`):** every 10 minutes `tick` reads the 14 markets' prices (Coinbase; Yahoo, with `/desk/fx?days=1` as a spare). When a market opens for a new day,
+  `take` deals with it in the public record (`deskRecord`, from `SINCE`, 27 December 2026) and `people` in each person's simulation, 40 at a time.
+  - The long histories (`deskBars`) are read only when a market opens, to stay inside Convex's free database bandwidth. `deskNow` is the small one that changes every tick.
+  - `npx convex logs` names a market that didn't answer. A market that was away is caught up when it returns, at the opening prices it missed.
+  - The desk page reads the record from here. It works the book out itself only while the server has none.
+- **People's own simulations (`/simulation`, `sims`):** one each, for signed-in people: $100 to $100,000 of pretend money and any of crypto, US stocks, and forex and gold. Pausing stops buying only.
+  It takes a market from its next opening after it began, never at a price from before. The LIVE side of the switch only shows what has to happen first; nothing in `desk.ts` can reach a wallet or a broker.
+- Tests: `bun scripts/test-soldex-desk.ts` runs all of it against a database in memory, with late, missing and changed prices.
 - **The seven agents' strategies (chosen 2026-12-26):**
 
   | Rule | Markets | Buys | Sells |
@@ -26,7 +33,7 @@ Their backend and records are still in `convex`. `npx convex run agents:power '{
   - **How they were chosen:** the old minute-by-minute rules lost to their own costs on real prices. 45 slower rules were tried on 1-hour, 4-hour and daily prices, with costs of 0.27% (crypto),
     0.31% (stocks), 0.04% (forex) and 0.30% (gold) there and back. Nothing on 1-hour or 4-hour prices beat simply holding. These daily ones did, on our markets to the end of 2025 and on
     29 other coins and 22 plain funds they weren't tuned on. Then they were fixed, and 2026 was opened once.
-  - **Results, $10,000 each time (agents / luck's middle result of 60 tries / deepest fall):** 2018 to 2024 $49,814 / $15,293 / 13.8%. 2025 $11,705 / $10,220 / 6.1%.
+  - **Results, $10,000 each time (agents / luck's middle result of 60 tries / deepest fall):** 2018 to 2024 $49,310 / $15,293 / 13.8%. 2025 $11,759 / $10,220 / 6.1%.
     **2026, unseen: $9,962 / $9,203 / 9.4%**, better than 48 of 60 lucky books, which isn't proof. BTC and ETH fell 44% and 47% that year.
   - Don't re-tune on 2026: it's been seen now. The public record is the next fair test. The stocks are today's winners, which flatters the early years.
 - **Robinhood Chain coins** go past the Guard but aren't traded, because there are no past prices to test on. The Robinhood Chain copy vault is closed for the same reason.
@@ -373,7 +380,7 @@ Free: anyone pastes a coin from Solana, Ethereum, Base, BNB Chain, Arbitrum or R
 
 The desk chart (`src/soldex/components/AgentChart.tsx`) draws the last 200 days with TradingView `lightweight-charts`, the averages the rules use, and a marker on each trade with what all seven agents said. "Test the last 200 days" runs the same agents on that market alone, with a $10,000 book of its own.
 
-Broker connections (`/brokers`; `src/core/brokers.ts`) are non-custodial. First-class choices are Exness (MT4/MT5, servers such as `Exness-MT5Trial` and `Exness-MT5Real`), IC Markets, Pepperstone, XM, Deriv, FXCM, OANDA, Interactive Brokers, a generic MT4/MT5 broker with a custom server, Coinbase, Kraken, Binance, and a Solana wallet. Each connection defaults to Demo / Practice. **Test connection** checks the format and, with no server key vault configured, runs a simulated handshake labeled as simulated. Only non-secret metadata is kept in the browser (`solsense:brokers:v1`): broker, platform, server, environment, masked account, and risk caps. Raw tokens and passwords are not saved. Live order routing stays locked behind `proof()`.
+**Brokers (`/brokers`):** not open yet, and the page says so. It never asks for a login: MT4 and MT5 are planned through MetaApi's own page, and cTrader through its sign-in, demo accounts first. The old form, which asked for a password and only pretended to test it, is gone (2026-12-26). `src/core/brokers.ts` is left from it, and only `test-core.ts` uses it.
 
 Copy vaults (`/copy` and `/agents/copy`; `src/core/copytrade.ts`) follow that same desk on paper. Three vaults: Majors + Forex Conservative (10% performance fee, 8% default drawdown stop), Multi-Market Balanced (15%, 12%), and Solana High-Beta (20%, 15%). A follower picks an allocation from $500 to $100,000 and a max-drawdown cap. Desk fills that match the vault are mirrored in proportion, with the same fee and slippage model. The performance fee is charged only when realized equity makes a new high-water mark; a drawdown and a recovery back to the old high are not charged again. Breaching the cap pauses copying, with Reset / resume. State stays in this browser (`solsense:copytrade:v1`). Live copy is non-custodial and stays locked until the proof gate passes. Tests: `bun scripts/test-core.ts`.
 

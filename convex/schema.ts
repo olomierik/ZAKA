@@ -67,6 +67,16 @@ export default defineSchema({
     .index('by_user', ['userId'])
     .index('by_user_mint', ['userId', 'mint']),
   settings: defineTable({ key: v.string(), value: v.string() }).index('by_key', ['key']),
+  // The seven agents (convex/desk.ts). `bars` is each market's finished days and today's open, as JSON; `deskNow` the latest prices, and the newest day kept.
+  deskBars: defineTable({ market: v.string(), symbol: v.string(), bars: v.string() }).index('by_symbol', ['symbol']),
+  deskNow: defineTable({ prices: v.record(v.string(), v.number()), traded: v.record(v.string(), v.number()), last: v.record(v.string(), v.number()), at: v.number() }),
+  // The public record: one book, kept as JSON by src/core/daily.ts.
+  deskRecord: defineTable({ state: v.string(), at: v.number() }),
+  // People's own simulations: the same agents, with their amount and their markets. One each.
+  sims: defineTable({
+    owner: v.string(), start: v.number(), markets: v.array(v.union(v.literal('major'), v.literal('stock'), v.literal('forex'))),
+    resting: v.boolean(), state: v.string(), at: v.number(), restarts: v.number(),
+  }).index('by_owner', ['owner']),
   // The coin checker (check.ts): each coin's newest report. `facts` is lib/standard.ts's Facts, as JSON.
   checks: defineTable({
     chain: v.string(), address: v.string(), state: v.union(v.literal('reading'), v.literal('done'), v.literal('none'), v.literal('failed')),

@@ -31,6 +31,7 @@ const Swap = lazy(() => import('./pages/SenseWallet').then(m => ({ default: m.Sw
 const Backup = lazy(() => import('./pages/Backup').then(m => ({ default: m.Backup })))
 const Bridge = lazy(() => import('./pages/Bridge').then(m => ({ default: m.Bridge })))
 const Desk = lazy(() => import('./pages/Mission').then(m => ({ default: m.Mission })))
+const Simulation = lazy(() => import('./pages/Simulation').then(m => ({ default: m.Simulation })))
 const SolanaAgents = lazy(() => import('./pages/SolanaAgents').then(m => ({ default: m.SolanaAgents })))
 const Check = lazy(() => import('./pages/Check').then(m => ({ default: m.Check })))
 const CheckReport = lazy(() => import('./pages/Check').then(m => ({ default: m.CheckReport })))
@@ -98,6 +99,7 @@ function Shell() {
         <Route path="/agents" element={<Suspense fallback={<TokenWait />}><Desk /></Suspense>} />
         <Route path="/agents/copy" element={<Suspense fallback={<TokenWait />}><Desk /></Suspense>} />
         <Route path="/copy" element={<Suspense fallback={<TokenWait />}><Desk /></Suspense>} />
+        <Route path="/simulation" element={<Suspense fallback={<TokenWait />}><Simulation /></Suspense>} />
         <Route path="/brokers" element={<Suspense fallback={<TokenWait />}><Brokers /></Suspense>} />
         <Route path="/desk" element={<Suspense fallback={<TokenWait />}><Desk /></Suspense>} />
         <Route path="/agents/crew" element={<Suspense fallback={<TokenWait />}><SolanaAgents /></Suspense>} />

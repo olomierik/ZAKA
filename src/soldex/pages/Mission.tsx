@@ -1,17 +1,20 @@
 // The seven-agent desk: one book worked out from real daily prices, the same for every visitor.
+import { useQuery } from 'convex/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
-  expectancy, guard, lineOf, look, metricsOf, openDesk, profitFactor, proofGate, regimeWord, ruleOf, runDays, RULE_NAME, scoreOf, sharpe, SINCE, STRATEGY_LABEL, TESTED, maxDrawdown,
-  type ClosedTrade, type CoordinationEvent, type DayDesk, type MarketKind, type Position, type Role, type Scenario,
+  asOf, expectancy, guard, look, metricsOf, openDesk, profitFactor, proofGate, runDays, scoreOf, sharpe, SINCE, STRATEGY_LABEL, TESTED, maxDrawdown,
+  type CoordinationEvent, type DayDesk, type MarketKind, type Role, type Scenario,
   loadCopy, mirrorDesk, saveCopy, type CopyState,
 } from '../../core'
 import { MessageBus } from '../../core/bus'
 import { scenarioQuote } from '../../core/feeds'
+import { api } from '../../../convex/_generated/api'
 import { TOKEN, TOKEN_UTILITY } from '../../core/tokenConfig'
 import { AgentChart } from '../components/AgentChart'
 import { AgentFloor } from '../components/AgentFloor'
 import { CopyVaults } from '../components/CopyVaults'
+import { day, EquityChart, fmtPx, money, PaperBook } from '../components/PaperBook'
 import { useTitle } from '../lib/hooks'
 import { isClosed, loadForex, loadLaunchpads, loadMajors, loadStocks } from '../lib/deskFeeds'
 import { DESK_FORMULA, setDeskHud } from '../lib/deskHud'
@@ -37,7 +40,6 @@ export function Mission() {
   useTitle(copyRoute ? 'Copy vaults | SOLSENSE' : 'SOLSENSE · agentic trading desk')
   const hist = useRef(new Map<string, Bar[]>())
   const floor = useRef({ bus: new MessageBus(), counts: openDesk().counts })
-  const [bookTab, setBookTab] = useState<'all' | 'open' | 'closed'>('all')
   const [tick, setTick] = useState(0)
   const [run, setRun] = useState(true)
   const [speed, setSpeed] = useState(1)
@@ -86,19 +88,20 @@ export function Mission() {
     return () => { gone = true; clearInterval(id) }
   }, [])
 
-  // The book is the same sum for everyone: every day since the record began, at real opening prices.
+  // The server keeps the record. If it has none yet, the page works out the same sum from the same prices.
+  const kept = useQuery(api.desk.record, {}), now = useQuery(api.desk.prices, {})
   const days = useMemo(() => liveQuotes.filter(q => q.market !== 'launchpad'), [liveQuotes])
-  const whole = wholeRef.current = days.length >= MARKETS_NEEDED
-  const d: DayDesk = useMemo(() => runDays(whole ? days.map(q => ({ market: q.market, symbol: q.symbol, bars: q.bars })) : [], SINCE), [days, whole])
+  const all = wholeRef.current = days.length >= MARKETS_NEEDED, whole = !!kept || all
+  const d: DayDesk = useMemo(() => (kept ? asOf(kept, now?.prices ?? {}) : runDays(all ? days.map(q => ({ market: q.market, symbol: q.symbol, bars: q.bars })) : [], SINCE)), [kept, now, days, all])
 
   // Copied vaults take the desk's new trades, at the price when this page sees them.
   useEffect(() => {
-    if (!whole) return
+    if (!all) return
     const next = mirrorDesk(copyRef.current, d.fills, days, d.days.length, d.startCash)
     copyRef.current = next
     setCopy(next)
     saveCopy(next)
-  }, [d, days, whole])
+  }, [d, days, all])
 
   // The floor walks past one market at a time. It only looks: trades are made once a day.
   useEffect(() => {
@@ -179,7 +182,7 @@ export function Mission() {
       <header className="desk-head">
         <h1>Seven agents. One trading desk.</h1>
         <p>They share one book of $10,000 in pretend money. They decide once a day, from finished days of real prices, and trade crypto, forex, gold and stocks at the next opening price. Robinhood Chain coins are watched but not traded yet, because there are no past prices to test on.</p>
-        <p className="desk-links"><Link className="btn" to="/copy">Copy the desk</Link><Link className="btn" to="/brokers">Connect a broker</Link></p>
+        <p className="desk-links"><Link className="btn primary" to="/simulation">Try it with your own pretend money</Link><Link className="btn" to="/copy">Copy vaults</Link></p>
       </header>
       <div className="desk">
       <div className="desk-col">
@@ -297,7 +300,7 @@ export function Mission() {
         <section className="win" id="log1">
           <div className="win-title"><strong>Log1</strong><span>Paper Positions & Closed Fills</span></div>
           <div className="win-body">
-            <PaperBook book={d.book} quotes={days} marks={d.marks} start={d.startCash} tab={bookTab} onTab={setBookTab} />
+            <PaperBook book={d.book} quotes={days} marks={d.marks} start={d.startCash} />
           </div>
         </section>
       </div>
@@ -305,7 +308,7 @@ export function Mission() {
       <div className="desk-col">
         <section className="win" id="plot4">
           <div className="win-title"><strong>Plot4</strong><span>Equity vs Sense Luck</span></div>
-          <div className="win-body well">{d.days.length ? <Equity desk={d.equity} luck={d.luckEquity} /> : <p className="note">{whole ? `The line starts on ${day(SINCE)}, the record’s first day.` : 'Reading prices…'}</p>}</div>
+          <div className="win-body well">{d.days.length ? <EquityChart desk={d.equity} luck={d.luckEquity} /> : <p className="note">{whole ? `The line starts on ${day(SINCE)}, the record’s first day.` : 'Reading prices…'}</p>}</div>
         </section>
 
         <section className="win" id="tested">
@@ -345,117 +348,12 @@ export function Mission() {
   )
 }
 
-const MARKET_NAME: Record<MarketKind, string> = { major: 'Crypto', forex: 'Forex', stock: 'Stock coins', launchpad: 'PONS & launchpads' }
-
-function money(n: number) {
-  const sign = n > 0 ? '+' : ''
-  return `${sign}${n.toFixed(2)}`
-}
-
 function Spark({ bars }: { bars: Bar[] }) {
   const xs = bars.slice(-16).map(b => b.c)
   if (xs.length < 2) return null
   const min = Math.min(...xs), max = Math.max(...xs), span = Math.max(1e-9, max - min)
   const d = xs.map((v, i) => `${i ? 'L' : 'M'}${(i / (xs.length - 1)) * 54},${14 - ((v - min) / span) * 12}`).join(' ')
   return <svg className="spark" viewBox="0 0 54 14" aria-hidden><path d={d} fill="none" stroke={xs[xs.length - 1] >= xs[0] ? '#2fd08a' : '#ff5a6a'} strokeWidth="1.2" /></svg>
-}
-
-function PaperBook({ book, quotes, marks, start, tab, onTab }: {
-  book: { cash: number; equity: number; positions: Position[]; closed: ClosedTrade[] }
-  quotes: Quote[]
-  marks: Record<string, number>
-  start: number
-  tab: 'all' | 'open' | 'closed'
-  onTab: (t: 'all' | 'open' | 'closed') => void
-}) {
-  const closed = [...book.closed].reverse().slice(0, 24)
-  return (
-    <section className="mission-paper" aria-label="Paper portfolio">
-      <div className="mission-paper-head">
-        <div>
-          <h2>Paper portfolio</h2>
-          <p>Pretend money, filled by this desk. Start {start.toFixed(0)}.</p>
-        </div>
-        <div className="seg" role="group" aria-label="Paper book view">
-          {([['all', 'All'], ['open', 'Open'], ['closed', 'Closed']] as const).map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={tab === id} onClick={() => onTab(id)}>{label}</button>
-          ))}
-        </div>
-      </div>
-      {tab !== 'closed' && (
-        <>
-          <h3>Open paper positions</h3>
-          {book.positions.length ? (
-            <div className="mission-table-wrap">
-              <table className="mission-table">
-                <thead><tr><th>Symbol</th><th>Market</th><th>Strategy</th><th>Side</th><th>Size</th><th>Entry</th><th>Now</th><th>Sells when</th><th>Unrealized</th></tr></thead>
-                <tbody>
-                  {book.positions.map(p => {
-                    const px = marks[p.symbol] ?? p.entry
-                    const pnl = p.qty * px - p.cost
-                    const pct = p.cost ? (pnl / p.cost) * 100 : 0
-                    const bars = quotes.find(q => q.symbol === p.symbol)?.bars, line = bars ? lineOf(p, bars) : null
-                    return (
-                      <tr key={p.id}>
-                        <td>{p.symbol}</td><td>{MARKET_NAME[p.market]}</td><td>{RULE_NAME[ruleOf(p)]}</td><td>Buy</td>
-                        <td>{p.cost.toFixed(0)}</td><td>{fmtPx(p.entry)}</td><td>{fmtPx(px)}</td>
-                        <td>{line ? `${line.what.replace('Sells if a day', 'A day').replace('Sells once a day', 'A day')} ${fmtPx(line.price)}` : '—'}</td>
-                        <td className={pnl >= 0 ? 'up' : 'down'}>{money(pnl)} · {money(pct)}%</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : <p className="note">Nothing is held right now. The agents look again when the next day opens.</p>}
-        </>
-      )}
-      {tab !== 'open' && (
-        <>
-          <h3>Closed paper trades</h3>
-          {closed.length ? (
-            <div className="mission-table-wrap">
-              <table className="mission-table">
-                <thead><tr><th>Day</th><th>Symbol</th><th>Market</th><th>Strategy</th><th>Entry → exit</th><th>Size</th><th>Fees + slip</th><th>Realized</th><th>Exit</th></tr></thead>
-                <tbody>
-                  {closed.map((t, i) => (
-                    <tr key={`${t.symbol}-${t.at}-${i}`}>
-                      <td>{day(t.at)}</td>
-                      <td>{t.symbol}</td><td>{MARKET_NAME[t.market]}</td><td>{RULE_NAME[ruleOf(t)]}</td>
-                      <td>{fmtPx(t.entry)} → {fmtPx(t.exit)}</td>
-                      <td>{t.size.toFixed(0)}</td>
-                      <td>{t.fee.toFixed(2)} · {t.slipBps.toFixed(1)} bp</td>
-                      <td className={t.pnl >= 0 ? 'up' : 'down'}>{money(t.pnl)} · {money(t.pct)}%</td>
-                      <td>{t.reason}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : <p className="note">No trade has finished yet.</p>}
-        </>
-      )}
-    </section>
-  )
-}
-
-function fmtPx(n: number) {
-  if (!(n > 0)) return '—'
-  return n >= 100 ? n.toFixed(2) : n >= 1 ? n.toFixed(4) : n.toPrecision(4)
-}
-
-function Equity({ desk, luck }: { desk: number[]; luck: number[] }) {
-  const w = 560, h = 160
-  const all = [...desk, ...luck]
-  const min = Math.min(...all), max = Math.max(...all)
-  const span = Math.max(1, max - min)
-  const path = (xs: number[]) => xs.map((v, i) => `${i ? 'L' : 'M'}${(i / Math.max(1, xs.length - 1)) * w},${h - ((v - min) / span) * (h - 8) - 4}`).join(' ')
-  return (
-    <svg className="mission-eq" viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Equity curve">
-      <path d={path(luck)} className="luck" />
-      <path d={path(desk)} className="desk" />
-    </svg>
-  )
 }
 
 function Heat({ weights }: { weights: Record<string, number> }) {
@@ -473,4 +371,3 @@ function isUp(q: Quote) {
   const b = q.bars.slice(-200)
   return b.length === 200 && q.price > b.reduce((s, x) => s + x.c, 0) / 200
 }
-const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
