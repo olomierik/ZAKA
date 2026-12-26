@@ -2,6 +2,7 @@
 // answers, crashes, two computers, real-money accounts, strangers. The pretend robot does what SOLSENSE.mq5 does, step by
 // step; the last part checks the two still agree on their words. Nothing is sent anywhere.
 //   bun scripts/test-soldex-robot.ts
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { getFunctionName } from 'convex/server'
 import * as robot from '../convex/robot'
@@ -267,6 +268,8 @@ console.log('The robot’s own file')
   check(['OK', 'SAY', 'STOP', 'NAMES', 'WATCH', 'BUY', 'SELL'].every(w => (code.includes(`"${w}"`) || code.includes(`"${w}|"`)) && source.includes(w)), 'it knows every word the server says')
   check(['HELLO|', 'ACCOUNT|', 'SYMBOLS', 'PRICE|', 'HELD|', 'DONE|', 'NO|'].every(w => code.includes(`"${w}`)), 'and says every word the server listens for')
   check((code.match(/WebRequest\(/g) ?? []).length === 1 && code.includes('#define HOME     "https://arcsense.site"') && !/#import|ShellExecute|FileOpen|SendMail|SendFTP/.test(code), 'it calls arcsense.site and nothing else, and loads no outside code')
+  const file = (f: string) => readFileSync(new URL('../public/robot/' + f, import.meta.url)), sha = (x: string | Buffer) => createHash('sha256').update(x).digest('hex'), built = file('built.txt').toString()
+  check(built.includes('mq5 ' + sha(code.replace(/\r/g, ''))) && built.includes('ex5 ' + sha(file('SOLSENSE.ex5'))), 'the file people download was built from this very code')
   check((code.match(/ACCOUNT_TRADE_MODE_DEMO/g) ?? []).length >= 4 && !/input (?!string Key)/.test(code), 'demo-only is built in, with no setting to turn it off')
 }
 

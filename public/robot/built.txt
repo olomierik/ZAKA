@@ -1,0 +1,3 @@
+SOLSENSE.ex5 was built from SOLSENSE.mq5 with MetaEditor on 26 December 2026.
+mq5 5ea94e19bdea07c158cfc6275119d4386e1f3340cb4aa7d616196c3df4c7ccf1
+ex5 953b81e0d8d30ca464ce59a56d2c107dd2a31cc5e018ae7e67beaf7ac3983ba9
