@@ -497,3 +497,5 @@ The owner wants the night-blue design, the full menu and the name SOLSENSE. Upda
 - `/` is the home page, `/agents` the crew's control room, `/screener` the Solana screener.
 - The multi-market desk is at `/desk`, copy vaults at `/copy`, brokers at `/brokers`, all under the Agents tabs (`components/AgentTabs.tsx`). Robinhood Chain and stock coins are at `/screener/robinhood`.
 - `lib/official.ts` returns the official coin only once it's a Robinhood Chain address, so the retired Solana coin is never shown as ours.
+
+**The home page** says what SOLSENSE is now: the agentic trading platform, not a Solana screener (owner, 2026-12-26). `components/Markets.tsx` shows the latest real prices in each market the agents work in. `components/AtWork.tsx` replays the desk's own engine over a market's last 200 real minutes (`lib/atWork.ts`), with the chart filling in and the coin passing between the five agents. It refuses a market with fewer than 200 real minutes or one that's hardly moving, because `runAgentReplay` would fill the gap with invented prices. Test: `bun scripts/test-at-work.ts`.

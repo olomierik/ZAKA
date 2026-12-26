@@ -197,8 +197,8 @@ function openOf(p: Position | undefined): ReplayOpen | null {
   return { symbol: p.symbol, entry: p.entry, stop, takeProfit, trail, high: p.high }
 }
 
-/** Run the desk across `bars`, one candle at a time, and keep every fill with its seven steps. */
-export function runAgentReplay(market: MarketKind, symbol: string, live: Bar[] = [], proofLocked = true): ReplayResult {
+/** Run the desk across `bars`, one candle at a time, and keep every fill with its seven steps. `watch` hears each candle's events and fills. */
+export function runAgentReplay(market: MarketKind, symbol: string, live: Bar[] = [], proofLocked = true, watch?: (bar: number, events: CoordinationEvent[], fills: DeskFill[]) => void): ReplayResult {
   const { bars, seeded } = replayBars(market, symbol, live)
   const desk = openDesk()
   const trades: ReplayTrade[] = []
@@ -212,6 +212,7 @@ export function runAgentReplay(market: MarketKind, symbol: string, live: Bar[] =
     const held = openOf(desk.book.positions.find(p => p.symbol === symbol))
     if (held) levels = held
     const fresh = desk.fills.slice(before)
+    watch?.(i - 1, desk.events.filter(e => e.at === bars[i - 1].t), fresh)
     const weight = desk.weights[fresh[0]?.strategy ?? 'breakout'] ?? 0
     for (const fill of fresh) {
       trades.push({

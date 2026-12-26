@@ -1,7 +1,7 @@
 {
   "name": "SOLSENSE",
   "short_name": "SOLSENSE",
-  "description": "Live coin prices, coin checks and trading agents.",
+  "description": "The agentic trading platform.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

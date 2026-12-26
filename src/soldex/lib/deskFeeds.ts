@@ -101,8 +101,7 @@ export async function loadForex(hist: Hist, now = Date.now()): Promise<{ quotes:
 export async function loadStocks(hist: Hist, now = Date.now()): Promise<{ quotes: Quote[]; status: FeedStatus }> {
   const quotes: Quote[] = []
   let source = ''
-  for (const symbol of STOCKS) {
-    const pulled = await first([
+  const all = await Promise.all(STOCKS.map(symbol => first([
       async () => {
         const y = yahooBars(await getJson(`/desk/fx?pair=${symbol}`))
         return y ? { ...y, source: 'Yahoo' } : null
@@ -112,7 +111,9 @@ export async function loadStocks(hist: Hist, now = Date.now()): Promise<{ quotes
         const best = pairs.sort((a, b) => b.liquidity - a.liquidity)[0]
         return best ? { price: best.price, bars: [] as Bar[], source: 'DexScreener stock' } : null
       },
-    ])
+    ])))
+  for (const [i, symbol] of STOCKS.entries()) {
+    const pulled = all[i]
     if (!pulled) continue
     source = pulled.source
     let bars = pulled.bars.length ? pulled.bars.slice(-120) : (hist.get(symbol) ?? [])

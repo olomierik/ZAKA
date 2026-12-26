@@ -1,8 +1,10 @@
 import { ArrowRight } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { PASS } from '../../../convex/lib/agents'
 import { Address, Change, Icon, Pressure } from '../components/Bits'
 import { HeatMap } from '../components/HeatMap'
+import { Markets } from '../components/Markets'
 import { Search } from '../components/Search'
 import { greet } from '../lib/account'
 import { compact, price, usd } from '../lib/format'
@@ -13,8 +15,11 @@ import { explorerToken } from '../../core/tokenConfig'
 import { useOfficial } from '../lib/official'
 import { X_HANDLE, X_URL } from '../lib/social'
 
+// The chart is a big download, so it comes after the page is up.
+const AtWork = lazy(() => import('../components/AtWork').then(m => ({ default: m.AtWork })))
+
 export function Landing() {
-  useTitle('SOLSENSE: live Solana coin screener')
+  useTitle('SOLSENSE: the agentic trading platform')
   // Sign-in opens by itself for someone who arrives here.
   useEffect(greet, [])
   const board = useBoard()
@@ -29,20 +34,59 @@ export function Landing() {
     <main className="landing">
       <section className="hero">
         <div className="hero-copy">
-          <h1>Watch Solana move.</h1>
-          <p>Live prices for the coins people are trading on Solana right now, from every major launchpad. Buy and sell them here with your own wallet, or sign in with your email and get one.</p>
-          <Search hero />
+          <h1>The agentic trading platform.</h1>
+          <p>Agents that read the market, refuse the bad trades and act on your rules, across crypto, forex, stock coins, Robinhood Chain and Solana. Everyone starts with pretend money at real prices.</p>
           <div className="hero-actions">
-            <Link className="btn primary" to="/screener">Open the screener <ArrowRight size={16} /></Link>
-            <Link className="btn" to="/agents">Watch the agents</Link>
-            <Link className="btn" to="/claim">Find SOL stuck in your wallet</Link>
+            <Link className="btn primary" to="/agents">Meet the agents <ArrowRight size={16} /></Link>
+            <Link className="btn" to="/desk">Open the desk</Link>
+            <Link className="btn" to="/screener">Browse coins</Link>
             {official && <a className="btn" href={explorerToken(official)} target="_blank" rel="noopener noreferrer">SENSE, our official coin</a>}
           </div>
           {official && <div className="hero-ca"><span>Official SENSE address</span><Address value={official} full /></div>}
         </div>
+        <div className="hero-map"><Markets solana={board ? top : undefined} /></div>
+      </section>
+
+      <Suspense fallback={<section className="at-work at-work-wait" aria-label="Loading the agents" />}><AtWork /></Suspense>
+
+      <section className="split keys work">
+        <div>
+          <h2>Put an agent to work</h2>
+          <p>Start with $10 of pretend money or more. Nothing here can touch your everyday wallet.</p>
+          <Link className="btn primary" to="/agents#make">Make an agent <ArrowRight size={16} /></Link>
+        </div>
+        <dl>
+          <div><dt><Link to="/agents#make">Make your own</Link></dt><dd>Pick a strategy, a target and a stop. It trades Solana coins for you</dd></div>
+          <div><dt><Link to="/desk">Watch the desk</Link></dt><dd>Our agents on crypto, forex, stock coins and Robinhood Chain, on paper</dd></div>
+          <div><dt><Link to="/copy">Copy a vault</Link></dt><dd>Follow the desk’s paper trades with a limit on how far you can fall</dd></div>
+          <div><dt><Link to="/agents/bots">Bring your bot</Link></dt><dd>Connect a program you wrote and see if it beats luck</dd></div>
+          <div><dt><Link to="/agents/connect">Use your AI</Link></dt><dd>Let Claude or another assistant look after your agents</dd></div>
+          <div><dt><Link to="/agents/tournament">Compete</Link></dt><dd>A weekly tournament for agents, with pretend money</dd></div>
+        </dl>
+      </section>
+
+      <section className="split keys">
+        <div>
+          <h2>It has to beat luck first</h2>
+          <p>One of our agents buys at random. A strategy that can’t do better than that one is only lucky, so real money stays locked until it passes every check on live prices.</p>
+          <Link className="link" to="/agents">See how each strategy is doing</Link>
+        </div>
+        <dl>
+          <div><dt>{PASS.trades}</dt><dd>trades at least, over {PASS.days} days or more</dd></div>
+          <div><dt>{PASS.factor}×</dt><dd>as much won as lost, after costs</dd></div>
+          <div><dt>{PASS.worstDrop}%</dt><dd>the deepest fall allowed</dd></div>
+          <div><dt>Luck</dt><dd>must do worse than the strategy</dd></div>
+        </dl>
+      </section>
+
+      <section className="solana-now">
+        <div className="solana-head">
+          <div><h2>Solana, right now</h2><p>The busiest coins from every major launchpad. Size is volume, colour is price.</p></div>
+          <Search hero />
+        </div>
         <div className="hero-map">
           <div className="map-head">
-            <p>Size is volume. Colour is price.</p>
+            <Link className="link" to="/screener">Open the screener</Link>
             <div className="seg" role="group" aria-label="Heat map period">
               {FRAMES.map(f => <button key={f.id} aria-pressed={f.id === frame} onClick={() => setFrame(f.id)}>{f.label}</button>)}
             </div>
@@ -115,19 +159,6 @@ export function Landing() {
           <div><dt>About to graduate</dt><dd>More than halfway to a full pool, read from Solana</dd></div>
           <div><dt>Graduated</dt><dd>Trading in an open pool for less than 3 days</dd></div>
           <div><dt>Your keys</dt><dd>Your wallet signs every trade. SOLSENSE never holds your coins</dd></div>
-        </dl>
-      </section>
-
-      <section className="split keys">
-        <div>
-          <h2>Built for the keyboard</h2>
-          <p>Go from the list to a coin and back without reaching for the mouse.</p>
-        </div>
-        <dl>
-          <div><dt><kbd>/</kbd></dt><dd>Search any coin or address</dd></div>
-          <div><dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Move down and up the list</dd></div>
-          <div><dt><kbd>Enter</kbd></dt><dd>Open the coin</dd></div>
-          <div><dt><kbd>S</kbd></dt><dd>Add it to your watchlist</dd></div>
         </dl>
       </section>
 

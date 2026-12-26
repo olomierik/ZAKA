@@ -13,7 +13,7 @@ const CONFIG: PrivyClientConfig = {
     accentColor: '#ffc53d',
     logo: `${location.origin}/solsense-mark.png`,
     landingHeader: 'Sign in to SOLSENSE',
-    loginMessage: 'New to Solana? Use your email and we’ll make you a wallet.',
+    loginMessage: 'New to crypto? Use your email and we’ll make you a wallet.',
     walletChainType: 'solana-only',
     walletList: ['detected_solana_wallets', 'phantom', 'solflare', 'backpack', 'okx_wallet', 'jupiter'],
   },

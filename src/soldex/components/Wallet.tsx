@@ -38,7 +38,7 @@ export function SignInWindow() {
           <p role="status" className="sign-in-wait"><i aria-hidden /> {slow ? 'Your connection is slow. Still opening secure sign-in…' : 'Opening secure sign-in…'}</p>
         ) : (
           <>
-            <p>New to Solana? Use your email and we’ll make you a wallet.</p>
+            <p>New to crypto? Use your email and we’ll make you a wallet.</p>
             <form onSubmit={e => { e.preventDefault(); signInBy({ by: 'email', email: email.trim() }) }}>
               <label><Mail size={17} aria-hidden /><span className="sr">Email</span><input type="email" required autoComplete="email" placeholder="your@email.com" value={email} onChange={e => setEmail(e.target.value)} /></label>
               <button className="btn primary wide">Continue with email</button>

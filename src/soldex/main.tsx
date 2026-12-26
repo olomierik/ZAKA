@@ -67,12 +67,12 @@ function Shell() {
       <header className="nav">
         <Link to="/" className="brand" aria-label="SOLSENSE home"><Mark /><span>SOLSENSE</span></Link>
         <nav aria-label="Main">
+          <NavLink to="/agents" className={inAgents(pathname) ? 'active' : ''}>Agents</NavLink>
           <NavLink to="/screener">Screener</NavLink>
           <NavLink to="/launchpads">Launchpads</NavLink>
           <NavLink to="/check"><span className="nav-wide">Coin </span>Check</NavLink>
           <NavLink to="/portfolio" className={inWallet(pathname) ? 'active' : ''}>Wallet</NavLink>
           <NavLink to="/watchlist">Watchlist</NavLink>
-          <NavLink to="/agents" className={inAgents(pathname) ? 'active' : ''}>Agents</NavLink>
           <NavLink to="/claim"><span className="nav-most">SOL </span>Finder</NavLink>
           {official ? <a className="nav-token" href={explorerToken(official)} target="_blank" rel="noopener noreferrer">SENSE</a> : <Link className="nav-token" to="/#token">SENSE</Link>}
         </nav>
