@@ -70,22 +70,25 @@ class Server {
 
 // ── A pretend MetaTrader with the robot in it ──
 type Position = { ticket: number; symbol: string; lots: number; price: number; tag: string; ours: boolean }
-const LOT: Record<string, number> = { EURUSDm: 100_000, USDJPYm: 100_000, XAUUSDm: 100, BTCUSDm: 1, AAPLm: 100, EURGBPm: 100_000, AAVEUSDm: 1, US500m: 1, USOILm: 1000, DE30m: 1 }
+const LOT: Record<string, number> = { EURUSDm: 100_000, USDJPYm: 100_000, XAUUSDm: 100, BTCUSDm: 1, AAPLm: 100, EURGBPm: 100_000, AAVEUSDm: 1, US500m: 1, USOILm: 1000, DE30m: 1, EURJPYm: 100_000, JP225m: 1 }
+/** Dollars in one of what a market is priced in, as this broker has it. */
+const FX: Record<string, number> = { DE30m: 1.07, EURJPYm: 1 / 161.8, JP225m: 1 / 161.8 }
 class Terminal {
   kind = 'demo'; currency = 'USD'; balance = 100_000; login = '12345678'; where = 'Exness-MT5Trial7'; hedge = true; trades = true; algo = true
   price: Record<string, number> = { EURUSDm: 1.07, USDJPYm: 161.8, XAUUSDm: 3646, BTCUSDm: 49_400, AAPLm: 345.7, EURGBPm: 0.84 }
   positions: Position[] = []; deals: { tag: string; ticket: number; price: number; pnl: number }[] = []; kept = new Set<string>(); n = 100; log: string[] = []; shut = new Set<string>()
+  dead = new Set<string>(); tick: Record<string, number> = {}
   watched: string[] = []; names = false; refused: string[] = []; next = 0; said = ''; stopped = false; calls = 0; version = 2; limit = 0; profit = 12.5; stops: number[] = []
   /** Which way things go wrong: `deaf` the call is lost, `mute` its answer is; `lost` the broker does it but never says so; `void` it never does it nor says. */
   mood: '' | 'deaf' | 'mute' | 'lost' | 'void' | 'closed' | 'broke' | 'off' = ''; blind = false
   constructor(public server: Server, public key: string, public run = '111111') {}
   get mute() { return this.kind !== 'demo' && !(this.kind === 'real' && this.version > 1 && (this.limit > 0 || this.positions.some(p => p.ours))) }
-  worth(p: { symbol: string; lots: number }) { return p.lots * LOT[p.symbol] * (p.symbol.startsWith('USD') ? 1 : this.price[p.symbol]) }
+  worth(p: { symbol: string; lots: number }) { return p.lots * LOT[p.symbol] * (p.symbol.startsWith('USD') ? 1 : this.price[p.symbol] * (this.tick[p.symbol] ?? FX[p.symbol] ?? 1)) }
   report() {
     const l = [`HELLO|${this.version}|${this.run}`, `ACCOUNT|${this.kind}|${this.currency}|${this.balance.toFixed(2)}|${this.balance.toFixed(2)}|${this.login}|Exness|${this.where}|${this.hedge ? 'hedge' : 'net'}|${this.trades ? 1 : 0}|${this.algo ? 1 : 0}${this.version > 1 ? `|${(this.kind === 'real' ? this.limit : 0).toFixed(2)}` : ''}`]
     if (this.mute) return l.join('\n') + '\n'
     if (this.names) l.push('SYMBOLS|' + Object.keys(this.price).join('|'))
-    for (const s of this.watched) l.push(`PRICE|${s}|${this.price[s] * 0.9999}|${this.price[s]}|${LOT[s]}|0.01|0.01|100|${this.shut.has(s) ? 0 : 1}`)
+    for (const s of this.watched) l.push(`PRICE|${s}|${this.price[s] * 0.9999}|${this.price[s]}|${LOT[s]}|0.01|0.01|100|${this.dead.has(s) ? (this.version > 2 ? 2 : 0) : this.shut.has(s) ? 0 : 1}${this.version > 2 ? `|${(FX[s] || s.startsWith('USD') || /USD|AAPL|US500|USOIL/.test(s) ? this.worth({ symbol: s, lots: 1 }) : 0).toFixed(4)}` : ''}`)
     if (!this.blind) for (const p of this.positions) if (p.ours) l.push(`HELD|${p.ticket}|${p.symbol}|${p.lots}|${p.price}|${this.profit.toFixed(2)}|${p.tag}`)
     for (const d of this.deals) l.push(`DONE|${d.tag}|${d.price}|${d.pnl}`)
     for (const r of this.refused) l.push('NO|' + r)
@@ -341,7 +344,7 @@ console.log('More markets, for practice accounts')
   }
   const { s, t, asked } = await on(), offered = () => s.row().offered.map((o: Row) => o.symbol)
   check(asked.includes('wide:tick') && ['AAVE/USD', 'US500', 'USOIL', 'BTC/USD', 'AAPL'].every(x => offered().includes(x)) && !offered().some((x: string) => /DE30/.test(x)), 'put on the practice pace, its broker is asked again, and the new markets are found', offered())
-  check((await waiting(s)).length === 22, 'on a weekday all 22 wait their turn')
+  check((await waiting(s)).length === 36, 'on a weekday all 36 wait their turn')
   const was = now; now = Date.UTC(2027, 0, 9, 12); check((await waiting(s)).length === 10, 'at the weekend only the coins do'); now = was
 
   // Aave has been climbing; the S&P is climbing and has just dipped for two days; oil is doing nothing.
@@ -349,7 +352,7 @@ console.log('More markets, for practice accounts')
   check(/buy AAVE\/USD, buy US500/.test(r) && t.positions.length === 2 && t.positions.every(p => t.worth(p) <= 10_000 && t.worth(p) > 1_000), 'the trend and the dip are bought, oil isn’t, and each is a tenth of the account at most', [r, t.positions.map(p => [p.symbol, t.worth(p)])])
   const book = () => unpack(s.db.all('wideDesk')[0].state), first = book().fills.find(x => x.symbol === 'AAVE/USD')!
   check(Math.abs(first.price / 97 - 1) < 0.01, 'a day already open is joined at today’s price, not at its opening one', first.price)
-  check((await waiting(s)).length === 19 && /^0 markets/.test(await take(s, [feed('US500', [241, 236, 236], 236)])), 'no market is dealt with twice in a day')
+  check((await waiting(s)).length === 33 && /^0 markets/.test(await take(s, [feed('US500', [241, 236, 236], 236)])), 'no market is dealt with twice in a day')
   check(!/AAVE|US500/.test(JSON.stringify(s.db.all('deskRecord'))), 'the public record hears nothing of it')
   t.blind = true; await pass(7 * MIN, t); t.blind = false; await pass(3 * MIN, t); check(t.positions.length === 2, 'a trade that vanished and came back is kept')
   await s.trade('sell', 'BTC/USD'); await s.trade('buy', 'AAPL', 0.1); await pass(3 * MIN, t); check(t.positions.length === 3, 'the daily agents’ shares still arrive beside them')
@@ -372,6 +375,23 @@ console.log('More markets, for practice accounts')
   const shut = await on(); shut.t.shut.add('AAVEUSDm'); await take(shut.s, [feed('AAVE/USD', [], 95, 50, 0.15)]); await pass(30 * HOUR, shut.t)
   check(!shut.t.log.length && /waiting for your broker/.test(shut.s.orders('AAVE/USD')[0].why), 'a coin the broker has shut for the weekend waits'); shut.t.shut.clear(); await pass(3 * MIN, shut.t); check(shut.t.positions.length === 1 && !shut.s.orders('AAVE/USD')[0].why, 'and is bought when it opens', shut.s.orders('AAVE/USD'))
   const never = await on(); never.t.shut.add('AAVEUSDm'); await take(never.s, [feed('AAVE/USD', [], 95, 50, 0.15)]); await pass(55 * HOUR, never.t); never.t.shut.clear(); await pass(5 * MIN, never.t); check(!never.t.log.length && never.s.orders('AAVE/USD')[0].state === 'missed', 'but not for ever')
+
+  const old = await on(); old.t.shut.add('AAVEUSDm'); old.t.price.AAVEUSDm = 150; await pass(2 * MIN, old.t); await take(old.s, [feed('AAVE/USD', [], 95, 50, 0.15)]); await pass(3 * MIN, old.t)
+  check(!old.t.log.length && /stopped trading/.test(old.s.orders('AAVE/USD')[0].why) && old.s.orders('AAVE/USD')[0].state === 'missed', 'a coin the broker has abandoned, at an old price, is dropped at once', old.s.orders('AAVE/USD'))
+
+  // Priced in euros and yen: only the new robot can put those in dollars.
+  const dax = (last = 26_000) => feed('DE30', [last * 1.002, last * 0.982, last * 0.982], last * 0.982, last * 0.8, last * 0.00068), nik = () => { const l = 60_000; return feed('JP225', [l * 1.002, l * 0.982, l * 0.982], l * 0.982, l * 0.8, l * 0.00068) }
+  const foreign = async (version: number, change: (x: Terminal) => void = () => {}) => {
+    const w = await on('ann', { version }); Object.assign(w.t.price, { DE30m: 25_532, JP225m: 58_920, EURJPYm: 173 }); change(w.t); await w.s.db.patch(w.s.row()._id, { asked: undefined }); await pass(3 * MIN, w.t)
+    await take(w.s, [dax(), nik()]); await pass(4 * MIN, w.t); return w
+  }
+  const older = await foreign(2); check(!older.s.row().offered.some((o: Row) => ['DE30', 'JP225', 'EUR/JPY'].includes(o.symbol)) && !older.t.log.length, 'an older robot is never offered what it can’t size')
+  const newer = await foreign(3), worth = newer.t.positions.map(p => [p.symbol, Math.round(newer.t.worth(p))] as const)
+  check(newer.s.row().offered.filter((o: Row) => ['DE30', 'JP225', 'EUR/JPY'].includes(o.symbol)).length === 3 && worth.length === 2 && worth.every(([, usd]) => usd > 1_000 && usd <= 10_000), 'the new one is, and German and Japanese indexes are bought at a tenth of the account at most, in dollars', [worth, newer.s.orders().map((o: Row) => [o.symbol, o.why])])
+  await newer.s.db.patch(newer.s.row()._id, { asked: 2 }); await pass(3 * MIN, newer.t); check(newer.s.row().asked === 3, 'a robot that has been updated is asked for its broker’s list again')
+  const wrong = await foreign(3, x => { x.tick.JP225m = 1 / 16_180 }); check(!wrong.t.log.some(l => /JP225/.test(l)) && wrong.t.log.some(l => /DE30/.test(l)) && /can’t be told in dollars/.test(wrong.s.orders('JP225')[0].why), 'a broker that says a yen is worth a hundredth of what it is isn’t believed', wrong.s.orders().map((o: Row) => [o.symbol, o.why]))
+  const given = await foreign(3, x => { x.tick.JP225m = 1 }); check(given.t.log.some(l => /JP225/.test(l)) && given.t.positions.every(p => given.t.worth(p) <= 10_000), 'one that prices the Nikkei in dollars is')
+  const gone = await foreign(3, x => { x.dead.add('DE30m') }); check(!gone.t.log.some(l => /DE30/.test(l)) && /doesn’t let anyone buy/.test(gone.s.orders('DE30')[0].why), 'a market the broker lists but won’t sell is dropped at once')
 
   // Everybody else.
   const plain = await working(); Object.assign(plain.t.price, { AAVEUSDm: 95 }); await take(plain.s, [feed('AAVE/USD', [], 95, 50, 0.15)]); await pass(3 * MIN, plain.t)
@@ -463,7 +483,7 @@ console.log('The robot’s own file')
   const file = (f: string) => readFileSync(new URL('../public/robot/' + f, import.meta.url)), sha = (x: string | Buffer) => createHash('sha256').update(x).digest('hex'), built = file('built.txt').toString()
   check(built.includes('mq5 ' + sha(code.replace(/\r/g, ''))) && built.includes('ex5 ' + sha(file('SOLSENSE.ex5'))), 'the file people download was built from this very code')
   check(/if\(Private\(\)\)\s+return r;/.test(code) && /return !Private\(\) &&/.test(code) && (code.match(/^input /gm) ?? []).length === 2 && /input double RealMoney = 0;/.test(code), 'on a real account it’s silent and still until an amount is typed')
-  check(/held \+ lots \* each > money/.test(code) && /money = MathMin\(money, RealMoney\)/.test(code) && /trade\.Buy\(lots, symbol, 0, stop, 0,/.test(code), 'the ceiling and the far stop are in the robot itself')
+  check(/worth \/ step \* price/.test(code) && /held \+ lots \* each > money/.test(code) && /money = MathMin\(money, RealMoney\)/.test(code) && /trade\.Buy\(lots, symbol, 0, stop, 0,/.test(code), 'the ceiling and the far stop are in the robot itself')
 }
 
 Date.now = realNow

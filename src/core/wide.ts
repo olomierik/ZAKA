@@ -4,17 +4,31 @@
 import type { Nightly, Rule } from './daily'
 import type { MarketKind } from './types'
 
-export type Extra = { market: Exclude<MarketKind, 'launchpad'>; group: Group; symbol: string; asks: string; rules: Rule[] }
+export type Extra = { market: Exclude<MarketKind, 'launchpad'>; group: Group; symbol: string; asks: string; rules: Rule[]; /** What it's priced in, when that isn't dollars. Only robots from version 3 can size those. */ quote?: string }
 export type Group = 'index' | 'oil' | 'silver' | 'currency' | 'coin'
 const of = (group: Group, market: Extra['market'], rule: Rule, list: Record<string, string>): Extra[] => Object.entries(list).map(([symbol, asks]) => ({ market, group, symbol, asks, rules: [rule] }))
-/** Only what's priced in dollars, or in something a dollar buys: the robot can't put a dollar size on the rest. */
+const priced = (quote: string, list: Extra[]) => list.map(e => ({ ...e, quote }))
 export const EXTRA: Extra[] = [
   ...of('coin', 'major', 'trend', { 'SOL/USD': 'SOL-USD', 'BNB/USD': 'BNB-USD', 'XRP/USD': 'XRP-USD', 'DOGE/USD': 'DOGE-USD', 'ADA/USD': 'ADA-USD', 'LTC/USD': 'LTC-USD', 'BCH/USD': 'BCH-USD', 'LINK/USD': 'LINK-USD', 'DOT/USD': 'DOT-USD', 'AAVE/USD': 'AAVE-USD' }),
   ...of('index', 'stock', 'dip', { US500: '^GSPC', USTEC: '^NDX', US30: '^DJI' }),
   ...of('oil', 'stock', 'dip', { USOIL: 'CL=F', UKOIL: 'BZ=F' }),
   ...of('silver', 'forex', 'trend', { 'XAG/USD': 'SI=F' }),
   ...of('currency', 'forex', 'drop', { 'AUD/USD': 'AUDUSD=X', 'NZD/USD': 'NZDUSD=X', 'USD/CAD': 'CAD=X', 'USD/CHF': 'CHF=X', 'USD/MXN': 'MXN=X', 'USD/ZAR': 'ZAR=X' }),
+  ...priced('EUR', of('index', 'stock', 'dip', { DE30: '^GDAXI', FR40: '^FCHI', STOXX50: '^STOXX50E' })),
+  ...priced('GBP', of('index', 'stock', 'dip', { UK100: '^FTSE' })), ...priced('JPY', of('index', 'stock', 'dip', { JP225: '^N225' })),
+  ...priced('AUD', of('index', 'stock', 'dip', { AUS200: '^AXJO' })), ...priced('HKD', of('index', 'stock', 'dip', { HK50: '^HSI' })),
+  ...priced('JPY', of('currency', 'forex', 'drop', { 'EUR/JPY': 'EURJPY=X', 'GBP/JPY': 'GBPJPY=X', 'AUD/JPY': 'AUDJPY=X', 'CAD/JPY': 'CADJPY=X' })),
+  ...priced('GBP', of('currency', 'forex', 'drop', { 'EUR/GBP': 'EURGBP=X' })), ...priced('CHF', of('currency', 'forex', 'drop', { 'EUR/CHF': 'EURCHF=X' })), ...priced('AUD', of('currency', 'forex', 'drop', { 'EUR/AUD': 'EURAUD=X' })),
 ]
+const quotes = new Map(EXTRA.flatMap(e => (e.quote ? [[e.symbol, e.quote] as const] : [])))
+export const quoteOfExtra = (symbol: string) => quotes.get(symbol) ?? 'USD'
+/** Dollars in one of another currency, from our own prices. Null when we can't tell. */
+export function dollarsIn(currency: string, p: Record<string, number>): number | null {
+  if (currency === 'USD') return 1
+  if (currency === 'HKD') return 1 / 7.8 // Held there by Hong Kong since 1983.
+  const up = p[currency + '/USD'], down = p['USD/' + currency]
+  return up > 0 ? up : down > 0 ? 1 / down : null
+}
 /** Each trade is this much of the usual size, a tenth of the account at most, so there's room for many. */
 export const WIDE_PART = 0.4
 /** What holding costs a year at a broker, on the cautious side. */

@@ -12,7 +12,7 @@
 //+------------------------------------------------------------------+
 #property copyright "SOLSENSE"
 #property link      "https://arcsense.site/brokers"
-#property version   "2.00"
+#property version   "3.00"
 #property description "Follows the seven SOLSENSE agents on your own account."
 #property description "Allow https://arcsense.site in Tools > Options > Expert Advisors first."
 
@@ -22,7 +22,7 @@ input string Key = "";       // Your SOLSENSE key
 input double RealMoney = 0;  // Real accounts only: the most dollars the agents may hold (0 = no real trades)
 
 #define HOME     "https://arcsense.site"
-#define VERSION  2
+#define VERSION  3
 #define MAGIC    7072026
 #define PART     0.31        // No single trade may be a bigger part of the account than this
 #define FAR_STOP 0.25        // On a real account every buy leaves a stop this far below at the broker, in case this computer is off
@@ -127,6 +127,10 @@ double LotUsd(string symbol, double price)
       return SymbolInfoDouble(symbol, SYMBOL_TRADE_CONTRACT_SIZE);
    if(SymbolInfoString(symbol, SYMBOL_CURRENCY_PROFIT) == "USD")
       return SymbolInfoDouble(symbol, SYMBOL_TRADE_CONTRACT_SIZE) * price;
+   // Priced in euros, yen and so on: what the broker says one step in price is worth in this account's dollars.
+   double step = SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_SIZE), worth = SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_VALUE);
+   if(AccountInfoString(ACCOUNT_CURRENCY) == "USD" && step > 0 && worth > 0)
+      return worth / step * price;
    return 0;
   }
 //--- Everything the robot itself has open, in dollars. Your own trades aren't counted.
@@ -198,10 +202,15 @@ string TagOf(string comment, long position)
      }
    return "";
   }
-bool MarketOpen(string symbol)
+//--- A market this broker lists but doesn't let anyone buy any more
+bool Dead(string symbol)
   {
    long mode = SymbolInfoInteger(symbol, SYMBOL_TRADE_MODE);
-   if(mode != SYMBOL_TRADE_MODE_FULL && mode != SYMBOL_TRADE_MODE_LONGONLY)
+   return mode != SYMBOL_TRADE_MODE_FULL && mode != SYMBOL_TRADE_MODE_LONGONLY;
+  }
+bool MarketOpen(string symbol)
+  {
+   if(Dead(symbol))
       return false;
    datetime now = TimeTradeServer(), from, to;
    MqlDateTime d;
@@ -241,7 +250,7 @@ string Report()
       if(!SymbolSelect(s, true) || !SymbolInfoTick(s, t))
          continue;
       r += "PRICE|" + s + "|" + Num(t.bid) + "|" + Num(t.ask) + "|" + Num(SymbolInfoDouble(s, SYMBOL_TRADE_CONTRACT_SIZE)) + "|" + Num(SymbolInfoDouble(s, SYMBOL_VOLUME_MIN))
-           + "|" + Num(SymbolInfoDouble(s, SYMBOL_VOLUME_STEP)) + "|" + Num(SymbolInfoDouble(s, SYMBOL_VOLUME_MAX)) + "|" + (MarketOpen(s) ? "1" : "0") + "\n";
+           + "|" + Num(SymbolInfoDouble(s, SYMBOL_VOLUME_STEP)) + "|" + Num(SymbolInfoDouble(s, SYMBOL_VOLUME_MAX)) + "|" + (MarketOpen(s) ? "1" : Dead(s) ? "2" : "0") + "|" + Num(LotUsd(s, t.ask), 4) + "\n";
      }
    for(int i = PositionsTotal() - 1; i >= 0; i--)
      {
@@ -358,7 +367,7 @@ void Call()
       else if(p[0] == "WATCH")
         {
          ArrayResize(watched, 0);
-         for(int j = 1; j < parts && j <= 40; j++)
+         for(int j = 1; j < parts && j <= 80; j++)
             if(p[j] != "")
                Push(watched, p[j]);
         }
@@ -396,7 +405,7 @@ void Buy(string tag, string symbol, double lots, double most)
      { Refuse(tag, 10021); return; }
    if(t.ask > most)
      { Refuse(tag, 2); return; }
-   // Our own check of the size, whatever SOLSENSE says. Only markets priced in dollars, or dollars themselves.
+   // Our own check of the size, whatever SOLSENSE says. Nothing is bought that can't be put in dollars.
    double each = LotUsd(symbol, t.ask), money = AccountInfoDouble(ACCOUNT_EQUITY), stop = 0;
    if(!IsDemo())
      {

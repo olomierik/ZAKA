@@ -13,7 +13,7 @@
 // person alone, or "off", which also stops every new buy. What's held is still sold.
 import { v } from 'convex/values'
 import { TRADED, unpack } from '../src/core/daily'
-import { EXTRA, groupOf } from '../src/core/wide'
+import { EXTRA, groupOf, quoteOfExtra } from '../src/core/wide'
 import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { httpAction, internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
@@ -21,7 +21,7 @@ import { bearer } from './lib/bots'
 import { daysLeft, SOON_DAYS } from './lib/plan'
 import { callIn } from './fast'
 import { fingerprint } from './lib/connector'
-import { accountProblem, kindProblem, LATE, least, LONGEST, lotsFor, masked, near as nearly, OLDEST, pickSymbol, readHello, refusal, pastLimit, STOPS, tagOf, unitUsd, workingMoney, type Follow } from './lib/robot'
+import { accountProblem, ANY_MONEY_SINCE, believable, kindProblem, LATE, least, LONGEST, lotsFor, masked, near as nearly, OLDEST, pickSymbol, readHello, refusal, pastLimit, STOPS, tagOf, unitAt, unitUsd, workingMoney, type Follow } from './lib/robot'
 import { standing } from './plan'
 import { realOpen } from './real'
 
@@ -33,6 +33,8 @@ const QUICK = new Set(['BTC/USD', 'ETH/USD'])
 const practised = (row: Pick<Doc<'robots'>, 'fast' | 'real'>, symbol: string) => !!row.fast && !row.real && (QUICK.has(symbol) || !!groupOf(symbol))
 /** Many brokers shut most coins at weekends. A once-a-day practice trade waits this long for its market to open, unless the agents sell first. */
 const WEEKEND = 54 * 60 * MIN
+/** Some brokers list coins they've stopped trading, with a price from months ago. This far from ours while shut, it isn't waited for. */
+const FROZEN = 0.15
 /** Practice trades are small, and some brokers' smallest silver or index trade is bigger. It's taken anyway, up to this part of the account. */
 const ROUND_UP = 0.15
 /** Oil's price is for next month's barrels, and brokers don't all mean the same month. */
@@ -237,12 +239,12 @@ export const hello = internalMutation({
     const silent = !!row.real && !a.limit, ask = 'Real money needs your yes here too. Press F7, open Inputs, and in RealMoney type the most dollars the agents may hold.'
     if (silent && !row.began) return stop(ask)
     // Which of the agents' markets this broker has, and what it calls them.
-    const extras = !!row.fast && !row.real
-    if ((!row.offered || extras && !row.asked) && !h.names) { await ctx.db.patch(row._id, seen); return { status: 200, text: say('Finding the agents’ markets at your broker…', SOON, ['NAMES']) } }
-    const names = h.names, known = names ? [...TRADED, ...(extras ? EXTRA : [])].flatMap(t => { const name = pickSymbol(t.symbol, names); return name ? [{ symbol: t.symbol, name }] : [] }) : row.offered!
+    const extras = !!row.fast && !row.real, asked = Math.min(h.version, ANY_MONEY_SINCE)
+    if ((!row.offered || extras && Number(row.asked ?? 0) < asked) && !h.names) { await ctx.db.patch(row._id, seen); return { status: 200, text: say('Finding the agents’ markets at your broker…', SOON, ['NAMES']) } }
+    const names = h.names, known = names ? [...TRADED, ...(extras ? EXTRA.filter(e => !e.quote || h.version >= ANY_MONEY_SINCE) : [])].flatMap(t => { const name = pickSymbol(t.symbol, names); return name ? [{ symbol: t.symbol, name }] : [] }) : row.offered!
     const offered = known.map(k => { const p = h.prices[k.name], was = row.offered?.find(o => o.symbol === k.symbol); return p && p.ask > 0 ? { symbol: k.symbol, name: k.name, least: Math.round(least(k.symbol, p) * 100) / 100 } : { symbol: k.symbol, name: k.name, ...(was?.least !== undefined ? { least: was.least } : {}) } })
     const problem = accountProblem(a) ?? undefined
-    await ctx.db.patch(row._id, { ...seen, account, broker: a.broker || a.server, login: masked(a.login), balance: a.balance, equity: a.equity, offered, problem, on: true, began: row.began ?? now, ...(names && extras ? { asked: true } : {}), ...(row.real && a.limit ? { real: { ...row.real, limit: a.limit } } : {}) })
+    await ctx.db.patch(row._id, { ...seen, account, broker: a.broker || a.server, login: masked(a.login), balance: a.balance, equity: a.equity, offered, problem, on: true, began: row.began ?? now, ...(names && extras ? { asked } : {}), ...(row.real && a.limit ? { real: { ...row.real, limit: a.limit } } : {}) })
     if (!offered.length) return { status: 200, text: say('Your broker doesn’t offer any of the agents’ markets on this account.') }
 
     // Paid for, still in the free days, or neither. Without it nothing new is bought; what's held is still looked after and sold.
@@ -302,7 +304,9 @@ export const hello = internalMutation({
     const money = row.real ? workingMoney(limit, a.equity, made) : a.equity
 
     const ours: Record<string, number> = { ...(await ctx.db.query('deskNow').first())?.prices, ...(extras ? (await ctx.db.query('wideDesk').first())?.prices : {}) }, live = !row.real || await realOpen(ctx, 'mt5', row.owner), may = !problem && !row.resting && !halted && !silent && live && plan.ok && h.version >= OLDEST && await openTo(ctx, row.owner)
-    let used = orders.filter(o => ['sent', 'open', 'selling'].includes(o.state)).reduce((s, o) => s + (o.units ?? 0) * unitUsd(o.symbol, ours[o.symbol] ?? o.price ?? 0), 0), waiting = false
+    // A unit of what's held, in dollars. With no price for it now, its last one is used.
+    const worthOf = (o: Doc<'robotOrders'>) => { const p = h.prices[offered.find(k => k.symbol === o.symbol)?.name ?? '']; return quoteOfExtra(o.symbol) !== 'USD' && p ? unitAt(o.symbol, p) : unitUsd(o.symbol, ours[o.symbol] ?? o.price ?? 0) }
+    let used = orders.filter(o => ['sent', 'open', 'selling'].includes(o.state)).reduce((s, o) => s + (o.units ?? 0) * worthOf(o), 0), waiting = false
     for (const o of orders.filter(x => x.state === 'ready')) {
       const miss = (why: string) => change(o, { state: 'missed', why, closed: now }), name = offered.find(k => k.symbol === o.symbol)?.name, p = name && h.prices[name]
       const daily = practised(row, o.symbol) && !QUICK.has(o.symbol)
@@ -312,9 +316,12 @@ export const hello = internalMutation({
       if (!name || !ours[o.symbol]) { await miss('your broker doesn’t offer it'); continue }
       if (!may || o.sentAt && now - o.sentAt < 2 * MIN) continue
       if (!p) { waiting = true; continue }
+      if (p.dead) { await miss('your broker lists this market but doesn’t let anyone buy it'); continue }
+      if (!p.open && daily && p.ask > 0 && !nearly(ours[o.symbol], p.ask, FROZEN)) { await miss('your broker has stopped trading this market: its price is an old one'); continue }
       if (!p.open || !(p.ask > 0)) { if (now - o._creationTime > (daily ? WEEKEND : KEEP_TRYING)) await miss('the market was closed at your broker'); else if (daily && !o.why) await change(o, { why: 'waiting for your broker to open this market' }); continue }
       if (!near(o.symbol, ours[o.symbol], p.ask)) { await miss('your broker’s price was too far from ours'); continue }
-      const usd = o.share * money, small = least(o.symbol, p), lots = lotsFor(usd, o.symbol, p) || (daily && small <= ROUND_UP * money ? p.min : 0), cost = lots * p.lot * unitUsd(o.symbol, p.ask)
+      if (!believable(o.symbol, p, ours)) { await miss('your broker’s size for this market can’t be told in dollars'); continue }
+      const usd = o.share * money, small = least(o.symbol, p), lots = lotsFor(usd, o.symbol, p) || (daily && small <= ROUND_UP * money ? p.min : 0), cost = lots * p.lot * unitAt(o.symbol, p)
       if (!lots) { await miss(`the smallest trade your broker takes is $${Math.ceil(least(o.symbol, p)).toLocaleString('en-US')}, and the agents wanted $${Math.round(usd).toLocaleString('en-US')}`); continue }
       if (used + cost > money) { await miss(row.real ? 'the agents already hold as much as you let them' : 'the account was already fully used, and the agents never borrow'); continue }
       used += cost

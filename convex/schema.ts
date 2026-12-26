@@ -101,8 +101,8 @@ export default defineSchema({
     real: v.optional(v.object({ stop: v.number(), limit: v.number(), made: v.number() })),
     // A demo account on the practice pace: Bitcoin and Ether every 15 minutes (fast.ts), instead of once a day.
     fast: v.optional(v.boolean()),
-    // Its broker has been asked about the practice pace's extra markets too.
-    asked: v.optional(v.boolean()),
+    // Its broker has been asked about the practice pace's extra markets too. A number: by a robot that new.
+    asked: v.optional(v.union(v.boolean(), v.number())),
     // Everything is being sold and nothing bought: its owner asked, or the loss limit was reached. Until they start it again.
     halted: v.optional(v.union(v.literal('you'), v.literal('loss'))),
   }).index('by_owner', ['owner']).index('by_hash', ['hash']).index('by_on', ['on']),

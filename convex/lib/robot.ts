@@ -2,11 +2,14 @@
 // account stands and does what it's told; everything worth deciding is decided here, so the agents can change without
 // anyone downloading it again. This file has the sums and the words both sides use. Nothing here talks to anyone.
 import type { MarketKind } from '../../src/core/types'
+import { dollarsIn, quoteOfExtra } from '../../src/core/wide'
 
 /** What the robot's first line says it speaks. Older than OLDEST: it's asked to be downloaded again. */
 export const OLDEST = 1
 /** Real money needs a robot at least this new: older ones have no RealMoney setting. */
 export const REAL_SINCE = 2
+/** Markets that aren't priced in dollars need a robot at least this new: older ones can't size them, and watch 40 at most. */
+export const ANY_MONEY_SINCE = 3
 /** Loss limits somebody can pick, in % of the money they let the agents use. */
 export const STOPS = [10, 20, 30] as const
 /** Only dollar accounts for now: every size is worked out in dollars. */
@@ -19,7 +22,7 @@ export const APART = 0.03
 export const LONGEST = 400_000
 
 export type Account = { kind: string; currency: string; balance: number; equity: number; login: string; broker: string; server: string; hedge: boolean; trades: boolean; algo: boolean; /** RealMoney in the robot’s settings: the most, in dollars, the agents may hold on a real account. */ limit: number }
-export type Price = { bid: number; ask: number; lot: number; min: number; step: number; max: number; open: boolean }
+export type Price = { bid: number; ask: number; lot: number; min: number; step: number; max: number; open: boolean; /** The broker lists it but lets nobody buy it. */ dead?: boolean; /** What the robot says one lot is worth in dollars (from version 3). */ usd?: number }
 export type Held = { ticket: string; name: string; lots: number; price: number; profit: number; tag: string }
 export type Hello = { version: number; run: string; account: Account; names: string[] | null; prices: Record<string, Price>; held: Held[]; done: { tag: string; price: number; pnl: number }[]; no: { tag: string; code: number }[] }
 
@@ -37,7 +40,7 @@ export function readHello(text: string): Hello | null {
   for (const [what, ...f] of lines.slice(2)) {
     const n = (i: number) => (f[i] === undefined || f[i] === '' ? NaN : Number(f[i])), fine = (...x: number[]) => x.every(Number.isFinite)
     if (what === 'SYMBOLS') out.names = [...(out.names ?? []), ...f.filter(Boolean)].slice(0, 20_000)
-    else if (what === 'PRICE' && fine(n(1), n(2), n(3), n(4), n(5), n(6)) && n(3) > 0 && n(5) > 0) out.prices[f[0]] = { bid: n(1), ask: n(2), lot: n(3), min: n(4), step: n(5), max: n(6), open: f[7] === '1' }
+    else if (what === 'PRICE' && fine(n(1), n(2), n(3), n(4), n(5), n(6)) && n(3) > 0 && n(5) > 0) out.prices[f[0]] = { bid: n(1), ask: n(2), lot: n(3), min: n(4), step: n(5), max: n(6), open: f[7] === '1', ...(f[7] === '2' ? { dead: true } : {}), ...(n(8) > 0 ? { usd: n(8) } : {}) }
     else if (what === 'HELD' && /^\d{1,20}$/.test(f[0]) && fine(n(2), n(3), n(4)) && TAG.test(f[5] ?? '') && out.held.length < 200) out.held.push({ ticket: f[0], name: f[1], lots: n(2), price: n(3), profit: n(4), tag: f[5] })
     else if (what === 'DONE' && TAG.test(f[0]) && fine(n(1), n(2)) && out.done.length < 200) out.done.push({ tag: f[0], price: n(1), pnl: n(2) })
     else if (what === 'NO' && TAG.test(f[0]) && fine(n(1)) && out.no.length < 200) out.no.push({ tag: f[0], code: n(1) })
@@ -61,10 +64,21 @@ export function pickSymbol(ours: string, theirs: string[]): string | null {
 
 /** Dollars in one unit (a euro, an ounce, a share, a coin): a dollar for USD/JPY, else the price. */
 export const unitUsd = (symbol: string, price: number) => (symbol.startsWith('USD/') ? 1 : price)
-export const least = (symbol: string, p: Price) => p.min * p.lot * unitUsd(symbol, p.ask)
+/** The same for a market priced in something else, from what the robot says a lot is worth. Zero when nobody can say. */
+export const unitAt = (symbol: string, p: Price) => (quoteOfExtra(symbol) === 'USD' ? unitUsd(symbol, p.ask) : (p.usd ?? 0) / p.lot)
+/** Whether what the robot says agrees with our own exchange rate. Some brokers get it wrong, and a trade could be a hundred times too big. */
+export function believable(symbol: string, p: Price, ours: Record<string, number>): boolean {
+  const quote = quoteOfExtra(symbol)
+  if (quote === 'USD') return true
+  const says = unitAt(symbol, p) / p.ask, rate = dollarsIn(quote, ours)
+  return says > 0 && (Math.abs(says - 1) < 0.001 || rate !== null && Math.abs(says / rate - 1) < 0.05) // Some brokers price foreign indexes in dollars.
+}
+export const least = (symbol: string, p: Price) => p.min * p.lot * unitAt(symbol, p)
 /** Whole steps only, always rounded down, so a trade is never bigger than the agents chose. Zero: it doesn't fit. */
 export function lotsFor(usd: number, symbol: string, p: Price): number {
-  const lots = Math.min(usd / unitUsd(symbol, p.ask) / p.lot, p.max), n = Number((Math.floor(lots / p.step + 1e-9) * p.step).toFixed(8))
+  const unit = unitAt(symbol, p)
+  if (!(unit > 0)) return 0
+  const lots = Math.min(usd / unit / p.lot, p.max), n = Number((Math.floor(lots / p.step + 1e-9) * p.step).toFixed(8))
   return n > 0 && n >= p.min - 1e-9 ? n : 0
 }
 export const near = (ours: number, theirs: number, apart = APART) => ours > 0 && theirs > 0 && Math.abs(theirs / ours - 1) <= apart

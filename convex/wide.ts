@@ -11,6 +11,8 @@ import { internalAction, internalMutation, internalQuery } from './_generated/se
 
 /** Days sent for each market: the rules look at 400 at most, the longest needs 200. */
 const SENT = 420
+/** Sydney's day opens the evening before in UTC, so it's how long ago a day opened that counts. */
+const LATEST = 20 * 3_600_000
 const today = (now: number) => Math.floor(now / DAY)
 
 /** The markets still to be dealt with today. Only coins trade at weekends. Null: nobody is on the practice pace. */
@@ -60,7 +62,7 @@ export const take = internalMutation({
     if (row) await ctx.db.replace(row._id, doc)
     else await ctx.db.insert('wideDesk', doc)
     // A day found late is still today's, and the robot checks its broker's price against ours before it buys.
-    const trades = fresh.filter(f => today(f.at) === today(now)).map(f => ({ id: `wide ${f.id}`, symbol: f.symbol, market: f.market as 'major' | 'stock' | 'forex', side: f.side, at: now, share: f.side === 'buy' ? f.notional / worth : 0 }))
+    const trades = fresh.filter(f => first || now - f.at < LATEST).map(f => ({ id: `wide ${f.id}`, symbol: f.symbol, market: f.market as 'major' | 'stock' | 'forex', side: f.side, at: now, share: f.side === 'buy' ? f.notional / worth : 0 }))
     if (trades.length) await ctx.scheduler.runAfter(0, internal.robot.follow, { trades, fast: true })
     return `${dealt} markets dealt with: ${trades.map(t => `${t.side} ${t.symbol}`).join(', ') || 'no trades'}`
   },
