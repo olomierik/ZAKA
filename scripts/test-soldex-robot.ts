@@ -301,6 +301,12 @@ console.log('The practice pace')
   check(/sell BTC\/USD/.test(out) && !t.positions.some(p => p.symbol === 'BTCUSDm') && t.positions.length === 1, 'the trend ends: it’s sold in MT5, and the shares stay', [out, t.log])
   check(s.db.all('deskRecord').length === 1 && !JSON.stringify(s.db.all('deskRecord')).includes('BTC'), 'the public record hears nothing of it')
 
+  // As a quarter opens, the robot is already asking: the trade is there within seconds, and it isn't asking all day.
+  const quick = await working(); await put(quick.s, true); await next(quick.t, -20_000); await pass(28_000, quick.t); await take(quick.s); const decided = now; while (!quick.t.log.length && now - decided < MIN) await pass(1000, quick.t)
+  check(quick.t.log.length === 1 && now - decided <= 6_000, 'decided, and in MT5 within six seconds', (now - decided) / 1000)
+  const had = quick.t.calls; await pass(Q, quick.t); check(quick.t.calls - had < 45, 'without calling every few seconds all day', quick.t.calls - had)
+  const secs = Array.from({ length: 900 }, (_, i) => fast.callIn(open() + i * 1000)); check(secs.every((n, i) => n >= 3 && n <= 60 && (i < 60 || i + n <= 905)), 'it never sleeps through an opening')
+
   // Someone else on the agents' own pace.
   const two = await working(); await put(two.s, false); await next(two.t); await take(two.s); await pass(3 * MIN, two.t)
   check(!two.t.log.length, 'a robot on the daily pace gets none of these trades'); await two.s.trade('buy', 'BTC/USD'); await pass(3 * MIN, two.t); check(two.t.log.length === 1, 'and still gets the daily ones')

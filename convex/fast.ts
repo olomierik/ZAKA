@@ -14,6 +14,13 @@ import { internalAction, internalMutation, internalQuery } from './_generated/se
 export const STEP = 15 * 60_000
 /** A new book starts within this long of a quarter opening, or waits for the next one, so its first buy isn't late. */
 const FRESH = 5 * 60_000
+/** While a quarter is this young, prices that aren't in yet are asked for again every few seconds. */
+const OPENING = 90_000, AGAIN = 4_000
+/** Seconds until a robot on this pace should call: every few while a quarter opens, so it has the trade within seconds of the agents deciding, and otherwise about once a minute, but never past the next opening. */
+export const callIn = (now: number) => {
+  const into = now % STEP
+  return into < 60_000 ? 4 : Math.max(3, Math.min(60, Math.ceil((STEP - into) / 1000) + 2))
+}
 const MARKETS = TRADED.filter(t => t.market === 'major')
 /** Quarters of an hour the book's own history keeps: about three weeks. */
 const KEPT = 2_000
@@ -31,18 +38,23 @@ export const known = internalQuery({
   },
 })
 
+const LATER = 'the newest prices aren’t in yet'
+
 export const tick = internalAction({
   args: {},
   handler: async (ctx): Promise<string> => {
     const k = await ctx.runQuery(internal.fast.known, {}), now = Date.now()
     if (!k.on) return 'nobody is on this pace'
     if (k.day >= Math.floor(now / STEP)) return 'this quarter is dealt with'
+    const again = async (why: string) => { if (now % STEP < OPENING) await ctx.scheduler.runAfter(AGAIN, internal.fast.tick, {}); return why }
     const feeds = await Promise.all(MARKETS.map(async m => {
       const r = await fetch(`https://api.exchange.coinbase.com/products/${m.asks}/candles?granularity=${STEP / 1000}&start=${new Date(now - 299 * STEP).toISOString()}&end=${new Date(now).toISOString()}`, { headers: { accept: 'application/json', 'user-agent': 'SOLSENSE desk' }, signal: AbortSignal.timeout(12_000) })
       if (!r.ok) throw new Error(`Coinbase answered ${r.status}`)
       return { symbol: m.symbol, bars: JSON.stringify(coinbaseBars(await r.json()).map(b => [b.t, b.o, b.h, b.l, b.c])) }
-    }))
-    return ctx.runMutation(internal.fast.take, { feeds })
+    })).catch((e: unknown) => String(e))
+    if (typeof feeds === 'string') { console.error('practice pace:', feeds); return again(feeds) }
+    const did: string = await ctx.runMutation(internal.fast.take, { feeds })
+    return did === LATER ? again(did) : did
   },
 })
 
@@ -55,7 +67,7 @@ export const take = internalMutation({
       return bars.length >= WARMUP ? [{ market: m.market, symbol: m.symbol, bars }] : []
     })
     // Both, up to this quarter, or it's tried again in two minutes. One without the other would be dealt with out of step.
-    if (all.length < MARKETS.length || all.some(h => h.bars[h.bars.length - 1].t !== quarter)) return 'the newest prices aren’t in yet'
+    if (all.length < MARKETS.length || all.some(h => h.bars[h.bars.length - 1].t !== quarter)) return LATER
     const row = await ctx.db.query('fastDesk').first()
     if (!row && now - asTime(quarter) > FRESH) return 'starting at the next quarter'
     const desk = row ? unpack(row.state) : openDays(), before = desk.fills.length, worth = desk.book.equity

@@ -18,6 +18,7 @@ import type { Doc, Id } from './_generated/dataModel'
 import { httpAction, internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { bearer } from './lib/bots'
 import { daysLeft, SOON_DAYS } from './lib/plan'
+import { callIn } from './fast'
 import { fingerprint } from './lib/connector'
 import { accountProblem, kindProblem, LATE, least, LONGEST, lotsFor, masked, near, OLDEST, pickSymbol, readHello, refusal, pastLimit, STOPS, tagOf, unitUsd, workingMoney, type Follow } from './lib/robot'
 import { standing } from './plan'
@@ -308,7 +309,7 @@ export const hello = internalMutation({
       jobs.push(`BUY|${o.tag}|${name}|${lots}|${Number((p.ask * 1.01).toPrecision(10))}`)
     }
     const words = problem ?? (halted ? `${halted === 'loss' ? `The agents lost ${row.real?.stop}% of the money you gave them, so they` : 'You stopped it, so the agents'} ${orders.some(o => ['sent', 'open', 'selling'].includes(o.state)) ? 'are selling everything' : 'have stopped'}. Start again at arcsense.site/brokers` : silent ? ask : !live ? 'SOLSENSE has stopped buying with real money for now. What the agents hold here is still sold.' : h.version < OLDEST ? 'This robot is out of date and has stopped buying. Download the new one from arcsense.site/brokers' : !plan.ok ? `Your ${plan.trial ? 'free days have' : 'subscription has'} ended, so nothing new is bought. What the agents hold here is still sold. Go on at arcsense.site/brokers` : row.resting ? 'You’ve paused buying. What the agents bought is still sold when it’s due.' : row.fast ? 'Working. The agents look at Bitcoin and Ether every 15 minutes here, for practice.' : 'Working. The agents often go days without a trade.') + (!problem && plan.ok && plan.until && plan.until - now < SOON_DAYS * DAY ? ` ${plan.trial ? 'Your free days end' : 'Your subscription ends'} in ${daysLeft(plan.until, now)} ${daysLeft(plan.until, now) === 1 ? 'day' : 'days'}.` : '')
-    return { status: 200, text: say(words, jobs.length || waiting ? SOON : USUAL, [`WATCH|${offered.map(o => o.name).join('|')}`, ...jobs]) }
+    return { status: 200, text: say(words, jobs.length || waiting ? SOON : row.fast && !row.real ? callIn(now) : USUAL, [`WATCH|${offered.map(o => o.name).join('|')}`, ...jobs]) }
   },
 })
 
