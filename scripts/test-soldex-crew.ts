@@ -77,11 +77,11 @@ console.log('a crash')
   await r.minute({ price: 0.5, pool: 70_000 }); await r.minute({ price: 0.42, pool: 64_000 }); const t = r.trades()[0]
   check(t.ended === 'stop' && t.percent < -55 && t.percent > -62, `a coin that halves in a minute is sold where it really is, not at the stop: ${t.percent}%`, t)
   const rug = await (await new Room().open()).hold(); await rug.minute({ price: 0.05, pool: 5_000 }); check(rug.trades()[0].state === 'selling' && rug.trades()[0].ended === 'pool', 'a pool that’s emptied is believed at once')
-  await rug.minute({ price: 0.04, pool: 4_000 }); check(rug.trades()[0].state === 'closed' && rug.me().cash > 0.79 && rug.me().worth < 0.83, 'and costs that one trade, not the wallet', rug.me())
+  await rug.minute({ price: 0.04, pool: 4_000 }); check(rug.trades()[0].state === 'closed' && rug.me().cash > 0.9 && rug.me().worth < 0.98 && rug.me().worth > 0.9, 'and costs that one trade, not the wallet', rug.me())
 }
 {
   const r = await new Room().open()
-  for (let i = 0; i < 14; i++) { await r.minute({ price: 1, signal: true, wait: 300 }); await r.minute({ price: 1 }); await r.minute({ price: 0.6, pool: 75_000 }); await r.minute({ price: 0.6, pool: 75_000 }) }
+  for (let i = 0; i < 28; i++) { await r.minute({ price: 1, signal: true, wait: 300 }); await r.minute({ price: 1 }); await r.minute({ price: 0.6, pool: 75_000 }); await r.minute({ price: 0.6, pool: 75_000 }) }
   const a = r.me(); check(!a.running && a.worth >= a.peak * (1 - LIMITS.drop / 100) * 0.88 && /30%/.test(a.stopped), `crash after crash, it stops itself ${LIMITS.drop}% under its best, with ${(a.worth * 100).toFixed(0)}% left`, a)
   const n = r.trades().length; await r.minute({ price: 1, signal: true, wait: 300 }); check(r.trades().length === n, 'and buys nothing more')
 }
@@ -101,7 +101,7 @@ console.log('prices that are missing')
 {
   const r = await (await new Room().open()).hold()
   for (let i = 0; i < 20; i++) await r.minute({ price: null }); check(r.trades()[0].state === 'open' && r.me().worth > 0.98, 'twenty minutes without a price: it waits, and sells nothing at an old one')
-  for (let i = 0; i < 12; i++) await r.minute({ price: null }); check(r.trades()[0].state === 'closed' && r.trades()[0].ended === 'pool' && r.me().worth < 0.81, 'after half an hour of looking, the coin counts as worth nothing')
+  for (let i = 0; i < 12; i++) await r.minute({ price: null }); check(r.trades()[0].state === 'closed' && r.trades()[0].ended === 'pool' && r.me().worth < 0.98, 'after half an hour of looking, the coin counts as worth nothing')
 }
 console.log('the crew was away')
 {
@@ -110,7 +110,7 @@ console.log('the crew was away')
   await r.minute({ price: 1.01 }); check(r.trades()[0].state === 'open' || r.trades()[0].percent > -5, 'the next minute goes on as normal')
   for (let i = 0; i < 33; i++) await r.minute({ price: null }); check(r.trades()[0].state === 'closed', 'and a coin that’s truly gone is still written off')
   const b = await new Room().open(); await b.minute({ price: 1, signal: true }); await b.minute({ price: 1.01, wait: 180 }); check(!b.trades().length && Math.abs(b.me().cash - 1) < 1e-9, `an order from before isn’t filled more than ${LATE} minutes late, and its money comes back`, b.trades())
-  const s = await (await new Room().open()).hold(); await s.minute({ price: 0.4, pool: 63_000, wait: 240 }); await s.minute({ price: 0.4, pool: 63_000 }); check(s.trades()[0].ended === 'stop' && s.trades()[0].percent < -55, 'a stop missed while away is sold at today’s price, never at the stop', s.trades()[0])
+  const s = await (await new Room().open()).hold(); await s.minute({ price: 0.4, pool: 72_000, wait: 240 }); await s.minute({ price: 0.4, pool: 72_000 }); check(s.trades()[0].ended === 'stop' && s.trades()[0].percent < -55, 'a stop missed while away is sold at today’s price, never at the stop', s.trades()[0])
 }
 console.log('minutes that come late, or twice')
 {
@@ -124,7 +124,7 @@ console.log('midnight')
 {
   const r = await (await new Room(Date.UTC(2026, 11, 28, 23, 50)).open()).hold(); await r.minute({ price: 0.7, pool: 83_000 }); await r.minute({ price: 0.7, pool: 83_000 }); const lost = r.me().worth
   check(r.me().day === '2026-12-28', 'the day is UTC’s'); await r.minute({ price: 1, wait: 10 }); await r.minute({ price: 1, signal: true, wait: 240 })
-  check(r.me().day === '2026-12-29' && Math.abs(r.me().dayStart - lost) < 1e-6 && r.me().before.day === '2026-12-28' && r.me().before.percent < -5, 'a new day starts from what’s left, and keeps the last day’s result', r.me())
+  check(r.me().day === '2026-12-29' && Math.abs(r.me().dayStart - lost) < 1e-6 && r.me().before.day === '2026-12-28' && r.me().before.percent < -1, 'a new day starts from what’s left, and keeps the last day’s result', r.me())
   process.env.TZ = 'Pacific/Kiritimati'; const z = await new Room(Date.UTC(2026, 11, 28, 13)).open(); await z.minute({ price: 1 }); check(z.me().day === '2026-12-28', 'wherever the server’s clock is set')
 }
 console.log('the owner decides')

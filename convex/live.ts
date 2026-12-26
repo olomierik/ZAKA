@@ -8,7 +8,7 @@ import { v } from 'convex/values'
 import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
-import { alone, copySizes, END_WORDS, hold, STARTS } from './lib/agents'
+import { alone, copySizes, END_WORDS, hold, proof, STARTS } from './lib/agents'
 import { BLIND, EVERYBODY, finish, KEEP, LATE, LIMITS, PER_WALLET, SMALLEST_LIVE, startProblem, wait, worthNow } from './lib/live'
 
 type Ctx = QueryCtx | MutationCtx
@@ -65,7 +65,7 @@ export const opened = internalMutation({
       const live = { ...l, peak: Math.max(l.peak, worth), ...(l.day === day ? {} : { day, dayStart: worth }) }
       await ctx.db.patch(l._id, { peak: round(live.peak), day: live.day, dayStart: round(live.dayStart) })
       if (worth <= live.peak * (1 - LIMITS.drop / 100)) { await stop(ctx, l, `Down ${LIMITS.drop}% from its best, so it stopped`); continue }
-      if (hold({ ...live, worth, open, recent: [] }, agent.settings, t.mint, now)) continue
+      if (hold({ ...live, worth, open, recent: l.recent ?? [] }, agent.settings, t.mint, now)) continue
       able.push({ live, worth })
     }
     const { sizes } = copySizes(able.map(a => ({ cash: a.live.cash, worth: a.worth })), agent.settings, liquidity, solUsd)
@@ -197,6 +197,7 @@ export const done = internalMutation({
     if (live) await ctx.db.patch(live._id, {
       cash: round(live.cash + (t.spent! + kept) / LAMPORTS), trades: live.trades + 1, won: live.won + (kept > 0 ? 1 : 0), profit: round(live.profit + kept / LAMPORTS), fees: round(live.fees + fee / LAMPORTS),
       ...(kept > 0 ? { losses: 0 } : { losses: live.losses + 1, lastLossAt: now }),
+      recent: [...(live.recent ?? []).filter(r => r.mint !== t.mint && now - r.at < LIMITS.again * 60_000), { mint: t.mint, at: now }].slice(-30),
     })
   },
 })
@@ -272,6 +273,9 @@ export const begin = internalMutation({
     const no = alone(a.settings.strategy)
     if (no) return { problem: no }
     if (!a.running) return { problem: `${a.name} isn’t trading right now, so there’s nothing to follow` }
+    const rec = await ctx.db.query('agentProof').withIndex('by_strategy', q => q.eq('strategy', a.settings.strategy as 'momentum' | 'rebound' | 'trend' | 'scalp')).unique()
+    const gate = proof(rec?.percents ?? [], rec?.since ?? Date.now(), Date.now(), rec?.luck?.percents ?? [])
+    if (!gate.passed) return { problem: 'Live capital stays locked until this strategy passes proof against Sense Luck' }
     if (!purse?.ready) return { problem: 'Set up your trading wallet first' }
     if (!crew || Date.now() - crew.at > 5 * 60_000) return { problem: 'Prices aren’t arriving right now. Try again in a few minutes.' }
     const all = await ctx.db.query('agentLives').withIndex('by_owner_agent', q => q.eq('owner', owner)).collect(), had = all.find(l => l.agent === agent)
@@ -286,7 +290,7 @@ export const begin = internalMutation({
     const now = Date.now(), fresh = { purse: purse._id, name: a.name, face: a.face, running: true, stopped: undefined, start: sol, cash: sol, peak: sol, day: dayOf(now), dayStart: sol, losses: 0, lastLossAt: 0, agreedAt: now }
     // Starting again begins a new budget and keeps the record of trades and fees.
     if (had) await ctx.db.patch(had._id, fresh)
-    else await ctx.db.insert('agentLives', { owner, agent, ...fresh, trades: 0, won: 0, profit: 0, fees: 0, createdAt: now })
+    else await ctx.db.insert('agentLives', { owner, agent, ...fresh, trades: 0, won: 0, profit: 0, fees: 0, createdAt: now, recent: [] })
     await count(ctx, agent, 1)
     return {}
   },

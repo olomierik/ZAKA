@@ -8,8 +8,9 @@ import type { Doc, Id } from './_generated/dataModel'
 import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import {
   buyPrice, costOf, DRIFT, END_WORDS, FAIR, FEW, funnel, hold, LATE, learn, LIMITS, longestLoss, marks, NETWORK_FEE, NO_LUCK, NO_OWN, OWN, PER_PERSON, proof, refuse, replay, safeSettings, score, sellPrice, settle, shouldEnd, sizeOf, SMALLEST, STARTS, strange, streakIn, upOf,
-  STRATEGIES, STRATEGY_NAMES, type Plan, type Settings, type Snap,
+  STRATEGIES, STRATEGY_NAMES, type Plan, type Safety, type Settings, type Snap,
 } from './lib/agents'
+import type { Facts } from './lib/standard'
 import { dayLines, decision, moodOf, tally, wentWrong, type Done } from './lib/agentsReport'
 import { DEFAULTS, RECORD } from './lib/agentsSettings'
 import { finished, forget, recordOf, skipped } from './bots'
@@ -84,6 +85,8 @@ export const run = internalAction({
     if (!solUsd) { console.warn('agents: no prices this minute'); return }
     const now = Date.now()
     const snaps = snapsOf(pairs, now)
+    const book: Record<string, Safety> = await ctx.runQuery(internal.agents.safetyBook, { mints: [...snaps.keys()] })
+    for (const s of snaps.values()) if (book[s.mint]) s.safety = book[s.mint]
     // Guard, then Analyst.
     const before = new Map(start.seen.map(s => [s.mint, s.why]))
     const seen: Seen[] = [], blocked: (Seen & { symbol: string; icon?: string })[] = [], signals: (Snap & { pair: string; strategy: Settings['strategy']; score: number; why: string })[] = []
@@ -525,6 +528,31 @@ const tradeCard = (t: Doc<'agentTrades'>) => ({
   now: t.state === 'open' || t.state === 'selling' ? t.up ?? (sellPrice(t.price, 0) / t.paid - 1) * 100 : undefined,
 })
 
+/** Recent checker reports, as Guard reads them. A coin with no fresh report is left out, and Guard refuses it. */
+export const safetyBook = internalQuery({
+  args: { mints: v.array(v.string()) },
+  handler: async (ctx, { mints }) => {
+    const out: Record<string, Safety> = {}, now = Date.now()
+    for (const mint of mints.slice(0, 160)) {
+      const d = await ctx.db.query('checks').withIndex('by_coin', q => q.eq('chain', 'solana').eq('address', mint)).unique()
+      if (!d || d.state !== 'done' || !d.facts || now - (d.doneAt ?? d.at) > 6 * 3_600_000) continue
+      try { out[mint] = safetyFromFacts(JSON.parse(d.facts) as Facts) } catch { /* a broken report is no report */ }
+    }
+    return out
+  },
+})
+
+function safetyFromFacts(f: Facts): Safety {
+  const hand = (h: Facts['powers']['more']): Safety['mint'] => h ?? 'unknown'
+  return {
+    mint: hand(f.powers?.more), freeze: hand(f.powers?.block),
+    sellTried: f.sale?.tried ?? 0, sellWorked: f.sale?.worked ?? 0,
+    top1: f.holders?.top1 ?? null, creator: f.holders?.creator ?? null,
+    lpFixed: f.lp?.fixed ?? null, lpHow: f.lp?.how ?? null,
+    taxSell: f.tax?.sell ?? f.sale?.lost ?? null,
+  }
+}
+
 /** The control room: the crew's numbers and what each agent just did. */
 export const room = query({
   args: {},
@@ -545,7 +573,7 @@ export const board = query({
     const house = await ctx.db.query('agents').withIndex('by_owner', q => q.eq('owner', HOUSE)).collect()
     const lines = await Promise.all(house.map(async a => ({ ...card(a), open: (await openOf(ctx, a._id)).map(tradeCard), points: (await ctx.db.query('agentCurves').withIndex('by_agent', q => q.eq('agent', a._id)).unique())?.points ?? [] })))
     const now = Date.now(), records = await ctx.db.query('agentProof').collect()
-    const proofs = STRATEGIES.map(strategy => { const r = records.find(p => p.strategy === strategy); const luck = marks(r?.luck?.percents ?? []); return { strategy, ...proof(r?.percents ?? [], r?.since ?? now, now), luck: { trades: luck.trades, percent: luck.percent } } })
+    const proofs = STRATEGIES.map(strategy => { const r = records.find(p => p.strategy === strategy); const luck = marks(r?.luck?.percents ?? []); return { strategy, ...proof(r?.percents ?? [], r?.since ?? now, now, r?.luck?.percents ?? []), luck: { trades: luck.trades, percent: luck.percent } } })
     return { best: best.map(card), house: lines, proofs }
   },
 })

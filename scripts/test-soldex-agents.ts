@@ -1,7 +1,7 @@
 // The trading agents' rules, offline: what's refused, what's scored, how trades fill and end, the limits, and the learning.
 //   bun scripts/test-soldex-agents.ts
 import {
-  funnel, longestLoss, RULES, STRATEGIES, streakIn,
+  funnel, longestLoss, RULES, STRATEGIES, streakIn, SAFE,
   buyPrice, copySizes, costOf, CROWD, hold, learn, LIMITS, marks, neighbours, NETWORK_FEE, PASS, passes, poolFee, proof, refuse, replay, safeSettings, score, sellPrice, settle, shouldEnd, sizeOf, SMALLEST, STARTS, upOf, type Lesson, type Purse, type Settings, type Snap,
 } from '../convex/lib/agents'
 import { cleanName, pathOf, seenPath, short, snapsOf, solPriceOf, together } from '../convex/lib/agentsFeed'
@@ -14,7 +14,7 @@ let fails = 0
 const check = (ok: boolean, msg: string) => { if (!ok) fails++; console.log(ok ? '  ✓' : '  ✗', msg) }
 const near = (a: number, b: number, by = 1e-9) => Math.abs(a - b) <= by
 
-const snap = (over: Partial<Snap> = {}): Snap => ({ mint: 'm', symbol: 'M', price: 1, m5: 0, h1: 0, vol5: 5_000, vol60: 60_000, liquidity: 200_000, marketCap: 5_000_000, age: 5_000, ...over })
+const snap = (over: Partial<Snap> = {}): Snap => ({ mint: 'm', symbol: 'M', price: 1, m5: 0, h1: 0, vol5: 5_000, vol60: 60_000, liquidity: 200_000, marketCap: 5_000_000, age: 5_000, safety: SAFE, buys5: 12, sells5: 8, ...over })
 const set = (over: Partial<Settings> = {}): Settings => ({ ...DEFAULTS.rebound, ...over })
 
 console.log('guard')
@@ -73,7 +73,9 @@ console.log('trades end')
 const e = { take: 20, stop: 10, trail: 0, hold: 60 }
 check(shouldEnd(e, 20, 20, 5) === 'take' && shouldEnd(e, -10, 0, 5) === 'stop' && shouldEnd(e, 0, 0, 60) === 'time' && shouldEnd(e, 5, 10, 5) === null, 'at the target, at the stop, at the time, and not before')
 check(shouldEnd({ ...e, take: 100, trail: 15 }, 18, 40, 5) === 'trail' && shouldEnd({ ...e, trail: 15 }, 0, 10, 5) === null, 'a fall from the high counts only after a rise that big')
-check(shouldEnd(e, 0, 0, 5, { then: 100, now: 40 }) === 'pool', 'money leaving the pool ends it')
+check(shouldEnd(e, 0, 0, 5, { then: 100, now: 40 }) === 'pool' && shouldEnd(e, 0, 0, 5, { then: 100, now: 64 }) === 'pool' && shouldEnd(e, 0, 0, 5, { then: 100, now: 70 }) === null, 'a 35% pool drain ends it, a smaller dip does not')
+check(refuse(snap({ safety: undefined })) === 'safety not known' && !!refuse(snap({ safety: { ...SAFE, freeze: 'person' } })) && !!refuse(snap({ safety: { ...SAFE, sellTried: 0 } })), 'missing or failed safety is refused')
+check(!!refuse(snap({ buys5: 4, sells5: 30 })), 'a rush of sellers is refused')
 {
   // A 2 dollar trade: 10% means 10% more SOL back than went in, with every cost paid.
   const sol = 0.032, cost = 1, units = sol / buyPrice(1, cost), price = ((sol + NETWORK_FEE) * 1.1 + NETWORK_FEE) / units / (1 - cost / 100)
@@ -110,10 +112,10 @@ check(hold(purse(), set(), 'x', NOW) === null, 'a fresh wallet may trade')
 check(!!hold(purse({ open: [{ mint: 'x' }] }), set(), 'x', NOW) && !!hold(purse({ open: [{ mint: 'a' }, { mint: 'b' }, { mint: 'c' }, { mint: 'd' }] }), set(), 'x', NOW), 'not the same coin twice, not more than its number of coins')
 check(hold(purse({ worth: 8.6 }), set(), 'x', NOW) === null && !!hold(purse({ worth: 8.4 }), set(), 'x', NOW) && !!hold(purse({ worth: 6.9, dayStart: 6.9 }), set(), 'x', NOW), 'done for the day after losing 15%, done altogether 30% under its best')
 check(!!hold(purse({ losses: 4, lastLossAt: NOW - 1000 }), set(), 'x', NOW) && hold(purse({ losses: 4, lastLossAt: NOW - 2 * 3_600_000 }), set(), 'x', NOW) === null, 'four losses in a row earn an hour’s rest')
-check(sizeOf(purse(), set({ size: 5 }), 1e6, 100) === 0.5 && sizeOf(purse(), set({ size: 5 }), 4_000, 100) === 0.2 && sizeOf(purse({ cash: 0.1 }), set({ size: 20 }), 1e6, 100) < 0.1, 'its share of the wallet, less in a small pool, never more than it has')
+  check(sizeOf(purse(), set({ size: 5 }), 1e6, 100) === 0.5 && sizeOf(purse(), set({ size: 5 }), 4_000, 100) === 0.2 && sizeOf(purse({ cash: 0.1 }), set({ size: 5 }), 1e6, 100) < 0.1, 'its share of the wallet, less in a small pool, never more than it has')
 for (const usd of STARTS) {
   const start = usd / 62.5, sol = sizeOf(purse({ cash: start, worth: start, peak: start, dayStart: start }), DEFAULTS.rebound, 200_000, 62.5)
-  check(sol >= 0.01 && sol * 62.5 <= usd * 0.21 && sol * DEFAULTS.rebound.maxOpen < start, `a ${usd} dollar wallet can trade: ${(sol * 62.5).toFixed(2)} dollars at a time`)
+  check(sol >= 0.004 && sol * 62.5 <= usd * 0.06 && sol * DEFAULTS.rebound.maxOpen < start, `a ${usd} dollar wallet can trade: ${(sol * 62.5).toFixed(2)} dollars at a time`)
 }
 {
   const wild = safeSettings({ strategy: 'nope' as never, take: 9e9, stop: -5, trail: NaN, hold: Infinity, minScore: 0, size: 100, maxOpen: 50 })
@@ -123,11 +125,11 @@ for (const usd of STARTS) {
 
 console.log('copies')
 {
-  const s = set({ size: 20 }), two = copySizes([{ cash: 0.16, worth: 0.16 }, { cash: 1.6, worth: 1.6 }], s, 400_000, 62.5)
-  check(near(two.sizes[0], 0.032) && near(two.sizes[1], 0.32) && near(two.total, 0.352), 'each copy puts in the same share of its own money')
-  const crowd = copySizes(Array.from({ length: 300 }, () => ({ cash: 1.6, worth: 1.6 })), s, 400_000, 62.5)
+  const s = set({ size: 5 }), two = copySizes([{ cash: 0.4, worth: 0.4 }, { cash: 4, worth: 4 }], s, 400_000, 62.5)
+  check(near(two.sizes[0], 0.02) && near(two.sizes[1], 0.2) && near(two.total, 0.22), 'each copy puts in the same share of its own money')
+  const crowd = copySizes(Array.from({ length: 300 }, () => ({ cash: 4, worth: 4 })), s, 400_000, 62.5)
   check(crowd.total <= (400_000 * CROWD) / 62.5 + 1e-9 && crowd.sizes.every(x => x === crowd.sizes[0] && x >= SMALLEST), 'a crowd shrinks alike, to what the pool can take')
-  check(copySizes(Array.from({ length: 300 }, () => ({ cash: 0.16, worth: 0.16 })), s, 12_000, 62.5).total === 0, 'too small to be worth it: nobody trades')
+  check(copySizes(Array.from({ length: 300 }, () => ({ cash: 0.4, worth: 0.4 })), s, 2_000, 62.5).total === 0, 'too small to be worth it: nobody trades')
   check(copySizes([{ cash: 0.005, worth: 0.16 }, { cash: 0.02, worth: 0.16 }], s, 400_000, 62.5).sizes.every((x, i) => x <= [0.005, 0.02][i]), 'never more than the copy has')
   const win = settle(1, 1000, 0.0012, 0), lose = settle(1, 1000, 0.0009, 0)
   check(win.won && near(win.fee, (0.2 - 2 * NETWORK_FEE) * 0.05) && near(win.kept + win.fee, 0.2 - 2 * NETWORK_FEE), 'SOLSENSE keeps 5% of a profit')
@@ -156,11 +158,12 @@ console.log('marks')
   check(!passes(marks([...Array(299).fill(-0.1), 500])), 'one lucky trade can’t carry a strategy past the bar')
   check(passes(marks(Array.from({ length: 400 }, (_, i) => (i % 2 ? 6 : -3)))) && !passes(marks(Array.from({ length: 100 }, (_, i) => (i % 2 ? 6 : -3)))), 'a steady profit passes, with enough trades')
   const day = 86_400_000, good = Array.from({ length: 400 }, (_, i) => (i % 2 ? 6 : -3))
-  check(proof(good, 0, 29 * day).passed && !proof(good, 0, 20 * day).passed && !proof(good.slice(0, 250), 0, 40 * day).passed, 'real money needs the trades and the days, not one of them')
+  const luck = Array.from({ length: 400 }, () => -1)
+  check(proof(good, 0, 29 * day, luck).passed && !proof(good, 0, 20 * day, luck).passed && !proof(good.slice(0, 250), 0, 40 * day, luck).passed && !proof(good, 0, 29 * day, good).passed, 'real money needs the trades, the days, and a win over Sense Luck')
   check(!proof(good.map(x => -x), 0, 40 * day).passed && !proof([], 0, 400 * day).passed && proof([], 0, 0).checks.filter(c => c.ok).length === 0, 'a losing strategy never opens it, and an empty record passes nothing')
   check(!proof(good.map(x => -x), 0, 40 * day).checks[2].ok && proof(good, 0, 0).checks[2].ok, 'the profit check reads a loss as a loss')
   check(proof([10, 10, 10], 0, 40 * day).checks.filter(c => c.ok).length === 1, 'three lucky trades pass nothing but the days')
-  check(proof(good, 0, 29 * day).checks.length === 6 && PASS.days === 28, 'six checks, four weeks')
+  check(proof(good, 0, 29 * day, luck).checks.length === 7 && PASS.days === 28, 'seven checks, four weeks')
   check(!proof([...Array(299).fill(-0.1), 900], 0, 40 * day).passed, 'nor does one lucky trade')
   check(Object.values(RECORD).every(r => r.percent < 0 || r.trades < PASS.trades), 'the page says no strategy has passed, and none has')
 }

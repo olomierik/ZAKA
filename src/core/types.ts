@@ -1,0 +1,122 @@
+/** Shared types for the multi-market desk. No network and no AI APIs. */
+
+export const MARKETS = ['meme', 'forex', 'major'] as const
+export type MarketKind = (typeof MARKETS)[number]
+
+export const REGIMES = ['TRENDING', 'RANGING', 'HIGH_VOL_SHOCK', 'ILLIQUID'] as const
+export type Regime = (typeof REGIMES)[number]
+
+export const ROLES = ['ingest', 'guard', 'regime', 'strategy', 'risk', 'execution', 'allocator'] as const
+export type Role = (typeof ROLES)[number]
+
+export const STRATEGIES = ['breakout', 'reversion', 'orderflow', 'session', 'luck'] as const
+export type StrategyId = (typeof STRATEGIES)[number]
+
+export type Bar = { t: number; o: number; h: number; l: number; c: number; v: number }
+
+export type Safety = {
+  mint: 'nobody' | 'contract' | 'person' | 'unknown'
+  freeze: 'nobody' | 'contract' | 'person' | 'unknown'
+  sellTried: number
+  sellWorked: number
+  top1: number | null
+  creator: number | null
+  lpFixed: number | null
+  lpHow: 'launchpad' | 'burned' | 'locked' | 'contract' | 'open' | null
+  taxSell: number | null
+}
+
+/** One normalized snapshot. Same shape for every market (CCXT-style). */
+export type Quote = {
+  market: MarketKind
+  symbol: string
+  price: number
+  bid: number
+  ask: number
+  spreadBps: number
+  liquidity: number
+  volume: number
+  buys: number
+  sells: number
+  change5: number
+  change60: number
+  ageMin: number
+  session: 'asia' | 'london' | 'newyork' | 'overlap' | 'closed'
+  bars: Bar[]
+  safety?: Safety
+}
+
+export type Signal = {
+  strategy: StrategyId
+  symbol: string
+  side: 'buy' | 'sell'
+  score: number
+  why: string
+  invalid: string
+}
+
+export type Fill = {
+  ok: boolean
+  price: number
+  qty: number
+  fee: number
+  slipBps: number
+  latencyMs: number
+  why: string
+}
+
+export type Position = {
+  id: string
+  symbol: string
+  market: MarketKind
+  strategy: StrategyId
+  qty: number
+  entry: number
+  cost: number
+  opened: number
+  high: number
+  poolThen: number
+  taken: number
+}
+
+export type CoordinationEvent = {
+  id: string
+  at: number
+  market: MarketKind
+  symbol: string
+  role: Role
+  action: string
+  status: 'active' | 'evaluating' | 'approved' | 'blocked' | 'adapting'
+  metrics: Record<string, number | string>
+  reason: string
+  handoff: Role | 'done'
+}
+
+export type Arm = { alpha: number; beta: number; n: number; pnl: number; paperOnly: boolean }
+
+export type Shadow = {
+  id: string
+  strategy: StrategyId
+  param: string
+  from: number
+  to: number
+  incumbent: number
+  candidate: number
+  luck: number
+  verdict: 'promote' | 'reject' | 'pending'
+  why: string
+}
+
+export type Book = {
+  cash: number
+  equity: number
+  peak: number
+  dayStart: number
+  day: string
+  positions: Position[]
+  closed: { symbol: string; strategy: StrategyId; pnl: number; pct: number; at: number }[]
+  recent: { symbol: string; at: number }[]
+  losses: number
+  lastLossAt: number
+  halted: string | null
+}

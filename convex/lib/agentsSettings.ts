@@ -4,15 +4,15 @@
 import { SCALP, type Plan, type Settings, type Strategy } from './agents'
 
 export const DEFAULTS: Record<Strategy, Settings> = {
-  momentum: { strategy: 'momentum', take: 10, stop: 5, trail: 5, hold: 10, minScore: 40, size: 20, maxOpen: 4 },
-  rebound: { strategy: 'rebound', take: 10, stop: 25, trail: 5, hold: 180, minScore: 40, size: 20, maxOpen: 4 },
-  trend: { strategy: 'trend', take: 10, stop: 25, trail: 0, hold: 40, minScore: 60, size: 20, maxOpen: 4 },
+  momentum: { strategy: 'momentum', take: 10, stop: 5, trail: 5, hold: 10, minScore: 40, size: 5, maxOpen: 4 },
+  rebound: { strategy: 'rebound', take: 10, stop: 25, trail: 5, hold: 180, minScore: 40, size: 5, maxOpen: 4 },
+  trend: { strategy: 'trend', take: 10, stop: 25, trail: 0, hold: 40, minScore: 60, size: 5, maxOpen: 4 },
   // A tight stop or a short hold turned this one into a loss: these coins often dip further before they bounce.
-  scalp: { strategy: 'scalp', take: 15, stop: 25, trail: 0, hold: 180, minScore: SCALP.good, size: 20, maxOpen: 4 },
+  scalp: { strategy: 'scalp', take: 15, stop: 25, trail: 0, hold: 180, minScore: SCALP.good, size: 5, maxOpen: 4 },
   // Pure luck gets middling exits and the same size and limits. The fairer test is in agentProof: random coins sold by each strategy's own rules.
-  random: { strategy: 'random', take: 10, stop: 25, trail: 0, hold: 60, minScore: 40, size: 20, maxOpen: 4 },
+  random: { strategy: 'random', take: 10, stop: 25, trail: 0, hold: 60, minScore: 40, size: 5, maxOpen: 4 },
   // A bot from outside sells when it says so. Only the size and the number of coins are read, as the most it may do.
-  own: { strategy: 'own', take: 200, stop: 40, trail: 0, hold: 180, minScore: 40, size: 30, maxOpen: 5 },
+  own: { strategy: 'own', take: 200, stop: 40, trail: 0, hold: 180, minScore: 40, size: 5, maxOpen: 5 },
 }
 
 /** Trades, percent won, percent a trade after costs, and profit factor. None passes (PASS in agents.ts). Dip rebound's gain is

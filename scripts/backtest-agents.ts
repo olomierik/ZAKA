@@ -42,7 +42,7 @@ export function signalsOf(c: Coin, strategy: Plan, solUsd: number, to: number, l
       mint: c.mint, symbol: '', price: price[i], m5: (price[i] / past(5) - 1) * 100, h1: (price[i] / past(60) - 1) * 100,
       vol5: sum[i + 1] - sum[Math.max(0, i - 4)], vol60: sum[i + 1] - sum[Math.max(0, i - 59)], liquidity: liq[i], marketCap: cap[i], age: first + i - c.born,
     }
-    if (refuse(s)) continue
+    if (refuse(s, { safety: false })) continue
     const r = score(strategy, s)
     if (!r || r.score < lowest) continue
     out.push({ mint: c.mint, at: first + i, strategy, score: r.score, cost: costOf(0.03, solUsd, liq[i], cap[i]), path: Array.from(price.subarray(i, Math.min(n, i + FOLLOW))) })

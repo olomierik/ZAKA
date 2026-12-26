@@ -1,9 +1,10 @@
-/* SOLSENSE: a night-blue terminal lit by one sun-yellow. Green and red are kept for prices only. */
+@import "./mission.css";
+/* SOLSENSE mission control: near-black desk, one amber signal, green and red kept for results. */
 :root {
-  --bg: #0b0d14; --panel: #11141d; --raise: #191d29; --line: #222838; --line-2: #343c52;
-  --text: #edf0f7; --soft: #b3bacb; --mute: #8b93a7;
-  --sun: #ffc53d; --on-sun: #1d1500; --up: #2fd08a; --down: #ff5a6a;
-  --r: 6px; --pad: clamp(12px, 2vw, 24px);
+  --bg: #07090f; --panel: #10141e; --raise: #171c28; --line: #262c3c; --line-2: #3a4358;
+  --text: #f3f5fa; --soft: #c2c8d6; --mute: #8d95a8;
+  --sun: #f0b429; --on-sun: #1a1200; --up: #3dd68c; --down: #ff6b78;
+  --r: 8px; --pad: clamp(12px, 2vw, 24px);
   color-scheme: dark;
 }
 /* Archivo, served with the site so no page waits for another host. Its licence is in archivo-LICENSE.txt. */
