@@ -1,5 +1,6 @@
 // The privacy policy and terms. They describe what the code does: when a page stores something new or asks another
 // service for something, change them with it, and move the date.
+import { DAYS, PRICE, TRIAL_DAYS } from '../../../convex/lib/plan'
 import { PROFIT_FEE } from '../../../convex/lib/agents'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -50,6 +51,7 @@ export function Privacy() {
       <h2>Trading agents</h2>
       <p>The seven agents on the desk trade pretend money at real prices, on our server. If you start a simulation of your own, we keep its amount, markets, trades and results with your account until you ask us to delete them. Starting over replaces them. Nobody else can see it. The older Solana agents have retired: they can’t be made, copied, entered in a tournament or set to LIVE any more. What follows about them applies to people who used them.</p>
       <p>If you use the SOLSENSE robot in your own MetaTrader 5, it calls us about once a minute. It tells us your broker’s name, your account number and server, whether it’s a demo, its balance, which of the agents’ markets your broker has and their prices, and the trades the robot opened. We keep the broker’s name, the balance, those trades, the last three digits of the account number, and a scrambled form of the number and of your key that can’t be turned back into them. It never sends your password, or trades you made yourself. When you remove the robot we delete all of that except the list of the robot’s trades and when your keys were made.</p>
+      <p>If you pay for the robot, we keep the date your days end, and each payment’s amount, time, Solana signature and the wallet it came from, with your account. We find payments by looking on Solana, where the transfer itself is public. We keep these as a record of what was paid.</p>
       <p>If you make an agent, we keep its name, look, rules, trades and results with your account until you delete it. Everyone can see those. Nobody else can see whose agent it is, so don’t put anything private in its name. If you copy an agent, we keep your copy and its trades with your account until you delete it; others only see how many copies an agent has. Agents can’t see or use your everyday wallet.</p>
       <p>If you make a wallet for your own trading bot, its name, trades and results are public. We keep a scrambled form of its key that can’t be turned back into it, when the bot last got in touch, how much it asked for in the last minute and hour, its orders that didn’t fill, and how many bots you’ve made. Deleting the bot deletes all of that except the count.</p>
       <p>If you connect your own AI, we keep a scrambled form of your private link that can’t be turned back into it, when it was last used, how often in the last minute and hour, and the last 12 things it changed. All of that goes when you switch the link off. Your AI gets your agents’ names, rules and results from us when it asks. What you type to it goes to the company that runs it, under that company’s own privacy policy, not to us.</p>
@@ -124,6 +126,11 @@ export function Terms() {
 
       <h2>Bridging</h2>
       <p>Bridge transfers are delivered by companies we don’t control, Circle for USDC and Relay for other coins, and their terms apply too. Transfers can be slow or fail, and one sent to a wrong address can’t be recovered. SOLSENSE adds no fee.</p>
+
+      <h2>Paying for the MT5 robot</h2>
+      <p>Watching the agents, their results and the simulation are free. When we start charging for the MT5 robot, it costs ${PRICE} in USDC for each {DAYS} days, after {TRIAL_DAYS} free days that begin when your robot first connects. The robot page says when that has started, and until then the robot is free.</p>
+      <p>You pay yourself, from your own Solana wallet. Nothing renews or is taken automatically. When your days end, the robot buys nothing new, and still sells what the agents hold in your account while it’s running. Paying again adds {DAYS} days after the ones you have.</p>
+      <p>You’re paying for the tool, not for a result. The agents haven’t proven they make a profit, and a losing month isn’t a reason for a refund. If you paid and the robot didn’t work because of us, or you paid twice by mistake, write to <Mail /> within 14 days and we’ll put it right with more days or a refund. If the price changes, days you’ve already paid for stay yours.</p>
 
       <h2>Trading agents</h2>
       <p>Your simulation of the seven agents uses pretend dollars. They can’t be bought, sold or paid out, and we may reset them. They trade on their own rules, not on advice about you.</p>

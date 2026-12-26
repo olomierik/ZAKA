@@ -14,8 +14,10 @@ import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { httpAction, internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { bearer } from './lib/bots'
+import { daysLeft, SOON_DAYS } from './lib/plan'
 import { fingerprint } from './lib/connector'
 import { accountProblem, LATE, least, LONGEST, lotsFor, masked, near, OLDEST, pickSymbol, readHello, refusal, tagOf, unitUsd, type Follow } from './lib/robot'
+import { standing } from './plan'
 
 const MIN = 60_000, DAY = 86_400_000, HASH = /^[0-9a-f]{64}$/
 /** Seconds between calls, and when there's something to do. */
@@ -177,6 +179,8 @@ export const hello = internalMutation({
     await ctx.db.patch(row._id, { ...seen, account, broker: a.broker || a.server, login: masked(a.login), balance: a.balance, equity: a.equity, offered, problem, on: true, began: row.began ?? now })
     if (!offered.length) return { status: 200, text: say('Your broker doesn’t offer any of the agents’ markets on this account.') }
 
+    // Paid for, still in the free days, or neither. Without it nothing new is bought; what's held is still looked after and sold.
+    const plan = await standing(ctx, row.owner, now)
     // What the account shows is believed over anything written down here.
     const orders = await pending(ctx, row._id), by = new Map(orders.map(o => [o.tag, o])), jobs: string[] = []
     const change = async (o: Doc<'robotOrders'>, c: Partial<Doc<'robotOrders'>>) => { Object.assign(o, c); await ctx.db.patch(o._id, c) }
@@ -211,12 +215,13 @@ export const hello = internalMutation({
       else if (now - o.lost >= 4 * MIN) await change(o, { state: 'gone', why: 'closed in MT5, not by the agents', profit: undefined, closed: now })
     }
 
-    const ours = (await ctx.db.query('deskNow').first())?.prices ?? {}, may = !problem && !row.resting && h.version >= OLDEST && await openTo(ctx, row.owner)
+    const ours = (await ctx.db.query('deskNow').first())?.prices ?? {}, may = !problem && !row.resting && plan.ok && h.version >= OLDEST && await openTo(ctx, row.owner)
     let used = orders.filter(o => ['sent', 'open', 'selling'].includes(o.state)).reduce((s, o) => s + (o.units ?? 0) * unitUsd(o.symbol, ours[o.symbol] ?? o.price ?? 0), 0), waiting = false
     for (const o of orders.filter(x => x.state === 'ready')) {
       const miss = (why: string) => change(o, { state: 'missed', why, closed: now }), name = offered.find(k => k.symbol === o.symbol)?.name, p = name && h.prices[name]
       if (now - o.at > LATE) { await miss('MT5 or the robot was off when the agents bought'); continue }
       if (row.resting) { await miss('you’d paused buying'); continue }
+      if (!plan.ok) { await miss(plan.trial ? 'your free days had ended' : 'your subscription had ended'); continue }
       if (!name || !ours[o.symbol]) { await miss('your broker doesn’t offer it'); continue }
       if (!may || o.sentAt && now - o.sentAt < 2 * MIN) continue
       if (!p) { waiting = true; continue }
@@ -229,7 +234,7 @@ export const hello = internalMutation({
       await change(o, { state: 'sent', lots, units: Number((lots * p.lot).toFixed(8)), sentAt: now, why: undefined })
       jobs.push(`BUY|${o.tag}|${name}|${lots}|${Number((p.ask * 1.01).toPrecision(10))}`)
     }
-    const words = problem ?? (h.version < OLDEST ? 'This robot is out of date and has stopped buying. Download the new one from arcsense.site/brokers' : row.resting ? 'You’ve paused buying. What the agents bought is still sold when it’s due.' : 'Working. The agents often go days without a trade.')
+    const words = problem ?? (h.version < OLDEST ? 'This robot is out of date and has stopped buying. Download the new one from arcsense.site/brokers' : !plan.ok ? `Your ${plan.trial ? 'free days have' : 'subscription has'} ended, so nothing new is bought. What the agents hold here is still sold. Go on at arcsense.site/brokers` : row.resting ? 'You’ve paused buying. What the agents bought is still sold when it’s due.' : 'Working. The agents often go days without a trade.') + (!problem && plan.ok && plan.until && plan.until - now < SOON_DAYS * DAY ? ` ${plan.trial ? 'Your free days end' : 'Your subscription ends'} in ${daysLeft(plan.until, now)} ${daysLeft(plan.until, now) === 1 ? 'day' : 'days'}.` : '')
     return { status: 200, text: say(words, jobs.length || waiting ? SOON : USUAL, [`WATCH|${offered.map(o => o.name).join('|')}`, ...jobs]) }
   },
 })

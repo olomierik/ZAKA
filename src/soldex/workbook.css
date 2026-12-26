@@ -128,4 +128,6 @@
 .broker-orders, .broker-fits, .broker-leave { display: grid; gap: 12px; min-width: 0; } .broker-fits p { max-width: 70ch; color: var(--soft); }
 .sim-body .sim-stats dd.small { font-size: 18px; line-height: 34px; } .sim-stats dd small { color: var(--mute); font-weight: 500; }
 .broker-orders .mission-table td:last-child { white-space: normal; min-width: 180px; color: var(--soft); }
+.plan { display: grid; justify-items: start; gap: 12px; padding: 20px 22px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--panel); } .plan p { max-width: 64ch; color: var(--soft); } .plan .fine { color: var(--mute); }
+.plan > div[role=status] { display: grid; gap: 12px; } .plan.ended { border-color: var(--sun); } .plan .facts { width: min(420px, 100%); } .plan .problem { color: var(--down); }
 @media (max-width: 800px) { .sim-set { grid-template-columns: minmax(0, 1fr); gap: 32px; } .sim-year { padding: 18px; } }

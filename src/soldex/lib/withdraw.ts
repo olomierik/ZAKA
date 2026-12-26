@@ -4,7 +4,9 @@
 // the address must be one that can hold coins, and a trial run on Solana must take exactly the amount, plus fees, and
 // deliver it. A signed transfer is sent again only as the same signed bytes, so it can land once at most.
 import type { VersionedTransaction } from '@solana/web3.js'
+import { FEE_WALLET } from '../../../convex/lib/claim'
 import { SOL_MINT } from '../../../convex/lib/market'
+import { micro, PRICE, USDC } from '../../../convex/lib/plan'
 import { accounts, follow, readMint, rpc, simulate, tokenAccounts, tokenAmount, TOKEN, TOKEN_2022, type Account } from './chain'
 import { accountState } from './account'
 import type { Signer } from './swap'
@@ -24,6 +26,8 @@ export const MAX_COST = 10_000_000n
 
 /** An error whose message is written for the person withdrawing. */
 export class WithdrawError extends Error {}
+/** It was sent, but Solana hasn't said yet whether it went through. */
+export class UnsureError extends WithdrawError {}
 
 export type Plan = {
   from: string
@@ -33,6 +37,8 @@ export type Plan = {
   decimals: number
   /** The coin's token program; empty for SOL. */
   program: string
+  /** An extra address the transfer carries, so our server can find it (convex/plan.ts). Nothing is sent to it. */
+  marker?: string
 }
 
 /** A wallet Privy made signs without a pop-up, so a withdrawal needs a sign-in this recent: finding the page open isn't enough. */
@@ -101,7 +107,7 @@ export async function build(p: Plan, blockhash: string): Promise<VersionedTransa
     const source = (await tokenAccounts(p.from, p.mint))[at], target = (await tokenAccounts(p.to, p.mint))[at]
     // Opens the coin's account at the other end if there isn't one, then moves the coins (TransferChecked).
     list.push(ix(ATA, [[p.from, 'sw'], [target, 'w'], [p.to, ''], [p.mint, ''], [SYSTEM, ''], [p.program, '']], Uint8Array.of(1)))
-    list.push(ix(p.program, [[source, 'w'], [p.mint, ''], [target, 'w'], [p.from, 's']], Uint8Array.of(12), u64(p.amount), Uint8Array.of(p.decimals)))
+    list.push(ix(p.program, [[source, 'w'], [p.mint, ''], [target, 'w'], [p.from, 's'], ...(p.marker ? [[p.marker, ''] as [string, '']] : [])], Uint8Array.of(12), u64(p.amount), Uint8Array.of(p.decimals)))
   }
   return new VersionedTransaction(new TransactionMessage({ payerKey: key(p.from), recentBlockhash: blockhash, instructions: list }).compileToV0Message())
 }
@@ -159,13 +165,17 @@ export async function deliver(signed: string, signature: string, until: number, 
   const end = await follow(signed, signature, until, ask, wait)
   if (end === 'failed') throw new WithdrawError('Solana turned the transfer down. Your coins didn’t move.')
   if (end === 'expired') throw new WithdrawError('The transfer didn’t reach Solana in time. Your coins didn’t move; try again.')
-  if (end === 'unknown') throw new WithdrawError(`Solana hasn’t confirmed the transfer yet, and it may still go through. Look it up before trying again: ${signature}`)
+  if (end === 'unknown') throw new UnsureError(`Solana hasn’t confirmed the transfer yet, and it may still go through. Look it up before trying again: ${signature}`)
 }
+
+/** Exactly one subscription: the marker, SOLSENSE's own wallet, USDC, and the price. */
+export const isPlan = (p: Plan) => !!p.marker && p.to === FEE_WALLET && p.mint === USDC && p.amount === BigInt(micro(PRICE))
 
 /** Checks, signs and sends one withdrawal. `agreed` is what the person was told would arrive. */
 export async function withdraw(wallet: Signer & { made?: boolean }, p: Plan, agreed: bigint, onStep: (s: Step) => void): Promise<string> {
   if (wallet.address !== p.from) throw new WithdrawError('Your wallet changed. Start again.')
-  if (wallet.made && !signedInLately()) throw new WithdrawError('For your safety, sign in again before withdrawing.')
+  // A subscription can only go to SOLSENSE's own wallet, at its own price, so it doesn't need a fresh sign-in.
+  if (wallet.made && !isPlan(p) && !signedInLately()) throw new WithdrawError('For your safety, sign in again before withdrawing.')
   onStep('checking')
   await checkAddress(p.to, p.from)
   const { tx, gets, until } = await trial(p)

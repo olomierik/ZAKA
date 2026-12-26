@@ -6,6 +6,7 @@ import { Check, Copy } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
+import { Subscription } from '../components/Subscription'
 import { signIn, useAccount } from '../lib/account'
 import { newLink } from '../lib/connect'
 import { useCopy, useTitle } from '../lib/hooks'
@@ -42,6 +43,7 @@ export function Brokers() {
         <p>Install a small robot in MetaTrader 5. When the seven agents buy or sell, it places the same trade on your demo account, sized to fit. It works with any broker that has MT5.</p>
       </header>
       <SetUp onKey={setKey} />
+      <Subscription />
       <Safe />
     </main>
   )
@@ -134,6 +136,7 @@ export function Install({ r, fresh, onKey }: { r: Robot; fresh: string; onKey: (
         <li><h2>Let it call SOLSENSE</h2><p>Choose <b>Tools</b>, <b>Options</b>, <b>Expert Advisors</b>. Tick <b>Allow WebRequest for listed URL</b>, add this address, and press OK.</p><div className="robot-key"><code>{ADDRESS}</code><div className="row"><CopyBit text={ADDRESS} name="address" /></div></div></li>
         <li><h2>Start it</h2><p>Press <b>Algo Trading</b> at the top so it turns green. Drag <b>SOLSENSE</b> from the Navigator onto any chart. Under <b>Inputs</b>, paste your key, and press OK. One chart is enough for every market.</p></li>
       </ol>
+      <Subscription />
       <section className="sim-end"><p>Demo accounts only. On a real-money account the robot does nothing.</p><End open={0} began={false} /></section>
       <Safe />
     </main>
@@ -160,6 +163,7 @@ export function Working({ r, orders, fresh = '', onKey = () => {} }: { r: Robot;
           <div><dt>MT5 demo</dt><dd>{r.broker} {r.login}</dd></div>
           <div><dt>Last called</dt><dd>{ago(now - (r.seen ?? 0))}</dd></div>
         </dl>
+        <Subscription />
         <section className="broker-orders" aria-label="Trades">
           <h2>Held now</h2>
           {held.length ? <Table head={['What', 'Size', 'Bought at', 'Result so far', 'Now']} ids={held.map(o => o.id)}

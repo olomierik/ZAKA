@@ -79,6 +79,13 @@ export default defineSchema({
     owner: v.string(), start: v.number(), markets: v.array(v.union(v.literal('major'), v.literal('stock'), v.literal('forex'))),
     resting: v.boolean(), state: v.string(), at: v.number(), restarts: v.number(),
   }).index('by_owner', ['owner']),
+  // How long the robot may buy for someone (plan.ts), and each payment. `marker`: an address nobody owns, carried by the
+  // transfer that pays that order. `trial`: when the free days began. `got` is in millionths of a USDC.
+  plans: defineTable({ owner: v.string(), until: v.number(), paid: v.number(), trial: v.optional(v.number()) }).index('by_owner', ['owner']),
+  payments: defineTable({
+    owner: v.string(), marker: v.string(), amount: v.number(), state: v.union(v.literal('waiting'), v.literal('paid')), sent: v.optional(v.boolean()), asked: v.optional(v.number()),
+    signature: v.optional(v.string()), from: v.optional(v.string()), got: v.optional(v.number()), paidAt: v.optional(v.number()),
+  }).index('by_owner', ['owner']).index('by_state', ['state']).index('by_signature', ['signature']),
   // Someone's SOLSENSE robot in their own MT5 (robot.ts). `hash` and `account` are fingerprints of its key and of the account
   // it works on; without a `hash` it has been removed. `run`: which copy of MT5 is calling. `least`: the broker's smallest trade, in dollars.
   robots: defineTable({

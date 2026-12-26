@@ -261,6 +261,23 @@ console.log('Staying inside the lines')
   await s.trade('buy', 'EUR/USD'); check(s.orders().length === 250 && new Set(s.orders().map(o => o.tag)).size === 250, 'everyone gets the trade, however many there are', s.orders().length)
 }
 
+console.log('Paying for it')
+{
+  const { s, t } = await working(); await s.trade('buy', 'EUR/USD'); await pass(2 * MIN, t)
+  check(t.positions.length === 1 && !s.db.all('plans').length, 'while it’s free, nobody has a plan and it buys')
+  await s.db.insert('settings', { key: 'plan', value: 'on' }); await pass(2 * MIN, t)
+  check(s.db.all('plans')[0]?.until > now + 13 * 24 * HOUR && /Working/.test(t.said) && !/free days/.test(t.said), 'once it isn’t, 14 free days start at the next call', t.said)
+  await s.trade('buy', 'BTC/USD'); await pass(2 * MIN, t); check(t.positions.length === 2, 'and it still buys')
+  now += 12 * 24 * HOUR; t.next = now; await pass(2 * MIN, t); check(/Your free days end in 2 days/.test(t.said), 'near the end MT5 says so', t.said)
+  now += 2 * 24 * HOUR; t.next = now; await pass(2 * MIN, t); await s.trade('buy', 'AAPL'); await pass(3 * MIN, t)
+  check(t.positions.length === 2 && /free days have ended/.test(t.said) && s.orders('AAPL')[0].why === 'your free days had ended', 'after that it buys nothing new, and says why', [t.said, s.orders('AAPL')[0]])
+  await s.holds([]); await s.trade('sell', 'EUR/USD'); await pass(3 * MIN, t)
+  check(t.positions.length === 1 && s.orders('EUR/USD')[0].state === 'closed', 'but what it holds is still sold')
+  const p = s.db.all('plans')[0]; await s.db.patch(p._id, { until: now + 30 * 24 * HOUR, paid: 1 }); await s.trade('buy', 'XAU/USD', 0.25); await pass(3 * MIN, t)
+  check(/^Working/.test(t.said) && s.orders('AAPL')[0].state === 'missed', 'paid again, it works again, without the trades it missed', t.said)
+  await s.as('ann', 'leave'); await s.as('ann', 'start', { hash: await fingerprint(KEYS[3]), markets: ALL, agreed: true }); check(s.db.all('plans').length === 1, 'removing the robot and starting over gives no new free days')
+}
+
 console.log('The robot’s own file')
 {
   const code = readFileSync(new URL('../public/robot/SOLSENSE.mq5', import.meta.url), 'utf8'), source = readFileSync(new URL('../convex/robot.ts', import.meta.url), 'utf8')
