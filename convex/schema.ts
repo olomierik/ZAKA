@@ -33,7 +33,7 @@ export const launchRow = v.object({
 /** Where a coin came from. `launchpad` is empty for a coin from none. */
 export const origin = v.object({ mint: v.string(), launchpad: v.string(), graduatedAt: v.number(), holders: v.number(), icon: v.optional(v.string()) })
 
-const strategy = v.union(v.literal('momentum'), v.literal('rebound'), v.literal('trend'), v.literal('scalp'), v.literal('random'))
+const strategy = v.union(v.literal('momentum'), v.literal('rebound'), v.literal('trend'), v.literal('scalp'), v.literal('random'), v.literal('own'))
 /** An agent's settings (lib/agents.ts). */
 export const agentSettings = v.object({ strategy, take: v.number(), stop: v.number(), trail: v.number(), hold: v.number(), minScore: v.number(), size: v.number(), maxOpen: v.number() })
 /** A scored coin, on its way from the Analyst to the Risk Manager. Prices are in SOL. */
@@ -111,13 +111,15 @@ export default defineSchema({
     copiers: v.optional(v.number()),
     // How many trading wallets follow it with real money.
     lives: v.optional(v.number()),
+    // For a bot from outside: how many its owner had made by then, deleted ones too. For it and pure luck: every finished trade's percent, added up.
+    nth: v.optional(v.number()), sum: v.optional(v.number()),
     // Why Risk Manager said no today, and a change to its rules that waits for its owner's yes (only when it doesn't learn by itself).
     no: v.optional(v.array(v.object({ why: v.string(), n: v.number() }))),
     // How the wallet did the day before.
     before: v.optional(v.object({ day: v.string(), percent: v.number(), no: v.number() })),
     idea: v.optional(v.object({ at: v.number(), settings: agentSettings, note: v.string(), version: v.number() })),
     recent: v.array(v.object({ mint: v.string(), at: v.number() })), notes: v.array(v.object({ at: v.number(), text: v.string() })), createdAt: v.number(),
-  }).index('by_owner', ['owner']).index('by_running', ['running']).index('by_gain', ['gain']).index('by_name', ['nameKey']),
+  }).index('by_owner', ['owner']).index('by_running', ['running']).index('by_gain', ['gain']).index('by_name', ['nameKey']).index('by_strategy', ['settings.strategy', 'gain']),
   // Copies of an agent (copies.ts): a person's own pretend wallet, and its share of each trade the agent made.
   agentCopies: defineTable({
     owner: v.string(), agent: v.id('agents'), name: v.string(), face: v.number(), running: v.boolean(), stopped: v.optional(v.string()),
@@ -163,9 +165,11 @@ export default defineSchema({
     up: v.optional(v.number()), high: v.optional(v.number()),
     // The last price looked wrong (`strange`): it's believed if it's still there a minute later.
     odd: v.optional(v.boolean()),
-    ended: v.optional(v.union(v.literal('take'), v.literal('stop'), v.literal('trail'), v.literal('time'), v.literal('pool'))),
+    // A bot from outside gave this order, then. It fills at a price read well after it (OWN.soon).
+    askedAt: v.optional(v.number()),
+    ended: v.optional(v.union(v.literal('take'), v.literal('stop'), v.literal('trail'), v.literal('time'), v.literal('pool'), v.literal('asked'))),
     got: v.optional(v.number()), profit: v.optional(v.number()), fee: v.optional(v.number()), percent: v.optional(v.number()),
-  }).index('by_state', ['state']).index('by_agent_at', ['agent', 'at']),
+  }).index('by_state', ['state']).index('by_agent_at', ['agent', 'at']).index('by_agent_state', ['agent', 'state']),
   // Every signal, traded or not, with what the coin did in the hours after: what the agents learn from.
   agentCalls: defineTable({ ...callFields, mood: v.optional(agentMood), cost: v.number(), rules: v.optional(agentSettings), at: v.number(), done: v.boolean(), tries: v.optional(v.number()), path: v.optional(v.array(v.number())) })
     .index('by_done_at', ['done', 'at']).index('by_mint_strategy_at', ['mint', 'strategy', 'at']).index('by_strategy_done_at', ['strategy', 'done', 'at']),
@@ -192,6 +196,15 @@ export default defineSchema({
     owner: v.string(), hash: v.string(), createdAt: v.number(), usedAt: v.optional(v.number()), minute: v.number(), calls: v.number(), hour: v.number(), changes: v.number(),
     did: v.array(v.object({ at: v.number(), text: v.string() })),
   }).index('by_owner', ['owner']).index('by_hash', ['hash']),
+  // Bots from outside (bots.ts): the fingerprint of each one's key, how much it has asked for, and its orders that didn't fill.
+  botKeys: defineTable({
+    owner: v.string(), agent: v.id('agents'), hash: v.string(), createdAt: v.number(), usedAt: v.optional(v.number()),
+    minute: v.number(), calls: v.number(), hour: v.number(), orders: v.number(), checks: v.number(),
+    skipped: v.array(v.object({ at: v.number(), mint: v.string(), symbol: v.string(), why: v.string() })),
+    // Its finished trades in percent, oldest first, and Sense Luck's count and sum when it began.
+    percents: v.array(v.number()), luckThen: v.object({ agent: v.optional(v.id('agents')), trades: v.number(), sum: v.number() }),
+  }).index('by_agent', ['agent']).index('by_hash', ['hash']),
+  botMakers: defineTable({ owner: v.string(), made: v.number(), day: v.string(), today: v.number() }).index('by_owner', ['owner']),
   agentLog: defineTable({
     at: v.number(), who: v.union(v.literal('scout'), v.literal('guard'), v.literal('analyst'), v.literal('risk'), v.literal('trader')), text: v.string(),
     mint: v.optional(v.string()), symbol: v.optional(v.string()), icon: v.optional(v.string()), agent: v.optional(v.string()), tone: v.optional(v.union(v.literal('up'), v.literal('down'))),

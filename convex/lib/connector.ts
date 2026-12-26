@@ -80,7 +80,7 @@ export const rulesOf = (s: Settings) => Object.fromEntries(RULE_ARGS.map(r => [r
 
 /** A coin's name for an AI to read. Anyone can call a coin anything, so only a short run of letters and numbers gets through. */
 export const tame = (symbol: string) => symbol.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 12) || 'unnamed'
-export const trust = (trades: number) => trades < FEW ? `${trades} finished trades is too few to say anything about its rules.` : trades < FAIR ? `${trades} finished trades is a start, but this can still be luck.` : `${trades} finished trades is enough to compare with luck. It still doesn’t promise anything.`
+export const trust = (trades: number) => trades < FEW ? `${trades} finished ${trades === 1 ? 'trade' : 'trades'} is too few to say anything about its rules.` : trades < FAIR ? `${trades} finished trades is a start, but this can still be luck.` : `${trades} finished trades is enough to compare with luck. It still doesn’t promise anything.`
 
 /** Sites whose own pages may call the connector. Apps call it from their servers and say no site at all. */
 const SITES = ['https://claude.ai', 'https://claude.com', 'https://chatgpt.com', 'https://chat.openai.com', 'https://arcsense.site']

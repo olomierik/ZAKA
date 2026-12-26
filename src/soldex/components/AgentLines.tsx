@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type PointerEvent } from 'react'
 export type Line = { name: string; color: string; points: { at: number; worth: number }[]; worth: number; start: number }
 const said = (n: number, digits = 1) => `${n >= 0.05 ? '+' : ''}${n.toFixed(digits).replace(/^-(0\.?0*)$/, '$1')}%`
 /** Checked against the panel for colour-blind readers. A strategy keeps its colour everywhere. */
-export const LINE_COLORS = { momentum: '#d55181', rebound: '#3987e5', trend: '#c98500', scalp: '#199e70', random: '#8d95a8' } as const
+export const LINE_COLORS = { momentum: '#d55181', rebound: '#3987e5', trend: '#c98500', scalp: '#199e70', own: '#9085e9', random: '#8d95a8' } as const
 
 const W = 720, H = 240, L = 54, R = 12, T = 14, B = 26
 const time = (at: number, long: boolean) => new Date(at).toLocaleString('en-GB', long ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' })

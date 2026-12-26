@@ -27,8 +27,9 @@ export const STRATEGIES = ['momentum', 'rebound', 'trend', 'scalp'] as const
 /** A strategy people can choose. */
 export type Plan = (typeof STRATEGIES)[number]
 /** `random` is SOLSENSE's own yardstick: it buys any coin Guard lets through. A strategy that can't beat it is only lucky. */
-export type Strategy = Plan | 'random'
-export const STRATEGY_NAMES: Record<Strategy, string> = { momentum: 'Momentum', rebound: 'Dip rebound', trend: 'Steady trend', scalp: 'Quick scalp', random: 'Pure luck' }
+/** `own` is a bot from outside (bots.ts): somebody's own program picks its coins and says when to sell. */
+export type Strategy = Plan | 'random' | 'own'
+export const STRATEGY_NAMES: Record<Strategy, string> = { momentum: 'Momentum', rebound: 'Dip rebound', trend: 'Steady trend', scalp: 'Quick scalp', random: 'Pure luck', own: 'Outside bot' }
 
 export type Exits = {
   /** Percent made, after all trading costs, at which everything is sold. */
@@ -70,12 +71,25 @@ export const LIMITS = {
   poolShare: 0.005,
 } as const
 
+/** What's different for a bot from outside. The limits on its money are everyone's; when to buy and sell is its own business. */
+export const OWN = {
+  /** Milliseconds between an order and the first price it may fill at. DexScreener's prices trail Solana itself by up to half
+   *  a minute (measured 26 December 2026), so a bot watching the chain would otherwise buy at a price it knows is old. */
+  soon: 60_000,
+  /** Minutes a coin is held at most, for a bot that has gone quiet. */
+  hold: 2_880,
+  /** Minutes before the same coin may be bought again. */
+  again: 5,
+  /** Percent of its money in one trade when it doesn't say. */
+  percent: 20,
+} as const
+
 const clamp = (n: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, n))
 /** Any settings, made safe. */
 export function safeSettings(s: Settings): Settings {
   const n = (v: number, r: readonly [number, number]) => clamp(Number.isFinite(v) ? Math.round(v) : r[0], r)
   return {
-    strategy: s.strategy === 'random' || STRATEGIES.includes(s.strategy) ? s.strategy : 'momentum',
+    strategy: s.strategy === 'random' || s.strategy === 'own' || STRATEGIES.includes(s.strategy) ? s.strategy : 'momentum',
     take: n(s.take, LIMITS.take), stop: n(s.stop, LIMITS.stop), trail: n(s.trail, LIMITS.trail), hold: n(s.hold, LIMITS.hold),
     minScore: n(s.minScore, LIMITS.minScore), size: n(s.size, LIMITS.size), maxOpen: n(s.maxOpen, LIMITS.maxOpen),
   }
@@ -112,6 +126,9 @@ export const SCALP = { cap: 3_000_000, least: 1_000_000, good: 60, turn: 0.1 } a
 
 /** Said to anyone who tries to follow, or make, the agent that picks at random. */
 export const NO_LUCK = 'This one picks coins at random, to show what luck looks like. It can’t be followed.'
+export const NO_OWN = 'This is somebody’s own bot, trading by rules we can’t see. It can’t be copied or followed.'
+/** Why nobody may trade along with an agent of this strategy, or null. */
+export const alone = (s: Strategy) => (s === 'random' ? NO_LUCK : s === 'own' ? NO_OWN : null)
 
 /** What a coin must be for each strategy, in the order they're checked. The agent page counts how many coins get past each. */
 export const RULES: Record<Plan, { say: string; ok: (s: Snap) => boolean }[]> = {
@@ -193,9 +210,9 @@ export const sellPrice = (price: number, cost: number) => price * (1 - cost / 10
 
 // ── Trader: when a trade ends ────────────────────────────────────────
 
-export type End = 'take' | 'stop' | 'trail' | 'time' | 'pool'
+export type End = 'take' | 'stop' | 'trail' | 'time' | 'pool' | 'asked'
 export const END_WORDS: Record<End, string> = {
-  take: 'reached its target', stop: 'hit its stop', trail: 'fell back from its high', time: 'ran out of time', pool: 'money left its pool',
+  take: 'reached its target', stop: 'hit its stop', trail: 'fell back from its high', time: 'ran out of time', pool: 'money left its pool', asked: 'was sold by the bot',
 }
 
 /** What a trade is up, in percent, if it's sold at this price: everything that went in against everything that would come out. */
@@ -249,10 +266,10 @@ export type Purse = { cash: number; worth: number; peak: number; dayStart: numbe
 export function hold(p: Purse, s: Settings, mint: string, now: number): string | null {
   if (p.open.some(o => o.mint === mint)) return 'already holding it'
   if (p.open.length >= s.maxOpen) return `already holding ${p.open.length} coins`
-  if (p.recent.some(r => r.mint === mint && now - r.at < LIMITS.again * 60_000)) return 'traded it a short while ago'
+  if (p.recent.some(r => r.mint === mint && now - r.at < (s.strategy === 'own' ? OWN.again : LIMITS.again) * 60_000)) return 'traded it a short while ago'
   if (p.worth <= p.peak * (1 - LIMITS.drop / 100)) return `down ${LIMITS.drop}% from its best, so it has stopped`
   if (p.worth <= p.dayStart * (1 - LIMITS.dayLoss / 100)) return `lost ${LIMITS.dayLoss}% today, so it’s done until tomorrow`
-  if (p.losses >= LIMITS.streak && now - p.lastLossAt < LIMITS.rest * 60_000) return `resting after ${p.losses} losses in a row`
+  if (s.strategy !== 'own' && p.losses >= LIMITS.streak && now - p.lastLossAt < LIMITS.rest * 60_000) return `resting after ${p.losses} losses in a row`
   return null
 }
 

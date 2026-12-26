@@ -450,6 +450,45 @@ ul.terms { color: var(--soft); }
 .wallet-tabs a:hover { color: var(--text); }
 .wallet-tabs a.active { color: var(--text); border-color: var(--sun); }
 /* Connecting a person's own AI: their link first, then the steps, with what it may do beside them. */
+/* Outside bots (/agents/bots) */
+.bots { display: grid; align-content: start; gap: 48px; width: 100%; max-width: 1080px; margin: 0 auto; padding: 40px var(--pad) 72px; }
+.bots > header { display: grid; gap: 14px; }
+.bots h1 { max-width: 15ch; font-size: clamp(30px, 4.4vw, 52px); font-weight: 750; font-stretch: 118%; line-height: 1.02; letter-spacing: -.02em; }
+.bots h2 { font-size: 22px; }
+.bots h3, .own-bot h3 { margin: 8px 0 0; font-size: 15px; }
+.bots > header p { max-width: 60ch; color: var(--soft); font-size: 16px; }
+.bots p b { color: var(--text); }
+.bots section { min-width: 0; }
+.bots-standing, .bots-how, .bots-rules, .own-bot { display: grid; align-content: start; justify-items: start; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.bots-standing p, .bots-how p, .bots-how li, .own-bot p { max-width: 68ch; color: var(--soft); }
+.bots section p a:not(.btn), .bots li a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.bots .note { padding: 0; }
+.bots .table-wrap { width: 100%; overflow-x: auto; }
+.bots .agents-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.bots .agents-table .luck { background: var(--panel); }
+.bots .agents-table .luck th { padding-left: 8px; }
+.bots .make { padding: 0; border: 0; }
+.bots-made { display: grid; justify-items: start; gap: 18px; min-width: 0; }
+.bot-key { display: grid; gap: 12px; width: 100%; }
+.bot-key p { max-width: 60ch; color: var(--soft); }
+.bot-new-key { display: grid; justify-items: start; gap: 12px; width: 100%; }
+.connect-url pre { width: 100%; max-height: 460px; margin: 0; padding: 14px 16px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.connect-url pre code { padding: 0; background: none; border: 0; font: 13px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: normal; white-space: pre; user-select: text; }
+.bots-how ol { display: grid; gap: 8px; margin: 0; padding-left: 20px; list-style: decimal; }
+.bots-doors { display: grid; width: 100%; margin: 0; }
+.bots-doors > div { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 4px 24px; padding: 11px 0; border-top: 1px solid var(--line); }
+.bots-doors dt { font: 600 13.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.bots-doors dt small { display: inline-block; width: 38px; color: var(--mute); font-weight: 500; }
+.bots-doors dd, .bots-rules dd { margin: 0; color: var(--soft); }
+.bots-rules dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 48px; margin: 0; }
+.bots-rules dt { margin-bottom: 4px; font-weight: 650; }
+.bots-rules dd { max-width: 54ch; }
+.own-bot .checks { width: 100%; max-width: 640px; }
+@media (max-width: 760px) {
+  .bots { gap: 40px; padding-top: 28px; }
+  .bots-rules dl { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .bots-doors > div { grid-template-columns: minmax(0, 1fr); }
+}
 .connect { display: grid; align-content: start; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 44px 64px; width: 100%; max-width: 1080px; margin: 0 auto; padding: 40px var(--pad) 72px; }
 .connect > header { grid-column: 1 / -1; display: grid; gap: 14px; }
 .connect h1 { max-width: 16ch; font-size: clamp(30px, 4.4vw, 52px); font-weight: 750; font-stretch: 118%; line-height: 1.02; letter-spacing: -.02em; }

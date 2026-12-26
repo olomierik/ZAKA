@@ -8,7 +8,7 @@ import { v } from 'convex/values'
 import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
-import { copySizes, END_WORDS, hold, NO_LUCK, STARTS } from './lib/agents'
+import { alone, copySizes, END_WORDS, hold, STARTS } from './lib/agents'
 import { BLIND, EVERYBODY, finish, KEEP, LATE, LIMITS, PER_WALLET, SMALLEST_LIVE, startProblem, wait, worthNow } from './lib/live'
 
 type Ctx = QueryCtx | MutationCtx
@@ -269,7 +269,8 @@ export const begin = internalMutation({
     const a = await ctx.db.get(agent), purse = await ctx.db.query('purses').withIndex('by_owner', q => q.eq('owner', owner)).unique(), crew = await ctx.db.query('agentCrew').first()
     if (!openTo(await switchOf(ctx), owner)) return { problem: 'Live trading isn’t open yet' }
     if (!a) return { problem: 'This agent isn’t here any more' }
-    if (a.settings.strategy === 'random') return { problem: NO_LUCK }
+    const no = alone(a.settings.strategy)
+    if (no) return { problem: no }
     if (!a.running) return { problem: `${a.name} isn’t trading right now, so there’s nothing to follow` }
     if (!purse?.ready) return { problem: 'Set up your trading wallet first' }
     if (!crew || Date.now() - crew.at > 5 * 60_000) return { problem: 'Prices aren’t arriving right now. Try again in a few minutes.' }

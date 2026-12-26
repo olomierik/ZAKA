@@ -66,7 +66,7 @@ export function tally(no: No[], why: string): No[] {
 
 // ── The night's look back ────────────────────────────────────────────
 
-const LOSS_WORDS: Record<End, string> = { stop: 'hit the stop', time: 'ran out of time', trail: 'fell back from their high', pool: 'lost the money in their pool', take: 'slipped under zero as they were sold' }
+const LOSS_WORDS: Record<End, string> = { stop: 'hit the stop', time: 'ran out of time', trail: 'fell back from their high', pool: 'lost the money in their pool', take: 'slipped under zero as they were sold', asked: 'were sold by the bot at a loss' }
 /** What the losses had in common. Null until there are enough of them to say. */
 export function wentWrong(done: Done[]): string | null {
   const lost = done.filter(t => t.percent <= 0)

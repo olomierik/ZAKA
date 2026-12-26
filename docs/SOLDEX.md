@@ -426,14 +426,31 @@ money only follows these trades, in code of its own: see "Live trading" below.
   - **Coin names** are cut to 12 letters and numbers (`tame`), since anyone can name a coin as an order to an AI.
   - **Protocol:** 2026-07-28 (every request stands alone, headers must match the message) and the older ones with a handshake (2025-11-25, 2025-06-18, 2025-03-26). No sessions.
   - **Tests:** `bun scripts/test-soldex-connector.ts`. On 25 December 2026 the official clients for both versions (`@modelcontextprotocol/client` 2.6.0, `@modelcontextprotocol/sdk` 1.32.3) ran every tool against the test copy.
+- **Outside bots (`convex/bots.ts`, `lib/bots.ts`, page `/agents/bots`):** anyone's own program or AI trades one pretend wallet and gets a
+  public record next to Sense Luck. The bot picks the coins and says when to sell. Everything else is the agents' own: a bot is an `agents`
+  row with the strategy `own`, filled by the same `tick` at the same prices, costs and limits.
+  - **Two ways in, five tools:** `arcsense.site/bot/wallet|coins|check|buy|sell` with `Authorization: Bearer <key>` (Netlify passes it to Convex),
+    or `arcsense.site/mcp?key=<key>` for AI apps, where `connector.ts` tells a bot's key from a person's link. The browser makes the key and
+    only its fingerprint is kept (`botKeys`). It reaches that one wallet.
+  - **Orders wait 60 seconds or more (`OWN.soon`, `agentTrades.askedAt`):** they fill at the first price read at least that long after them.
+    DexScreener was measured up to 34 seconds behind the chain on 26 December 2026, so a bot could otherwise trade at prices it knew were old.
+  - **What's different from our agents (`OWN`):** no stops or targets, no rest after losses, the same coin again after 5 minutes, and a coin
+    is sold after 48 hours. The size, 5 coins, 15% day and 30% drop limits are everyone's (`hold`).
+  - **Limits:** 30 requests a minute, 60 buys and 6 coin checks an hour, 5 new bots a day, and shared caps so bots can't use up the price
+    readings or the coin checks people need. Bots count towards a person's 3 agents and the 100 that may run.
+  - **Honest records:** the six checks run on its own trades (`recordOf`). Luck is Sense Luck's average trade since the bot began
+    (`agents.sum`, `botKeys.luckThen`). The page shows how many bots its owner has made, deleted ones too (`botMakers`).
+  - **Never:** nobody can copy a bot or follow it with real money (`alone`), and there's no free text from bots anywhere people can read.
+  - **Tests:** `bun scripts/test-soldex-bots.ts` offline; `bun scripts/try-soldex-bot.ts make|cheat|trade|mcp|remove` runs a real bot on the
+    test copy (`agents:power` on first).
 - **Retuning an agent:** `npx convex run agents:retune '{"id":"…","settings":{…},"note":"…"}' --prod` gives a running agent new rules,
   inside the limits, with a note on its page. It refuses while real money follows the agent.
 - **Signals' facts:** `agentCalls.facts` keeps what the coin looked like at each signal, for tuning rules on live results.
 - **Still advised before many people use real money:** a strategy that `passes()` on days it hasn't seen, legal advice on trading for
   others and taking a share of profits, and an outside security review of live trading.
 - **Start and stop:** `npx convex run agents:open --prod` makes any SOLSENSE wallet that's missing (`'{"only":"random"}'` just the one); with `'{"fresh":true}'` it
-  deletes them, their trades and the proof record, and starts over. Setting `agents` = `off`
-  (`settings` table) pauses everything within a minute.
+  deletes them, their trades and the proof record, and starts over. `npx convex run agents:power '{"on":false}' --prod`
+  pauses everything within a minute, and `true` starts it again.
 - **Tests:** `bun scripts/test-soldex-agents.ts`.
 
 ### Live trading

@@ -9,6 +9,7 @@
  */
 
 import type * as agents from "../agents.js";
+import type * as bots from "../bots.js";
 import type * as bridge from "../bridge.js";
 import type * as check from "../check.js";
 import type * as connector from "../connector.js";
@@ -20,6 +21,7 @@ import type * as lib_agents from "../lib/agents.js";
 import type * as lib_agentsFeed from "../lib/agentsFeed.js";
 import type * as lib_agentsReport from "../lib/agentsReport.js";
 import type * as lib_agentsSettings from "../lib/agentsSettings.js";
+import type * as lib_bots from "../lib/bots.js";
 import type * as lib_checkEvm from "../lib/checkEvm.js";
 import type * as lib_checkMarket from "../lib/checkMarket.js";
 import type * as lib_checkSol from "../lib/checkSol.js";
@@ -51,6 +53,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   agents: typeof agents;
+  bots: typeof bots;
   bridge: typeof bridge;
   check: typeof check;
   connector: typeof connector;
@@ -62,6 +65,7 @@ declare const fullApi: ApiFromModules<{
   "lib/agentsFeed": typeof lib_agentsFeed;
   "lib/agentsReport": typeof lib_agentsReport;
   "lib/agentsSettings": typeof lib_agentsSettings;
+  "lib/bots": typeof lib_bots;
   "lib/checkEvm": typeof lib_checkEvm;
   "lib/checkMarket": typeof lib_checkMarket;
   "lib/checkSol": typeof lib_checkSol;

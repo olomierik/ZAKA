@@ -7,6 +7,7 @@ import { internal } from './_generated/api'
 import type { Doc } from './_generated/dataModel'
 import { httpAction, internalMutation, internalQuery, mutation, query, type MutationCtx } from './_generated/server'
 import { agentsOf, alter, detail, make } from './agents'
+import { botServer, walletOf } from './bots'
 import { END_WORDS, marks, PER_PERSON, RULES, STRATEGIES, STRATEGY_NAMES, type Plan, type Settings } from './lib/agents'
 import { DEFAULTS, RECORD, TESTED_ON } from './lib/agentsSettings'
 import { BIGGEST, CHANGES, fingerprint, INFO, INSTRUCTIONS, mayCall, PER_MINUTE, readWish, rulesOf, SECRET, tame, TOOLS, trust, wished, type Wish } from './lib/connector'
@@ -129,7 +130,7 @@ const READING: Record<string, Reader> = {
     const all = await agentsOf(ctx, owner)
     return say({ note: all.length ? PRETEND : 'This person has no agents yet. make_agent makes one.', room_for_more: PER_PERSON - all.length, agents: all.map(a => ({ name: a.name, strategy: a.settings.strategy, state: a.running ? 'running' : a.stopped ? `stopped: ${a.stopped}` : 'stopped', result_percent: one(a.gain ?? (a.worth / (a.start ?? a.worth) - 1) * 100, 2), finished_trades: a.trades, winning_trades: a.won, page: pageOf(a) })) })
   },
-  check_agent: async (ctx, owner, w) => { const a = await find(ctx, owner, w); return 'text' in a ? a : say({ note: PRETEND, ...(await shown(ctx, a)) }) },
+  check_agent: async (ctx, owner, w) => { const a = await find(ctx, owner, w); return 'text' in a ? a : a.settings.strategy === 'own' ? say({ ...(await walletOf(ctx, a)), note: `${PRETEND} This one is the person’s own bot: it picks its coins itself, with a key of its own.` }) : say({ note: PRETEND, ...(await shown(ctx, a)) }) },
   see_tournament: async (ctx, owner) => {
     const t = await ctx.db.query('tournaments').withIndex('by_from').order('desc').first()
     if (!t) return say({ note: 'The first tournament hasn’t started.' })
@@ -162,6 +163,7 @@ const CHANGING: Record<string, Changer> = {
     return { ...say({ note: `${a.name} is made and running, with ${w.usd ?? 10} pretend dollars. It looks at coins once a minute and may wait hours for one that fits.`, name: a.name, page: pageOf(a), strategy: a.settings.strategy, rules: rulesOf(a.settings), learns_by_itself: a.learns }), did: `Made ${a.name}` }
   },
   change_agent: mayChange(async (ctx, a, w) => {
+    if (a.settings.strategy === 'own') return no(`${a.name} is the person’s own bot, so it has no rules here to change. It can be stopped and started.`)
     const next = wished(w, a.settings), before = rulesOf(a.settings), after = rulesOf(next)
     const changed = Object.keys(after).filter(k => before[k] !== after[k]), plan = next.strategy !== a.settings.strategy, learns = w.learns !== undefined && w.learns !== a.learns
     if (!changed.length && !plan && !learns) return say({ note: `Nothing to change: ${a.name} already works like that.`, strategy: a.settings.strategy, rules: before, learns_by_itself: a.learns })
@@ -184,13 +186,15 @@ export const receive = httpAction(async (ctx, request) => {
   const secret = new URL(request.url).searchParams.get('key') ?? ''
   const gone = () => reply(problem(404, -32001, `This SOLSENSE link is switched off, or isn’t complete. Make a new one at ${SITE}/agents/connect`))
   const hash = SECRET.test(secret) ? await fingerprint(secret) : ''
-  if (!hash || !(await ctx.runQuery(internal.connector.isOn, { hash }))) return gone()
+  // A person's link to their agents, or one bot's key to its own wallet.
+  const bot = !!hash && !(await ctx.runQuery(internal.connector.isOn, { hash }))
+  if (!hash || (bot && !(await ctx.runQuery(internal.bots.isBot, { hash })))) return gone()
   if (Number(request.headers.get('content-length') ?? 0) > BIGGEST) return reply(problem(413, -32600, 'That message is too long'))
   const raw = await request.text()
   if (raw.length > BIGGEST) return reply(problem(413, -32600, 'That message is too long'))
   let message: unknown
   try { message = JSON.parse(raw) } catch { return reply(problem(400, -32700, 'That isn’t JSON')) }
-  return reply(await answer(message, name => request.headers.get(name), {
+  return reply(await answer(message, name => request.headers.get(name), bot ? botServer(ctx, hash) : {
     info: INFO, instructions: INSTRUCTIONS, tools: TOOLS,
     call: async (tool, args) => {
       try { return (await ctx.runMutation(internal.connector.use, { hash, tool, args })) ?? no(`This link was just switched off. Make a new one at ${SITE}/agents/connect`) }

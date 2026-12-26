@@ -72,6 +72,7 @@ export function Connect() {
           <li>Go LIVE, or change an agent that real money follows</li>
           <li>Delete an agent, or enter it in the tournament</li>
         </ul>
+        <p>Want it to pick the coins itself? <Link to="/agents/bots">Give it a bot’s wallet instead</Link>.</p>
         <p className="fine">Your AI can get things wrong, and none of our strategies is proven to make money. What you type goes to the company that runs your AI, along with your agents’ results when it asks for them.</p>
       </section>
     </main>

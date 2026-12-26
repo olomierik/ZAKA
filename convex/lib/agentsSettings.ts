@@ -11,6 +11,8 @@ export const DEFAULTS: Record<Strategy, Settings> = {
   scalp: { strategy: 'scalp', take: 15, stop: 25, trail: 0, hold: 180, minScore: SCALP.good, size: 20, maxOpen: 4 },
   // Pure luck gets middling exits and the same size and limits. The fairer test is in agentProof: random coins sold by each strategy's own rules.
   random: { strategy: 'random', take: 10, stop: 25, trail: 0, hold: 60, minScore: 40, size: 20, maxOpen: 4 },
+  // A bot from outside sells when it says so. Only the size and the number of coins are read, as the most it may do.
+  own: { strategy: 'own', take: 200, stop: 40, trail: 0, hold: 180, minScore: 40, size: 30, maxOpen: 5 },
 }
 
 /** Trades, percent won, percent a trade after costs, and profit factor. None passes (PASS in agents.ts). Dip rebound's gain is

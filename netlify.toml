@@ -52,6 +52,13 @@
   status = 200
   force = true
 
+# People's own trading bots trade pretend money here (convex/bots.ts). Their key travels in a header, which Netlify passes on.
+[[redirects]]
+  from = "/bot/*"
+  to = "https://valiant-dodo-986.convex.site/bot/:splat"
+  status = 200
+  force = true
+
 # The old app's API paths, and code files from an old build: a plain 404, not the app's HTML.
 [[redirects]]
   from = "/api/*"

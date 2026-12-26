@@ -2,11 +2,11 @@
 // did in the last minute; nothing is staged.
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { ArrowRight, Check, Dices, Trophy } from 'lucide-react'
+import { ArrowRight, Check, Dices, Plug, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
-import { FEW, LIMITS, PASS, PROFIT_FEE, STARTS, STRATEGIES, STRATEGY_NAMES, type Plan, type Settings } from '../../../convex/lib/agents'
+import { alone, FEW, LIMITS, PASS, PROFIT_FEE, STARTS, STRATEGIES, STRATEGY_NAMES, type Plan, type Settings, type Strategy } from '../../../convex/lib/agents'
 import { MOOD_WORDS } from '../../../convex/lib/agentsReport'
 import { DEFAULTS, MOOD_TEST, RECORD, SLOW, TESTED_ON } from '../../../convex/lib/agentsSettings'
 import { AgentLines, LINE_COLORS } from '../components/AgentLines'
@@ -49,6 +49,7 @@ export function Agents() {
         </p>
       </header>
       {!live && <Invite />}
+      {!live && <Link className="invite" to="/agents/bots"><Plug size={20} aria-hidden /><span><b>Have your own bot?</b> Let it trade pretend money here and see if it beats luck.</span><em>Bring your bot<ArrowRight size={15} /></em></Link>}
       {live && <LiveRoom />}
       <Floor room={room ?? undefined} />
       <div className="agents-mid">
@@ -207,7 +208,7 @@ function Feed({ log, now }: { log?: Entry[]; now: number }) {
 
 export type Proofs = NonNullable<Board>['proofs'][number]
 /** What a strategy has shown on live prices, against what it must show before it's called proven. */
-export function Checks({ proof }: { proof: Proofs }) {
+export function Checks({ proof }: { proof: Pick<Proofs, 'checks'> }) {
   return (
     <ul className="checks">
       {proof.checks.map(c => <li key={c.what} className={c.ok ? 'ok' : ''}><i aria-hidden>{c.ok && <Check size={13} strokeWidth={3} />}</i><span>{c.what}</span><b>{c.now}</b><span className="sr">{c.ok ? 'passed' : 'not yet'}</span></li>)}
@@ -216,12 +217,13 @@ export function Checks({ proof }: { proof: Proofs }) {
 }
 
 /** The strategy's average trade beside a random coin's, under the same rules. */
-export function Versus({ proof: { strategy, marks: m, luck } }: { proof: Proofs }) {
+type Beside = { strategy: Strategy; marks: { trades: number; percent: number }; luck: { trades: number; percent: number } }
+export function Versus({ proof: { strategy, marks: m, luck }, name = STRATEGY_NAMES[strategy] }: { proof: Beside; name?: string }) {
   if (!m.trades || !luck.trades) return <p className="versus">Against luck: not enough finished trades yet.</p>
   const few = Math.min(m.trades, luck.trades) < PASS.trades, count = (n: number) => `${n} trade${n === 1 ? '' : 's'}`
   return (
     <p className="versus">
-      <span>{STRATEGY_NAMES[strategy]} <Change n={m.percent} /> <small>{count(m.trades)}</small></span><span>Random coins <Change n={luck.percent} /> <small>{count(luck.trades)}</small></span>
+      <span>{name} <Change n={m.percent} /> <small>{count(m.trades)}</small></span><span>Random coins <Change n={luck.percent} /> <small>{count(luck.trades)}</small></span>
       <b>{few ? 'Too few trades to call it.' : m.percent <= luck.percent ? 'No better than luck so far.' : m.percent > 0 ? 'It beats luck so far.' : 'It loses less than luck, but it still loses.'}</b>
     </p>
   )
@@ -295,7 +297,7 @@ function Ranking({ board, live, now }: { board?: Board; live: boolean; now: numb
             <tr key={a.id}><td>{i + 1}</td><th scope="row"><Link to={`/agents/${a.id}`}><Face n={a.face} size={30} />{a.name}{a.house && <small>SOLSENSE</small>}{!a.running && <small>Stopped</small>}</Link></th>
               <td>{STRATEGY_NAMES[a.strategy]}</td><td><Change n={a.gain} /></td><td>{a.trades}</td><td>{a.trades ? `${Math.round((a.won / a.trades) * 100)}%` : '–'}</td>
               <td>{a.running ? age(a.createdAt, now) : '–'}</td><td>{a.version}</td>
-              <td>{a.strategy === 'random' ? '–' : a.copiers}</td><td>{a.running && a.strategy !== 'random' && (live ? <Link className="btn small" to={`/agents/${a.id}#live`} aria-label={`Go live with ${a.name}`}>Go LIVE</Link> : <Link className="btn small" to={`/agents/${a.id}#copy`} aria-label={`Copy ${a.name}`}>Copy</Link>)}</td></tr>
+              <td>{alone(a.strategy) ? '–' : a.copiers}</td><td>{a.running && !alone(a.strategy) && (live ? <Link className="btn small" to={`/agents/${a.id}#live`} aria-label={`Go live with ${a.name}`}>Go LIVE</Link> : <Link className="btn small" to={`/agents/${a.id}#copy`} aria-label={`Copy ${a.name}`}>Copy</Link>)}</td></tr>
           ))}</tbody>
         </table></div>
       )}

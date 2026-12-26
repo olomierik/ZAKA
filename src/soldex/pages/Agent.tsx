@@ -6,8 +6,9 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
-import { END_WORDS, FAIR, FEW, RULES, STRATEGY_NAMES, type Settings } from '../../../convex/lib/agents'
+import { END_WORDS, FAIR, FEW, LIMITS, OWN, RULES, STRATEGY_NAMES, type Settings } from '../../../convex/lib/agents'
 import { AgentLines, LINE_COLORS } from '../components/AgentLines'
+import { NewKey } from '../components/BotKey'
 import { Face } from '../components/AgentFace'
 import { Change, Icon } from '../components/Bits'
 import { CopyAgent } from '../components/CopyAgent'
@@ -32,20 +33,20 @@ export function Agent() {
   useTitle(a ? `${a.name} | SOLSENSE agents` : 'Agent | SOLSENSE')
   if (a === undefined) return <main className="coin coin-wait" role="status" aria-label="Loading the agent"><span /><span /></main>
   if (a === null) return <main className="empty"><h1>This agent isn’t here</h1><p>Its owner may have deleted it.</p><Link className="btn primary" to="/agents">See the agents</Link></main>
-  const s = a.settings, proof = board?.proofs.find(p => p.strategy === a.strategy)
+  const s = a.settings, own = a.strategy === 'own', plan = a.strategy === 'random' || a.strategy === 'own' ? null : a.strategy, proof = board?.proofs.find(p => p.strategy === a.strategy)
   return (
     <main className="agent">
       <header>
         <Face n={a.face} size={104} busy={a.running} />
         <div>
           <h1>{a.name}</h1>
-          <p>{STRATEGY_NAMES[a.strategy]}, {a.running ? `trading for ${age(a.createdAt, now)}` : a.stopped ?? 'stopped'}. {a.strategy === 'random' ? 'It buys coins at random, so you can see what luck alone would do.' : 'These numbers are its simulation.'}</p>
+          <p>{STRATEGY_NAMES[a.strategy]}, {a.running ? `trading for ${age(a.createdAt, now)}` : a.stopped ?? 'stopped'}. {own ? <>Its owner’s own program picks the coins and says when to sell. It’s pretend money at real prices. <Link className="link" to="/agents/bots">Bring your own bot</Link></> : a.strategy === 'random' ? 'It buys coins at random, so you can see what luck alone would do.' : 'These numbers are its simulation.'}</p>
         </div>
         <dl>
           <div><dt>Wallet</dt><dd>{a.worth.toFixed(3)} SOL{a.solUsd > 0 && <small> ${(a.worth * a.solUsd).toFixed(2)}</small>}</dd></div>
           <div><dt>Result</dt><dd><Change n={a.gain} /></dd></div>
           <div><dt>Trades won</dt><dd>{a.won} of {a.count}</dd></div>
-          {a.strategy !== 'random' && <div><dt>Copies</dt><dd>{a.copiers}{a.lives > 0 && <small> {a.lives} live</small>}</dd></div>}
+          {plan && <div><dt>Copies</dt><dd>{a.copiers}{a.lives > 0 && <small> {a.lives} live</small>}</dd></div>}
           <div><dt>Fees to SOLSENSE</dt><dd>{a.fees.toFixed(4)} SOL</dd></div>
         </dl>
       </header>
@@ -53,15 +54,16 @@ export function Agent() {
       <Today a={a} now={now} />
       <Trust a={a} now={now} />
       <Looking a={a} now={now} />
-      {a.strategy !== 'random' && <div className="money" ref={box}>
+      {a.bot && <OwnBot a={a} bot={a.bot} now={now} />}
+      {plan && <div className="money" ref={box}>
         <MoneySwitch value={money} onChange={setMoney} />
-        {money === 'live' ? <LivePanel id={a.id} name={a.name} strategy={a.strategy} size={s.size} running={a.running} solUsd={a.solUsd} now={now} />
+        {money === 'live' ? <LivePanel id={a.id} name={a.name} strategy={plan} size={s.size} running={a.running} solUsd={a.solUsd} now={now} />
           : a.mine ? <p className="note">{a.name} is trading pretend money at real prices. Press LIVE to have it trade real SOL from your own trading wallet.</p>
           : <CopyAgent id={a.id} name={a.name} running={a.running} copiers={a.copiers} solUsd={a.solUsd} now={now} />}
       </div>}
       {proof && <Record proof={proof} />}
       {a.mine && <Compete id={a.id} name={a.name} running={a.running} />}
-      {a.mine && <Controls id={a.id} running={a.running} learns={a.learns} settings={s} />}
+      {a.mine && <Controls id={a.id} running={a.running} learns={a.learns} settings={s} own={own} />}
       <div className="agent-cols">
         <section>
           <h2>Trades</h2>
@@ -69,13 +71,20 @@ export function Agent() {
             <ol className="agent-trades">{a.trades.map(t => (
               <li key={t.id}>
                 <Link to={`/token/${t.mint}`}><Icon src={t.icon} symbol={t.symbol} size={28} /><b>{t.symbol}</b></Link>
-                <p>{t.why} <small>{a.strategy === 'random' ? '' : `Score ${t.score}. `}{t.sol.toFixed(3)} SOL, {age(t.at, now)} ago.</small></p>
+                <p>{t.why} <small>{plan ? `Score ${t.score}. ` : ''}{t.sol.toFixed(3)} SOL, {age(t.at, now)} ago.</small></p>
                 <div>{t.state === 'closed' ? <><Change n={t.percent ?? 0} /><small>It {END_WORDS[t.ended ?? 'time']}</small></> : t.now === undefined ? <small>Buying</small> : <><Change n={t.now} /><small>{t.state === 'selling' ? 'Selling' : 'Holding'}</small></>}</div>
               </li>
             ))}</ol>
-          ) : <p className="note">{a.strategy === 'random' ? 'No trades yet. It buys a random coin whenever a strategy gives a signal.' : `No trades yet. It waits for a coin that scores ${s.minScore} or more.`}</p>}
+          ) : <p className="note">{own ? 'No trades yet. Its bot hasn’t bought anything.' : a.strategy === 'random' ? 'No trades yet. It buys a random coin whenever a strategy gives a signal.' : `No trades yet. It waits for a coin that scores ${s.minScore} or more.`}</p>}
         </section>
-        <section>
+        {own ? <section>
+          <h2>Its limits</h2>
+          <dl className="facts">
+            <div><dt>Most in one trade</dt><dd>{LIMITS.size[1]}%</dd></div><div><dt>Coins at once</dt><dd>{LIMITS.maxOpen[1]}</dd></div><div><dt>No buying after losing in a day</dt><dd>{LIMITS.dayLoss}%</dd></div>
+            <div><dt>Stops when under its best by</dt><dd>{LIMITS.drop}%</dd></div><div><dt>Holds a coin at most</dt><dd>{OWN.hold / 60} hours</dd></div>
+          </dl>
+          <p className="fine">How it picks coins is its owner’s secret. These limits hold for every bot.</p>
+        </section> : <section>
           <h2>Its rules</h2>
           <dl className="facts">
             <div><dt>Money in each trade</dt><dd>{s.size}%</dd></div><div><dt>Takes profit at</dt><dd>{s.take}%</dd></div><div><dt>Cuts losses at</dt><dd>{s.stop}%</dd></div>
@@ -84,7 +93,7 @@ export function Agent() {
           <h2>What it learned</h2>
           {a.notes.length ? <ul className="agent-notes">{a.notes.map(n => <li key={n.at}>{n.text}<small>{age(n.at, now)} ago</small></li>)}</ul>
             : <p className="fine">{a.learns ? 'Nothing yet. It needs about 60 finished signals before it changes anything.' : 'It asks before it changes anything.'}</p>}
-        </section>
+        </section>}
       </div>
     </main>
   )
@@ -123,7 +132,7 @@ function Today({ a, now }: { a: NonNullable<FunctionReturnType<typeof api.agents
       <ul>{r.lines.map(l => <li key={l}>{l}</li>)}</ul>
       {r.before && <p>Yesterday: {signed(r.before.percent)}, with {r.before.trades ? `${r.before.won} of ${r.before.trades} trades won` : 'no finished trades'}.</p>}
       {r.wrong && <><h3>What its losses had in common</h3><p>{r.wrong}</p></>}
-      {a.mine && a.strategy !== 'random' && (r.idea ? (
+      {a.mine && a.strategy !== 'random' && a.strategy !== 'own' && (r.idea ? (
         <div className="today-idea">
           <h3>Do you want this change?</h3>
           <p>{r.idea.note}.</p>
@@ -151,7 +160,7 @@ function Trust({ a, now }: { a: NonNullable<FunctionReturnType<typeof api.agents
       <dl>
         <div><dt>{a.running ? 'Running for' : 'Made'}</dt><dd>{a.running ? age(a.createdAt, now) : `${age(a.createdAt, now)} ago`}</dd></div>
         <div><dt>Finished trades</dt><dd>{n}</dd></div>
-        <div><dt>Versions tried</dt><dd>{a.version}</dd></div>
+        {a.bot ? <div><dt>Bots its owner has made</dt><dd>{a.bot.nth}</dd></div> : <div><dt>Versions tried</dt><dd>{a.version}</dd></div>}
         <div><dt>Most losses in a row</dt><dd>{a.worst}</dd></div>
         {a.streak && <div><dt>Losses in a row to expect</dt><dd>{a.streak.losses}</dd></div>}
       </dl>
@@ -163,7 +172,7 @@ function Trust({ a, now }: { a: NonNullable<FunctionReturnType<typeof api.agents
 /** Why it is or isn't buying: its own limits first, then where the market's coins drop out of its rules. */
 function Looking({ a, now }: { a: NonNullable<FunctionReturnType<typeof api.agents.one>>; now: number }) {
   const l = a.looking
-  if (!l || !a.running) return null
+  if (!l || !a.running || a.strategy === 'own') return null
   const rules = a.strategy === 'random' ? [] : RULES[a.strategy], fit = l.fit, need = a.settings.minScore, last = fit?.last
   const left = l.rested ? Math.ceil((l.rested - now) / 60_000) : 0
   const say = now - l.at > 180_000 ? 'Prices aren’t arriving right now, so nothing is bought.'
@@ -188,6 +197,26 @@ function Looking({ a, now }: { a: NonNullable<FunctionReturnType<typeof api.agen
   )
 }
 
+/** An outside bot's record against luck and the six checks and, for its owner, whether its program is getting through. */
+function OwnBot({ a, bot, now }: { a: NonNullable<FunctionReturnType<typeof api.agents.one>>; bot: NonNullable<NonNullable<FunctionReturnType<typeof api.agents.one>>['bot']>; now: number }) {
+  const left = bot.checks.filter(c => !c.ok).length
+  return (
+    <section className="own-bot" aria-labelledby="own-bot">
+      <h2 id="own-bot">Does it beat luck?</h2>
+      <Versus proof={{ strategy: 'own', marks: bot, luck: bot.luck }} name="Each of its trades" />
+      <p className="fine">Random coins are the ones Sense Luck has bought since this bot began, with the same costs.</p>
+      <h3>{left ? `${bot.checks.length - left} of ${bot.checks.length} checks passed` : 'Every check passed'}</h3>
+      <Checks proof={bot} />
+      {a.mine && <>
+        <h3>Your program</h3>
+        <p>{bot.usedAt ? `It last got in touch ${age(bot.usedAt, now)} ago.` : 'It hasn’t got in touch yet.'} <Link className="link" to="/agents/bots">How to connect it</Link></p>
+        {bot.skipped.length > 0 && <><h3>Orders that didn’t fill</h3><ul className="agent-notes">{bot.skipped.map(s => <li key={s.at + s.mint}>{s.symbol}: {s.why}<small>{age(s.at, now)} ago</small></li>)}</ul></>}
+        <NewKey id={a.id} />
+      </>}
+    </section>
+  )
+}
+
 /** What the strategy has shown so far, for anyone thinking of using real money. */
 function Record({ proof }: { proof: Proofs }) {
   const left = proof.checks.filter(c => !c.ok).length
@@ -201,7 +230,7 @@ function Record({ proof }: { proof: Proofs }) {
   )
 }
 
-function Controls({ id, running, learns, settings }: { id: Id<'agents'>; running: boolean; learns: boolean; settings: Settings }) {
+function Controls({ id, running, learns, settings, own }: { id: Id<'agents'>; running: boolean; learns: boolean; settings: Settings; own: boolean }) {
   const change = useMutation(api.agents.change), remove = useMutation(api.agents.remove), go = useNavigate()
   const [draft, setDraft] = useState<Settings | null>(null)
   const [sure, setSure] = useState(false)
@@ -211,8 +240,8 @@ function Controls({ id, running, learns, settings }: { id: Id<'agents'>; running
     <section className="agent-controls" aria-label="Your agent">
       <div className="row">
         <button className="btn small" onClick={() => act(() => change({ id, running: !running }))}>{running ? 'Stop trading' : 'Start trading'}</button>
-        <button className="btn small" aria-expanded={!!draft} onClick={() => setDraft(d => (d ? null : settings))}>{draft ? 'Keep the old rules' : 'Change its rules'}</button>
-        <button className="btn small" aria-pressed={learns} onClick={() => act(() => change({ id, learns: !learns }))}>{learns ? 'Learns by itself' : 'Asks before it learns'}</button>
+        {!own && <button className="btn small" aria-expanded={!!draft} onClick={() => setDraft(d => (d ? null : settings))}>{draft ? 'Keep the old rules' : 'Change its rules'}</button>}
+        {!own && <button className="btn small" aria-pressed={learns} onClick={() => act(() => change({ id, learns: !learns }))}>{learns ? 'Learns by itself' : 'Asks before it learns'}</button>}
         <button className="btn small" onClick={() => (sure ? act(async () => { await remove({ id }); go('/agents') }) : setSure(true))} onBlur={() => setSure(false)}>{sure ? 'Delete it and its trades?' : 'Delete'}</button>
       </div>
       {draft && <><Knobs value={draft} onChange={setDraft} /><button className="btn primary small" onClick={() => act(async () => { await change({ id, settings: draft }); setDraft(null) })}>Save rules</button></>}
