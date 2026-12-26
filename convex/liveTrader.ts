@@ -47,7 +47,7 @@ async function privy<T>(method: 'GET' | 'POST', path: string, body?: unknown, si
 }
 
 /** Has Privy sign with someone's trading wallet, under that wallet's rules. */
-async function signAt(walletId: string, wallet: string, tx: VersionedTransaction): Promise<{ bytes: string; signature: string }> {
+export async function signAt(walletId: string, wallet: string, tx: VersionedTransaction): Promise<{ bytes: string; signature: string }> {
   const r = await privy<{ data: { signed_transaction: string } }>('POST', `/v1/wallets/${walletId}/rpc`, { method: 'signTransaction', params: { transaction: Buffer.from(tx.serialize()).toString('base64'), encoding: 'base64' } }, true)
   const back = VersionedTransaction.deserialize(fromBase64(r.data.signed_transaction)), signature = back.signatures[0]
   if (Buffer.compare(back.message.serialize(), tx.message.serialize()) !== 0) throw new Error('Privy signed something else')
@@ -57,7 +57,7 @@ async function signAt(walletId: string, wallet: string, tx: VersionedTransaction
 
 // ── Solana ───────────────────────────────────────────────────────────
 
-const accountsOf = async (addresses: string[]) => (await solana<{ value: (Account | null)[] }>('getMultipleAccounts', [addresses, { encoding: 'base64', commitment: 'confirmed' }])).value
+export const accountsOf = async (addresses: string[]) => (await solana<{ value: (Account | null)[] }>('getMultipleAccounts', [addresses, { encoding: 'base64', commitment: 'confirmed' }])).value
 const key = (s: string) => new PublicKey(s)
 const u8 = (...bytes: number[]) => Buffer.from(bytes)
 const blockhash = async () => (await solana<{ value: { blockhash: string; lastValidBlockHeight: number } }>('getLatestBlockhash', [{ commitment: 'confirmed' }])).value
@@ -65,7 +65,7 @@ const packed = (wallet: string, hash: string, instructions: TransactionInstructi
 
 type Status = { value: ({ err: unknown; confirmationStatus?: string } | null)[] }
 /** What became of a signed transaction. `gone` is only said when Solana never saw it and never can. */
-async function outcome(signature: string, until: number, tries: number): Promise<{ tx: Landed } | 'gone' | 'waiting'> {
+export async function outcome(signature: string, until: number, tries: number): Promise<{ tx: Landed } | 'gone' | 'waiting'> {
   for (let i = 0; i < tries; i++) {
     if (i) await pause(1_500)
     const tx = await solana<Landed | null>('getTransaction', [signature, { encoding: 'json', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }]).catch(() => null)
@@ -79,7 +79,7 @@ async function outcome(signature: string, until: number, tries: number): Promise
 // ── Jupiter ──────────────────────────────────────────────────────────
 
 const jupiterKey = () => process.env.JUPITER_API_KEY?.trim()
-const ask: typeof fetch = ((url: string, init?: RequestInit) => fetch(url, { ...init, headers: { ...(init?.headers as Record<string, string>), ...(jupiterKey() ? { 'x-api-key': jupiterKey()! } : {}) } })) as typeof fetch
+export const ask: typeof fetch = ((url: string, init?: RequestInit) => fetch(url, { ...init, headers: { ...(init?.headers as Record<string, string>), ...(jupiterKey() ? { 'x-api-key': jupiterKey()! } : {}) } })) as typeof fetch
 let free = 0
 /** One quote at a time, as fast as Jupiter allows. */
 async function turnForQuote() {
@@ -89,7 +89,7 @@ async function turnForQuote() {
 }
 
 /** A swap ready to sign: from Jupiter, checked, and tried out on Solana. Throws in words when it isn't right. */
-async function swapFor(a: Ask & { taker: string }) {
+export async function swapFor(a: Ask & { taker: string }) {
   await turnForQuote()
   const q = new URLSearchParams({
     inputMint: a.inputMint, outputMint: a.outputMint, amount: a.amount.toString(), swapMode: 'ExactIn', taker: a.taker, slippageBps: String(a.slippageBps),
@@ -211,7 +211,7 @@ export const work = internalAction({
 // ── Setting up a trading wallet ──────────────────────────────────────
 
 type Linked = { type: string; address?: string; id?: string | null; chain_type?: string; wallet_client_type?: string; wallet_index?: number }
-async function me(ctx: ActionCtx) {
+export async function me(ctx: ActionCtx) {
   const user = await ctx.auth.getUserIdentity()
   if (!user) throw new Error('Sign in first')
   return { owner: user.tokenIdentifier, did: user.subject }

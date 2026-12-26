@@ -1,5 +1,6 @@
 // A person's own simulation: the seven agents, trading their pretend amount in the markets they pick. The server works on it
-// day and night (convex/desk.ts). Nothing here can touch a wallet: LIVE only says what has to happen first.
+// day and night (convex/desk.ts). LIVE (components/CoinLive.tsx) shows only to those it's open to; everyone else sees what has
+// to happen first.
 import { useMutation, useQuery } from 'convex/react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -7,6 +8,7 @@ import { api } from '../../../convex/_generated/api'
 import { asOf, DAY, proofGate, runDays, scoreOf, type DayDesk } from '../../core'
 import type { MarketKind, Quote } from '../../core/types'
 import { EquityChart, PaperBook } from '../components/PaperBook'
+import { CoinLive } from '../components/CoinLive'
 import { MoneySwitch } from '../components/Live'
 import { signIn, useAccount } from '../lib/account'
 import { loadForex, loadMajors, loadStocks } from '../lib/deskFeeds'
@@ -148,7 +150,8 @@ function LastYear({ plan }: { plan: Plan }) {
 type Sim = NonNullable<ReturnType<typeof useQuery<typeof api.desk.mine>>>
 export function Running({ sim, onAgain }: { sim: Sim; onAgain: () => void }) {
   const rest = useMutation(api.desk.rest), days = useDays(), now = useQuery(api.desk.prices, {})
-  const [money, setMoney] = useState<'sim' | 'live'>('sim')
+  const [money, setMoney] = useState<'sim' | 'live'>(() => (new URLSearchParams(window.location.search).has('live') ? 'live' : 'sim'))
+  const coins = useQuery(api.coins.mine, {}), live = !!coins && (coins.open || !!coins.live || !!coins.purse?.ready)
   const desk: DayDesk = useMemo(() => asOf(sim.state, now?.prices ?? {}), [sim.state, now])
   const s = scoreOf(desk), gain = (desk.book.equity / sim.start - 1) * 100
   const traded = desk.fills.length > 0
@@ -156,12 +159,12 @@ export function Running({ sim, onAgain }: { sim: Sim; onAgain: () => void }) {
     <main className="sim">
       <header className="desk-head sim-top">
         <div>
-          <h1>My simulation</h1>
-          <p>{sim.resting ? 'You’ve paused buying. What it holds is still sold when it’s due.' : 'The seven agents are looking after this. They keep going with the page closed.'}</p>
+          <h1>{money === 'live' ? 'LIVE' : 'My simulation'}</h1>
+          <p>{money === 'live' ? 'Real money, in your own wallet. Your simulation carries on beside it.' : sim.resting ? 'You’ve paused buying. What it holds is still sold when it’s due.' : 'The seven agents are looking after this. They keep going with the page closed.'}</p>
         </div>
         <MoneySwitch value={money} onChange={setMoney} />
       </header>
-      {money === 'live' ? <NotYet onBack={() => setMoney('sim')} /> : (
+      {money === 'live' ? (coins === undefined ? <p className="note" role="status">Opening LIVE…</p> : live ? <CoinLive /> : <NotYet onBack={() => setMoney('sim')} />) : (
         <div className="sim-body">
           <dl className="sim-stats">
             <div><dt>Worth now</dt><dd>{dollars(desk.book.equity)}</dd></div>

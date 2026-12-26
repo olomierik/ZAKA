@@ -3,8 +3,11 @@
 // minute with its owner's key, says how the account stands, and is told what to do.
 //
 // A buy is written down as sent before the robot hears of it, and is handed out once. If the answer is lost, the trade is
-// missed, never bought twice. A sale is asked for until the position is gone. Demo accounts only: the robot and this file
-// both refuse anything else.
+// missed, never bought twice. A sale is asked for until the position is gone.
+//
+// Demo accounts, unless its owner set the robot up for a real one. That needs real money to be open to them (real.ts),
+// their yes here with a loss limit, and their yes in MT5: RealMoney, the most the agents may hold there. The robot and this
+// file each hold them to it.
 //
 // Shut until it's opened: npx convex run robot:open '{"to":"on"}' for everyone, one account's tokenIdentifier for that
 // person alone, or "off", which also stops every new buy. What's held is still sold.
@@ -16,8 +19,9 @@ import { httpAction, internalMutation, mutation, query, type MutationCtx, type Q
 import { bearer } from './lib/bots'
 import { daysLeft, SOON_DAYS } from './lib/plan'
 import { fingerprint } from './lib/connector'
-import { accountProblem, LATE, least, LONGEST, lotsFor, masked, near, OLDEST, pickSymbol, readHello, refusal, tagOf, unitUsd, type Follow } from './lib/robot'
+import { accountProblem, kindProblem, LATE, least, LONGEST, lotsFor, masked, near, OLDEST, pickSymbol, readHello, refusal, pastLimit, STOPS, tagOf, unitUsd, workingMoney, type Follow } from './lib/robot'
 import { standing } from './plan'
+import { realOpen } from './real'
 
 const MIN = 60_000, DAY = 86_400_000, HASH = /^[0-9a-f]{64}$/
 /** Seconds between calls, and when there's something to do. */
@@ -64,11 +68,11 @@ export const mine = query({
   handler: async ctx => {
     const owner = (await ctx.auth.getUserIdentity())?.tokenIdentifier ?? null, can = await openTo(ctx, owner), row = owner ? await rowOf(ctx, owner) : null
     // Someone whose robot is running keeps seeing it, even if new ones are shut.
-    if (!row?.hash) return { open: can, robot: null, orders: [] }
+    if (!row?.hash) return { open: can, real: can && await realOpen(ctx, 'mt5', owner), robot: null, orders: [] }
     const orders = await ctx.db.query('robotOrders').withIndex('by_robot', q => q.eq('robot', row._id)).order('desc').take(40)
-    const { problem, broker, login, balance, equity, markets, offered, resting, began, seen, made } = row
+    const { problem, broker, login, balance, equity, markets, offered, resting, began, seen, made, real, halted } = row
     return {
-      open: can, robot: { problem, broker, login, balance, equity, markets, offered, resting, began, seen, made },
+      open: can, real: can && await realOpen(ctx, 'mt5', owner), robot: { problem, broker, login, balance, equity, markets, offered, resting, began, seen, made, real, halted },
       orders: orders.filter(o => o._creationTime >= row.agreed).map(({ _id, symbol, market, units, state, price, pnl, profit, why, closed, _creationTime }) => ({ id: _id, symbol, market, units, state, price, pnl, profit, why, closed, made: _creationTime })),
     }
   },
@@ -81,16 +85,18 @@ async function keyProblem(ctx: MutationCtx, row: Doc<'robots'> | null, hash: str
   return keys.length >= KEYS ? { problem: 'That’s enough new keys for today. Come back tomorrow.' } : { keys: [...keys, Date.now()] }
 }
 export const start = mutation({
-  args: { hash: v.string(), markets: v.array(market), agreed: v.boolean() },
-  handler: async (ctx, { hash, markets, agreed }): Promise<{ problem: string | null }> => {
+  args: { hash: v.string(), markets: v.array(market), agreed: v.boolean(), /** Set for a real-money account: the loss limit, in %. */ stop: v.optional(v.number()) },
+  handler: async (ctx, { hash, markets, agreed, stop }): Promise<{ problem: string | null }> => {
     const owner = await need(ctx), row = await rowOf(ctx, owner), picked = MARKETS.filter(m => markets.includes(m))
     if (!await openTo(ctx, owner)) return { problem: 'The MT5 robot isn’t open yet.' }
     if (row?.hash) return { problem: 'You already have a robot. Remove it first.' }
-    if (!agreed) return { problem: 'Tick the box to let the agents trade on your demo account.' }
+    if (stop !== undefined && !await realOpen(ctx, 'mt5', owner)) return { problem: 'Real-money accounts aren’t open yet.' }
+    if (stop !== undefined && !(STOPS as readonly number[]).includes(stop)) return { problem: 'Pick a loss limit.' }
+    if (!agreed) return { problem: 'Tick the box to let the agents trade on your account.' }
     if (!picked.length) return { problem: 'Pick at least one market.' }
     const k = await keyProblem(ctx, row, hash)
     if ('problem' in k) return k
-    const doc = { owner, hash, markets: picked, resting: false, agreed: Date.now(), made: Date.now(), keys: k.keys, on: false, minute: 0, calls: 0 }
+    const doc = { owner, hash, markets: picked, resting: false, agreed: Date.now(), made: Date.now(), keys: k.keys, on: false, minute: 0, calls: 0, ...(stop === undefined ? {} : { real: { stop, limit: 0, made: 0 } }) }
     if (row) await ctx.db.replace(row._id, doc)
     else await ctx.db.insert('robots', doc)
     return { problem: null }
@@ -112,6 +118,26 @@ export const newKey = mutation({
 export const rest = mutation({
   args: { on: v.boolean() },
   handler: async (ctx, { on }) => { const row = await rowOf(ctx, await need(ctx)); if (row?.hash) await ctx.db.patch(row._id, { resting: on }) },
+})
+/** Sells everything the agents hold there, as soon as the robot calls, and buys nothing until `resume`. */
+export const quit = mutation({
+  args: {},
+  handler: async ctx => { const row = await rowOf(ctx, await need(ctx)); if (row?.hash) await halt(ctx, row, 'you') },
+})
+async function halt(ctx: MutationCtx, row: Doc<'robots'>, why: 'you' | 'loss') {
+  await ctx.db.patch(row._id, { halted: why })
+  for (const o of await pending(ctx, row._id)) await ctx.db.patch(o._id, o.state === 'ready' ? { state: 'missed', why: why === 'you' ? 'you’d stopped it' : 'the loss limit was reached', closed: Date.now() } : { sell: true, sellAt: undefined, ...(o.state === 'open' ? { state: 'selling' as const } : {}) })
+}
+/** Starts buying again after everything was sold. The loss limit counts from here. */
+export const resume = mutation({
+  args: {},
+  handler: async (ctx): Promise<{ problem: string | null }> => {
+    const row = await rowOf(ctx, await need(ctx))
+    if (!row?.hash || !row.halted) return { problem: null }
+    if ((await pending(ctx, row._id)).length) return { problem: 'The last trades are still being sold. Try again once they’re gone.' }
+    await ctx.db.patch(row._id, { halted: undefined, ...(row.real ? { real: { ...row.real, made: 0 } } : {}) })
+    return { problem: null }
+  },
 })
 /** Stops the robot and forgets the account. Trades already open stay open in MT5. */
 export const leave = mutation({
@@ -141,7 +167,7 @@ export const follow = internalMutation({
         if (last && ['ready', 'sent', 'open'].includes(last.state)) await ctx.db.patch(last._id, last.state === 'ready' ? { state: 'missed', why: 'the agents had already sold', closed: now } : { sell: true, ...(last.state === 'open' ? { state: 'selling' as const } : {}) })
         continue
       }
-      if (row.resting || !row.markets.includes(t.market) || !row.offered?.some(o => o.symbol === t.symbol) || t.at < (row.began ?? Infinity) || now - t.at > LATE || !(t.share > 0 && t.share <= 0.3)) continue
+      if (row.resting || row.halted || !row.markets.includes(t.market) || !row.offered?.some(o => o.symbol === t.symbol) || t.at < (row.began ?? Infinity) || now - t.at > LATE || !(t.share > 0 && t.share <= 0.3)) continue
       if (last && (last.fill === t.id || ['sent', 'open', 'selling'].includes(last.state))) continue // One at a time of each, and each trade once.
       if (last?.state === 'ready') await ctx.db.patch(last._id, { state: 'missed', why: 'the agents had moved on', closed: now })
       await ctx.db.insert('robotOrders', { robot: row._id, fill: t.id, symbol: t.symbol, market: t.market, share: t.share, at: t.at, tag: tagOf(), state: 'ready', sell: false })
@@ -170,13 +196,17 @@ export const hello = internalMutation({
     // Which account it is, as a fingerprint: one key works on one account.
     const account = await fingerprint(`${a.login}|${a.server}`)
     if (row.account && row.account !== account) return stop('This key belongs to another MT5 account. To use this one instead, remove the robot at arcsense.site/brokers and set it up again.')
-    if (a.kind !== 'demo' || a.currency !== 'USD') return stop(accountProblem(a)!)
+    const wrong = kindProblem(a, !!row.real, h.version)
+    if (wrong || a.currency !== 'USD') return stop(wrong ?? accountProblem(a)!)
+    // Real money also needs its owner's yes in MT5. Before the first one the robot tells us nothing else, and does nothing.
+    const silent = !!row.real && !a.limit, ask = 'Real money needs your yes here too. Press F7, open Inputs, and in RealMoney type the most dollars the agents may hold.'
+    if (silent && !row.began) return stop(ask)
     // Which of the agents' markets this broker has, and what it calls them.
     if (!row.offered && !h.names) { await ctx.db.patch(row._id, seen); return { status: 200, text: say('Finding the agents’ markets at your broker…', SOON, ['NAMES']) } }
     const names = h.names, known = names ? TRADED.flatMap(t => { const name = pickSymbol(t.symbol, names); return name ? [{ symbol: t.symbol, name }] : [] }) : row.offered!
     const offered = known.map(k => { const p = h.prices[k.name], was = row.offered?.find(o => o.symbol === k.symbol); return p && p.ask > 0 ? { symbol: k.symbol, name: k.name, least: Math.round(least(k.symbol, p) * 100) / 100 } : { symbol: k.symbol, name: k.name, ...(was?.least !== undefined ? { least: was.least } : {}) } })
     const problem = accountProblem(a) ?? undefined
-    await ctx.db.patch(row._id, { ...seen, account, broker: a.broker || a.server, login: masked(a.login), balance: a.balance, equity: a.equity, offered, problem, on: true, began: row.began ?? now })
+    await ctx.db.patch(row._id, { ...seen, account, broker: a.broker || a.server, login: masked(a.login), balance: a.balance, equity: a.equity, offered, problem, on: true, began: row.began ?? now, ...(row.real && a.limit ? { real: { ...row.real, limit: a.limit } } : {}) })
     if (!offered.length) return { status: 200, text: say('Your broker doesn’t offer any of the agents’ markets on this account.') }
 
     // Paid for, still in the free days, or neither. Without it nothing new is bought; what's held is still looked after and sold.
@@ -184,6 +214,9 @@ export const hello = internalMutation({
     // What the account shows is believed over anything written down here.
     const orders = await pending(ctx, row._id), by = new Map(orders.map(o => [o.tag, o])), jobs: string[] = []
     const change = async (o: Doc<'robotOrders'>, c: Partial<Doc<'robotOrders'>>) => { Object.assign(o, c); await ctx.db.patch(o._id, c) }
+    // What finished trades made, for the loss limit. Each counts once, and one that turns out not to be finished is taken back.
+    let made = row.real?.made ?? 0
+    const book = async (o: Doc<'robotOrders'>, now: number | undefined) => { made += (now ?? 0) - (o.counted ?? 0); await change(o, { counted: now }) }
     for (const n of h.no) {
       const o = by.get(n.tag)
       if (!o) continue
@@ -199,7 +232,8 @@ export const hello = internalMutation({
         if (!lost || !['missed', 'gone'].includes(lost.state)) continue
         const newer = await lastOf(ctx, row._id, lost.symbol), record = await ctx.db.query('deskRecord').first(), kept = !!record && unpack(record.state).book.positions.some(x => x.symbol === lost.symbol)
         o = lost; orders.push(o); by.set(o.tag, o)
-        await change(o, { closed: undefined, why: undefined, pnl: undefined, sell: o.sell || !kept || newer?._id !== o._id })
+        await change(o, { closed: undefined, why: undefined, pnl: undefined, sell: o.sell || !!row.halted || !kept || newer?._id !== o._id })
+        await book(o, undefined)
       }
       const lot = h.prices[p.name]?.lot, sell = o.sell
       await change(o, { state: sell ? 'selling' : 'open', position: p.ticket, price: p.price, profit: p.profit, lost: undefined, opened: o.opened ?? now, ...(lot ? { units: Number((p.lots * lot).toFixed(8)) } : {}), ...(sell ? {} : { why: undefined }) })
@@ -208,14 +242,30 @@ export const hello = internalMutation({
     for (const o of orders) {
       if (o.state === 'ready' || h.held.some(p => p.tag === o.tag)) continue
       const d = h.done.find(x => x.tag === o.tag)
-      if (d) await change(o, { state: 'closed', pnl: d.pnl, profit: undefined, why: undefined, closed: now })
+      if (d) { await change(o, { state: 'closed', pnl: d.pnl, profit: undefined, why: o.sell ? undefined : 'Closed in MT5 before the agents sold', closed: now }); await book(o, d.pnl) }
       else if (o.state === 'sent') { if (now - (o.sentAt ?? 0) > SILENT) await change(o, { state: 'missed', why: 'the order never reached your broker', closed: now }) }
       // One empty answer isn't believed: MT5 may still be starting up.
       else if (!o.lost) await change(o, { lost: now })
-      else if (now - o.lost >= 4 * MIN) await change(o, { state: 'gone', why: 'closed in MT5, not by the agents', profit: undefined, closed: now })
+      else if (now - o.lost >= 4 * MIN) { const last = o.profit ?? 0; await change(o, { state: 'gone', why: 'closed in MT5, not by the agents', profit: undefined, closed: now }); await book(o, last) }
     }
+    // The loss limit: finished trades and open ones together. Everything is sold, and it stays stopped until its owner says.
+    let halted = row.halted
+    const result = made + orders.filter(o => ['open', 'selling'].includes(o.state)).reduce((s, o) => s + (o.profit ?? 0), 0), limit = a.limit || row.real?.limit || 0
+    if (row.real) {
+      if (made !== row.real.made) await ctx.db.patch(row._id, { real: { ...row.real, ...(a.limit ? { limit: a.limit } : {}), made: Math.round(made * 100) / 100 } })
+      if (!halted && pastLimit(limit, row.real.stop, result)) {
+        halted = 'loss'; await ctx.db.patch(row._id, { halted })
+        for (const o of orders) if (o.state === 'ready') await change(o, { state: 'missed', why: 'the loss limit was reached', closed: now })
+          else if (['sent', 'open', 'selling'].includes(o.state)) {
+            const p = h.held.find(x => x.tag === o.tag)
+            await change(o, { sell: true, ...(p ? { state: 'selling' as const } : {}) })
+            if (p && !problem && now - (o.sellAt ?? 0) > 2 * MIN) { jobs.push(`SELL|${o.tag}|${p.ticket}|${o.lots ?? p.lots}`); await change(o, { sellAt: now }) }
+          }
+      }
+    }
+    const money = row.real ? workingMoney(limit, a.equity, made) : a.equity
 
-    const ours = (await ctx.db.query('deskNow').first())?.prices ?? {}, may = !problem && !row.resting && plan.ok && h.version >= OLDEST && await openTo(ctx, row.owner)
+    const ours = (await ctx.db.query('deskNow').first())?.prices ?? {}, live = !row.real || await realOpen(ctx, 'mt5', row.owner), may = !problem && !row.resting && !halted && !silent && live && plan.ok && h.version >= OLDEST && await openTo(ctx, row.owner)
     let used = orders.filter(o => ['sent', 'open', 'selling'].includes(o.state)).reduce((s, o) => s + (o.units ?? 0) * unitUsd(o.symbol, ours[o.symbol] ?? o.price ?? 0), 0), waiting = false
     for (const o of orders.filter(x => x.state === 'ready')) {
       const miss = (why: string) => change(o, { state: 'missed', why, closed: now }), name = offered.find(k => k.symbol === o.symbol)?.name, p = name && h.prices[name]
@@ -227,14 +277,14 @@ export const hello = internalMutation({
       if (!p) { waiting = true; continue }
       if (!p.open || !(p.ask > 0)) { if (now - o._creationTime > KEEP_TRYING) await miss('the market was closed at your broker'); continue }
       if (!near(ours[o.symbol], p.ask)) { await miss('your broker’s price was too far from ours'); continue }
-      const usd = o.share * a.equity, lots = lotsFor(usd, o.symbol, p), cost = lots * p.lot * unitUsd(o.symbol, p.ask)
+      const usd = o.share * money, lots = lotsFor(usd, o.symbol, p), cost = lots * p.lot * unitUsd(o.symbol, p.ask)
       if (!lots) { await miss(`the smallest trade your broker takes is $${Math.ceil(least(o.symbol, p)).toLocaleString('en-US')}, and the agents wanted $${Math.round(usd).toLocaleString('en-US')}`); continue }
-      if (used + cost > a.equity) { await miss('the account was already fully used, and the agents never borrow'); continue }
+      if (used + cost > money) { await miss(row.real ? 'the agents already hold as much as you let them' : 'the account was already fully used, and the agents never borrow'); continue }
       used += cost
       await change(o, { state: 'sent', lots, units: Number((lots * p.lot).toFixed(8)), sentAt: now, why: undefined })
       jobs.push(`BUY|${o.tag}|${name}|${lots}|${Number((p.ask * 1.01).toPrecision(10))}`)
     }
-    const words = problem ?? (h.version < OLDEST ? 'This robot is out of date and has stopped buying. Download the new one from arcsense.site/brokers' : !plan.ok ? `Your ${plan.trial ? 'free days have' : 'subscription has'} ended, so nothing new is bought. What the agents hold here is still sold. Go on at arcsense.site/brokers` : row.resting ? 'You’ve paused buying. What the agents bought is still sold when it’s due.' : 'Working. The agents often go days without a trade.') + (!problem && plan.ok && plan.until && plan.until - now < SOON_DAYS * DAY ? ` ${plan.trial ? 'Your free days end' : 'Your subscription ends'} in ${daysLeft(plan.until, now)} ${daysLeft(plan.until, now) === 1 ? 'day' : 'days'}.` : '')
+    const words = problem ?? (halted ? `${halted === 'loss' ? `The agents lost ${row.real?.stop}% of the money you gave them, so they` : 'You stopped it, so the agents'} ${orders.some(o => ['sent', 'open', 'selling'].includes(o.state)) ? 'are selling everything' : 'have stopped'}. Start again at arcsense.site/brokers` : silent ? ask : !live ? 'SOLSENSE has stopped buying with real money for now. What the agents hold here is still sold.' : h.version < OLDEST ? 'This robot is out of date and has stopped buying. Download the new one from arcsense.site/brokers' : !plan.ok ? `Your ${plan.trial ? 'free days have' : 'subscription has'} ended, so nothing new is bought. What the agents hold here is still sold. Go on at arcsense.site/brokers` : row.resting ? 'You’ve paused buying. What the agents bought is still sold when it’s due.' : 'Working. The agents often go days without a trade.') + (!problem && plan.ok && plan.until && plan.until - now < SOON_DAYS * DAY ? ` ${plan.trial ? 'Your free days end' : 'Your subscription ends'} in ${daysLeft(plan.until, now)} ${daysLeft(plan.until, now) === 1 ? 'day' : 'days'}.` : '')
     return { status: 200, text: say(words, jobs.length || waiting ? SOON : USUAL, [`WATCH|${offered.map(o => o.name).join('|')}`, ...jobs]) }
   },
 })

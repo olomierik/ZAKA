@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { getFunctionName } from 'convex/server'
 import * as robot from '../convex/robot'
-import { accountProblem, lotsFor, near, pickSymbol, readHello, refusal } from '../convex/lib/robot'
+import { accountProblem, kindProblem, lotsFor, pastLimit, workingMoney, near, pickSymbol, readHello, refusal } from '../convex/lib/robot'
 import { fingerprint } from '../convex/lib/connector'
 import { openDays, pack, TRADED } from '../src/core/daily'
 
@@ -72,16 +72,18 @@ class Terminal {
   kind = 'demo'; currency = 'USD'; balance = 100_000; login = '12345678'; where = 'Exness-MT5Trial7'; hedge = true; trades = true; algo = true
   price: Record<string, number> = { EURUSDm: 1.07, USDJPYm: 161.8, XAUUSDm: 3646, BTCUSDm: 49_400, AAPLm: 345.7, EURGBPm: 0.84 }
   positions: Position[] = []; deals: { tag: string; ticket: number; price: number; pnl: number }[] = []; kept = new Set<string>(); n = 100; log: string[] = []; shut = new Set<string>()
-  watched: string[] = []; names = false; refused: string[] = []; next = 0; said = ''; stopped = false; calls = 0
+  watched: string[] = []; names = false; refused: string[] = []; next = 0; said = ''; stopped = false; calls = 0; version = 2; limit = 0; profit = 12.5; stops: number[] = []
   /** Which way things go wrong: `deaf` the call is lost, `mute` its answer is; `lost` the broker does it but never says so; `void` it never does it nor says. */
   mood: '' | 'deaf' | 'mute' | 'lost' | 'void' | 'closed' | 'broke' | 'off' = ''; blind = false
   constructor(public server: Server, public key: string, public run = '111111') {}
+  get mute() { return this.kind !== 'demo' && !(this.kind === 'real' && this.version > 1 && (this.limit > 0 || this.positions.some(p => p.ours))) }
+  worth(p: { symbol: string; lots: number }) { return p.lots * LOT[p.symbol] * (p.symbol.startsWith('USD') ? 1 : this.price[p.symbol]) }
   report() {
-    const l = [`HELLO|1|${this.run}`, `ACCOUNT|${this.kind}|${this.currency}|${this.balance.toFixed(2)}|${this.balance.toFixed(2)}|${this.login}|Exness|${this.where}|${this.hedge ? 'hedge' : 'net'}|${this.trades ? 1 : 0}|${this.algo ? 1 : 0}`]
-    if (this.kind !== 'demo') return l.join('\n') + '\n'
+    const l = [`HELLO|${this.version}|${this.run}`, `ACCOUNT|${this.kind}|${this.currency}|${this.balance.toFixed(2)}|${this.balance.toFixed(2)}|${this.login}|Exness|${this.where}|${this.hedge ? 'hedge' : 'net'}|${this.trades ? 1 : 0}|${this.algo ? 1 : 0}${this.version > 1 ? `|${(this.kind === 'real' ? this.limit : 0).toFixed(2)}` : ''}`]
+    if (this.mute) return l.join('\n') + '\n'
     if (this.names) l.push('SYMBOLS|' + Object.keys(this.price).join('|'))
     for (const s of this.watched) l.push(`PRICE|${s}|${this.price[s] * 0.9999}|${this.price[s]}|${LOT[s]}|0.01|0.01|100|${this.shut.has(s) ? 0 : 1}`)
-    if (!this.blind) for (const p of this.positions) if (p.ours) l.push(`HELD|${p.ticket}|${p.symbol}|${p.lots}|${p.price}|12.50|${p.tag}`)
+    if (!this.blind) for (const p of this.positions) if (p.ours) l.push(`HELD|${p.ticket}|${p.symbol}|${p.lots}|${p.price}|${this.profit.toFixed(2)}|${p.tag}`)
     for (const d of this.deals) l.push(`DONE|${d.tag}|${d.price}|${d.pnl}`)
     for (const r of this.refused) l.push('NO|' + r)
     return l.join('\n') + '\n'
@@ -108,7 +110,9 @@ class Terminal {
     if (this.kept.has(tag)) return
     if (!this.algo || this.mood === 'off') { this.refused.push(tag + '|4'); return }
     if (this.price[symbol] > most) { this.refused.push(tag + '|2'); return }
-    if (lots * LOT[symbol] * (symbol.startsWith('USD') ? 1 : this.price[symbol]) > 0.31 * this.balance) { this.refused.push(tag + '|1'); return }
+    let money = this.balance
+    if (this.kind !== 'demo') { money = Math.min(money, this.limit); if (this.mute || money <= 0 || this.positions.filter(p => p.ours).reduce((s, p) => s + this.worth(p), 0) + this.worth({ symbol, lots }) > money) { this.refused.push(tag + '|5'); return } this.stops.push(this.price[symbol] * 0.75) }
+    if (this.worth({ symbol, lots }) > 0.31 * money) { this.refused.push(tag + '|1'); return }
     if (!this.hedge && this.positions.some(p => p.symbol === symbol)) { this.refused.push(tag + '|3'); return }
     this.kept.add(tag); this.log.push(`buy ${symbol} ${lots}`)
     if (this.mood === 'closed' || this.mood === 'broke') { this.kept.delete(tag); this.refused.push(`${tag}|${this.mood === 'closed' ? 10018 : 10019}`); return }
@@ -121,7 +125,7 @@ class Terminal {
     this.log.push(`sell ${p.symbol} ${p.lots}`)
     if (this.mood === 'closed') { this.refused.push(tag + '|10018'); return }
     if (this.mood === 'void') return
-    this.positions = this.positions.filter(x => x !== p); this.deals.push({ tag, ticket, price: this.price[p.symbol], pnl: 37 })
+    this.positions = this.positions.filter(x => x !== p); this.deals.push({ tag, ticket, price: this.price[p.symbol], pnl: this.kind === 'real' ? this.profit : 37 })
   }
 }
 /** Lets the clock run, with every terminal calling when it should. */
@@ -145,7 +149,11 @@ check(lotsFor(10_000, 'EUR/USD', p) === 0.09 && lotsFor(1000, 'EUR/USD', p) === 
 check(near(100, 102) && !near(100, 104) && !near(0, 1), 'a price more than 3% from ours is doubted')
 check(refusal(10018).again && !refusal(10019).again && !refusal(99_999).again && /99999/.test(refusal(99_999).why), 'a closed market is worth another try; no money isn’t')
 check(readHello('hi') === null && readHello('HELLO|1|1\nACCOUNT|demo|USD|x|1|1|a|b|hedge|1|1') === null && readHello('HELLO|1|1\nACCOUNT|demo|USD|1|1|1|a|b|hedge|1|1\nHELD|1|X|NaN|1|1|abcdefgh\nHELD|1|X|1|1|1|../../..\nPRICE|X|1||1|1|1|1|1')!.held.length === 0, 'nonsense is left out')
-check(accountProblem({ kind: 'contest', currency: 'USD', trades: true, algo: true } as any) !== null, 'only “demo” counts as a demo')
+check(!!kindProblem({ kind: 'contest' }, false, 2) && !!kindProblem({ kind: 'real' }, false, 2) && kindProblem({ kind: 'demo' }, false, 1) === null, 'only “demo” counts as a demo')
+check(!!kindProblem({ kind: 'demo' }, true, 2) && !!kindProblem({ kind: 'contest' }, true, 2) && !!kindProblem({ kind: 'real' }, true, 1) && kindProblem({ kind: 'real' }, true, 2) === null, 'only “real”, with a new enough robot, counts as real')
+check(!!accountProblem({ currency: 'EUR', trades: true, algo: true } as any) && accountProblem({ currency: 'USD', trades: true, algo: true } as any) === null, 'dollar accounts only')
+check(workingMoney(1000, 50_000, 0) === 1000 && workingMoney(1000, 400, 0) === 400 && workingMoney(1000, 50_000, 300) === 1000 && workingMoney(1000, 50_000, -150) === 850, 'they work with what they were given: losses come off, winnings aren’t added')
+check(pastLimit(1000, 10, -100) && !pastLimit(1000, 10, -99.99) && !pastLimit(0, 10, -5), 'the loss limit is reached at the limit')
 
 console.log('Keys')
 {
@@ -278,6 +286,61 @@ console.log('Paying for it')
   await s.as('ann', 'leave'); await s.as('ann', 'start', { hash: await fingerprint(KEYS[3]), markets: ALL, agreed: true }); check(s.db.all('plans').length === 1, 'removing the robot and starting over gives no new free days')
 }
 
+console.log('Real money')
+{
+  const good = async (more: Partial<Terminal> = {}, stop = 10) => {
+    const s = await new Server().open('on'); await s.db.insert('settings', { key: 'realMt5', value: 'ann' })
+    const r = await s.as('ann', 'start', { hash: await fingerprint(KEYS[0]), markets: ALL, agreed: true, stop }), t = Object.assign(new Terminal(s, KEYS[0]), { kind: 'real', limit: 20_000 }, more); t.next = now; await pass(2 * MIN, t)
+    return { s, t, r }
+  }
+  const shut = await new Server().open('on'), go = { hash: await fingerprint(KEYS[0]), markets: ALL, agreed: true, stop: 10 }
+  check(/aren’t open/.test((await shut.as('ann', 'start', go)).problem) && (await shut.as('ann', 'mine')).real === false, 'shut unless it’s opened, even with the demo open to everyone')
+  await shut.db.insert('settings', { key: 'realMt5', value: 'on' }); check(/aren’t open/.test((await shut.as('ann', 'start', go)).problem), '“on” in the database isn’t enough: the agents’ record has to pass as well')
+  await shut.db.patch(shut.db.all('settings').find(x => x.key === 'realMt5')!._id, { value: 'ann' })
+  check(!!(await shut.as('ann', 'start', { ...go, stop: 95 })).problem && !!(await shut.as('ann', 'start', { ...go, agreed: false })).problem && /aren’t open/.test((await shut.as('bob', 'start', { ...go, hash: await fingerprint(KEYS[1]) })).problem), 'it needs a real loss limit and a yes, from the one person it’s open to')
+
+  const { s: ds, t: dt } = await working({ kind: 'real', limit: 5000 }); await ds.trade('buy', 'EUR/USD'); await pass(5 * MIN, dt)
+  check(!dt.log.length && /set the robot up for one/.test(dt.said) && !ds.row().on, 'a robot set up for a demo never trades real money, whatever MT5 allows', dt.said)
+  const wrong = await good({ kind: 'demo' }); await wrong.s.trade('buy', 'EUR/USD'); await pass(5 * MIN, wrong.t); check(!wrong.t.log.length && /isn’t one/.test(wrong.t.said), 'nor the other way round')
+  const old = await good({ version: 1 }); check(/too old for real money/.test(old.t.said) && !old.s.row().on, 'last month’s robot is told to update')
+
+  const no = await good({ limit: 0 }); await no.s.trade('buy', 'EUR/USD'); await pass(5 * MIN, no.t)
+  check(!no.t.log.length && /RealMoney/.test(no.t.said) && !no.s.row().offered && !JSON.stringify(no.t.report()).includes('SYMBOLS'), 'without an amount in MT5 it does nothing, and tells us nothing', no.t.said)
+
+  const { s, t } = await good(); await s.trade('buy', 'EUR/USD', 0.2); await pass(3 * MIN, t)
+  check(t.log.join() === 'buy EURUSDm 0.03' && s.orders()[0].units === 3000 && Math.abs(t.stops[0] - 1.07 * 0.75) < 1e-9, 'with both yeses it buys, sized from the $20,000 allowed and not the $100,000 there, with a far stop at the broker', [t.log, t.stops])
+  check((await s.as('ann', 'mine')).robot.real.limit === 20_000 && !/account"|hash/.test(JSON.stringify(await s.as('ann', 'mine'))), 'the page knows the amount')
+  t.profit = -1999; await pass(3 * MIN, t); check(t.positions.length === 1 && !s.row().halted, 'just inside the limit it carries on')
+  await s.trade('buy', 'BTC/USD', 0.25); t.profit = -1000; await pass(3 * MIN, t)
+  check(!t.positions.length && s.row().halted === 'loss' && /lost 10%/.test(t.said) && /have stopped|are selling/.test(t.said), 'at 10% down, open trades together, everything is sold', [t.said, t.log, s.orders()])
+  check(s.row().real.made === -2000, 'and the loss is written down once', s.row().real)
+  const n = t.log.length; await s.trade('buy', 'AAPL'); await pass(10 * MIN, t); await s.db.insert('robotOrders', { robot: s.row()._id, fill: 'stray', symbol: 'AAPL', market: 'stock', share: 0.2, at: now, tag: 'strayaaa', sell: false, state: 'ready' }); await pass(5 * MIN, t); check(t.log.length === n, 'nothing is bought after that, not even a stray order'); await s.db.patch(s.orders('AAPL')[0]._id, { state: 'missed' })
+  t.profit = 0; await s.as('ann', 'resume'); await s.trade('buy', 'XAU/USD', 0.25, now, 'g'); await s.trade('buy', 'EUR/USD', 0.2, now, 'e2'); await pass(5 * MIN, t)
+  check(!s.row().halted && s.row().real.made === 0 && s.orders('EUR/USD').length === 2 && s.orders('EUR/USD')[1].state === 'open', 'until its owner starts it again, and the limit counts from there', s.orders('EUR/USD'))
+  await s.as('ann', 'quit'); check(/still being sold/.test((await s.as('ann', 'resume')).problem), '“sell everything” can’t be undone halfway'); await pass(4 * MIN, t)
+  check(!t.positions.length && s.row().halted === 'you' && /You stopped it/.test(t.said), 'and it sells everything within minutes', [t.said, s.orders()])
+}
+{
+  // Winning, losing, and closed by hand: only what's lost comes off what they work with.
+  const s = await new Server().open('on'); await s.db.insert('settings', { key: 'realMt5', value: 'ann' }); await s.as('ann', 'start', { hash: await fingerprint(KEYS[0]), markets: ALL, agreed: true, stop: 30 })
+  const t = Object.assign(new Terminal(s, KEYS[0]), { kind: 'real', limit: 20_000 }); t.next = now; await pass(2 * MIN, t)
+  t.profit = -2000; await s.trade('buy', 'BTC/USD', 0.25); await pass(3 * MIN, t); await s.trade('sell', 'BTC/USD'); await pass(4 * MIN, t)
+  t.profit = 5; await s.trade('buy', 'BTC/USD', 0.25, now, 'b2'); await pass(3 * MIN, t)
+  check(t.log[2] === 'buy BTCUSDm 0.09', 'after losing $2,000 they work with $18,000', t.log)
+  await s.holds(['BTC/USD']); t.blind = true; await pass(12 * MIN, t); const gone = s.row().real.made; t.blind = false; await pass(3 * MIN, t)
+  check(gone === -1995 && s.row().real.made === -2000 && s.orders('BTC/USD')[1].state === 'open', 'a trade that vanishes is counted, and uncounted if it comes back', [gone, s.row().real])
+  // Real money is switched off for everyone while they hold something.
+  const flag = s.db.all('settings').find(x => x.key === 'realMt5')!; await s.db.patch(flag._id, { value: 'off' }); await s.trade('buy', 'EUR/USD'); await pass(4 * MIN, t)
+  check(t.positions.length === 1 && /stopped buying with real money/.test(t.said), 'switched off by us, nothing new is bought', t.said); await s.trade('sell', 'BTC/USD'); await pass(4 * MIN, t); check(!t.positions.length, 'and what’s held is still sold')
+  await s.db.patch(flag._id, { value: 'ann' }); await s.trade('buy', 'EUR/USD', 0.2, now, 'z'); await pass(3 * MIN, t); t.limit = 0; await pass(2 * MIN, t); const kept = t.positions.length; await s.trade('buy', 'AAPL'); await s.trade('sell', 'EUR/USD'); await pass(5 * MIN, t)
+  check(kept === 1 && !t.positions.length && !t.log.some(l => /AAPL/.test(l)), 'take the amount away in MT5: nothing new is bought, and what’s open is still looked after', [t.log, t.said])
+}
+{
+  // Our server is hacked and orders far too much. The robot's own ceiling holds.
+  const s = await new Server().open('on'), t = Object.assign(new Terminal(s, KEYS[0]), { kind: 'real', limit: 1000 }); for (let i = 0; i < 9; i++) t.buy('aaaaaaa' + 'bcdefghjk'[i], 'AAPLm', 0.01, 1e9)
+  t.buy('zzzzzzzz', 'BTCUSDm', 1, 1e9); check(t.positions.reduce((a, p) => a + t.worth(p), 0) <= 1000 && t.refused.every(r => /\|(5|1)$/.test(r)), 'even told to, it never holds more than the amount typed in MT5')
+}
+
 console.log('The robot’s own file')
 {
   const code = readFileSync(new URL('../public/robot/SOLSENSE.mq5', import.meta.url), 'utf8'), source = readFileSync(new URL('../convex/robot.ts', import.meta.url), 'utf8')
@@ -287,7 +350,8 @@ console.log('The robot’s own file')
   check((code.match(/WebRequest\(/g) ?? []).length === 1 && code.includes('#define HOME     "https://arcsense.site"') && !/#import|ShellExecute|FileOpen|SendMail|SendFTP/.test(code), 'it calls arcsense.site and nothing else, and loads no outside code')
   const file = (f: string) => readFileSync(new URL('../public/robot/' + f, import.meta.url)), sha = (x: string | Buffer) => createHash('sha256').update(x).digest('hex'), built = file('built.txt').toString()
   check(built.includes('mq5 ' + sha(code.replace(/\r/g, ''))) && built.includes('ex5 ' + sha(file('SOLSENSE.ex5'))), 'the file people download was built from this very code')
-  check((code.match(/ACCOUNT_TRADE_MODE_DEMO/g) ?? []).length >= 4 && !/input (?!string Key)/.test(code), 'demo-only is built in, with no setting to turn it off')
+  check(/if\(Private\(\)\)\s+return r;/.test(code) && /return !Private\(\) &&/.test(code) && (code.match(/^input /gm) ?? []).length === 2 && /input double RealMoney = 0;/.test(code), 'on a real account it’s silent and still until an amount is typed')
+  check(/held \+ lots \* each > money/.test(code) && /money = MathMin\(money, RealMoney\)/.test(code) && /trade\.Buy\(lots, symbol, 0, stop, 0,/.test(code), 'the ceiling and the far stop are in the robot itself')
 }
 
 Date.now = realNow

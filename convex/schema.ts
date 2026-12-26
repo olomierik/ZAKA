@@ -92,13 +92,18 @@ export default defineSchema({
     owner: v.string(), hash: v.optional(v.string()), account: v.optional(v.string()), run: v.optional(v.string()), on: v.boolean(), markets: v.array(deskMarket), resting: v.boolean(),
     agreed: v.number(), made: v.number(), keys: v.array(v.number()), began: v.optional(v.number()), seen: v.optional(v.number()), minute: v.number(), calls: v.number(), problem: v.optional(v.string()),
     broker: v.optional(v.string()), login: v.optional(v.string()), balance: v.optional(v.number()), equity: v.optional(v.number()), offered: v.optional(v.array(v.object({ symbol: v.string(), name: v.string(), least: v.optional(v.number()) }))),
+    // Only on a real-money account: the loss limit its owner chose in %, what they typed as RealMoney in MT5, and what the
+    // agents' finished trades have made since they last started, in dollars.
+    real: v.optional(v.object({ stop: v.number(), limit: v.number(), made: v.number() })),
+    // Everything is being sold and nothing bought: its owner asked, or the loss limit was reached. Until they start it again.
+    halted: v.optional(v.union(v.literal('you'), v.literal('loss'))),
   }).index('by_owner', ['owner']).index('by_hash', ['hash']).index('by_on', ['on']),
   // One of the agents' trades on one of those accounts. `left`: still open there when its owner removed the robot.
   robotOrders: defineTable({
     robot: v.id('robots'), fill: v.string(), symbol: v.string(), market: deskMarket, share: v.number(), at: v.number(), tag: v.string(), sell: v.boolean(),
     state: v.union(v.literal('ready'), v.literal('sent'), v.literal('open'), v.literal('selling'), v.literal('closed'), v.literal('missed'), v.literal('gone'), v.literal('left')),
     lots: v.optional(v.number()), units: v.optional(v.number()), sentAt: v.optional(v.number()), sellAt: v.optional(v.number()), lost: v.optional(v.number()), position: v.optional(v.string()), price: v.optional(v.number()),
-    profit: v.optional(v.number()), pnl: v.optional(v.number()), why: v.optional(v.string()), opened: v.optional(v.number()), closed: v.optional(v.number()),
+    profit: v.optional(v.number()), pnl: v.optional(v.number()), why: v.optional(v.string()), opened: v.optional(v.number()), closed: v.optional(v.number()), /** What of it is in the robot's `made`. */ counted: v.optional(v.number()),
   }).index('by_robot', ['robot']).index('by_robot_state', ['robot', 'state']).index('by_robot_symbol', ['robot', 'symbol']).index('by_robot_tag', ['robot', 'tag']),
   // The coin checker (check.ts): each coin's newest report. `facts` is lib/standard.ts's Facts, as JSON.
   checks: defineTable({
@@ -189,6 +194,20 @@ export default defineSchema({
     buy: v.optional(v.string()), sell: v.optional(v.string()), last: v.optional(v.string()),
     ended: v.optional(v.string()), note: v.optional(v.string()),
   }).index('by_live_at', ['live', 'at']).index('by_state_next', ['state', 'next']).index('by_live_state', ['live', 'state']).index('by_trade', ['trade']),
+  // The seven agents with real money in someone's trading wallet (coins.ts). Money is in millionths of a dollar. `sellAll`:
+  // whatever is still open is to be sold; `made`: finished trades since `agreed`.
+  coinLives: defineTable({
+    owner: v.string(), purse: v.id('purses'), running: v.boolean(), stopped: v.optional(v.union(v.literal('you'), v.literal('loss'), v.literal('permission'))), sellAll: v.optional(v.boolean()),
+    start: v.number(), cash: v.number(), stop: v.number(), agreed: v.number(), made: v.number(), trades: v.number(), won: v.number(),
+  }).index('by_owner', ['owner']).index('by_running', ['running']),
+  // One real trade there. It's worked on when `next` has passed. `put` is set aside for the buy, `spent` and `got` are what
+  // Solana says it took and brought. Nothing else is signed while `sent` may still land.
+  coinTrades: defineTable({
+    live: v.id('coinLives'), purse: v.id('purses'), fill: v.string(), symbol: v.string(), state: v.union(v.literal('buying'), v.literal('open'), v.literal('selling'), v.literal('closed'), v.literal('skipped')),
+    at: v.number(), next: v.number(), tries: v.number(), put: v.number(), price: v.number(), units: v.optional(v.string()), spent: v.optional(v.number()), got: v.optional(v.number()), made: v.optional(v.number()),
+    sent: v.optional(v.object({ signature: v.string(), until: v.number(), at: v.number(), kind: v.union(v.literal('buy'), v.literal('sell')) })),
+    buy: v.optional(v.string()), sell: v.optional(v.string()), why: v.optional(v.string()), note: v.optional(v.string()), opened: v.optional(v.number()), closed: v.optional(v.number()),
+  }).index('by_live', ['live']).index('by_live_state', ['live', 'state']).index('by_live_fill', ['live', 'fill']).index('by_state_next', ['state', 'next']).index('by_symbol_state', ['symbol', 'state']),
   agentCurves: defineTable({ agent: v.id('agents'), points: v.array(v.object({ at: v.number(), worth: v.number() })) }).index('by_agent', ['agent']),
   agentTrades: defineTable({
     agent: v.id('agents'), mint: v.string(), symbol: v.string(), icon: v.optional(v.string()), strategy, score: v.number(), why: v.string(),

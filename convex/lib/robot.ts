@@ -5,6 +5,10 @@ import type { MarketKind } from '../../src/core/types'
 
 /** What the robot's first line says it speaks. Older than OLDEST: it's asked to be downloaded again. */
 export const OLDEST = 1
+/** Real money needs a robot at least this new: older ones have no RealMoney setting. */
+export const REAL_SINCE = 2
+/** Loss limits somebody can pick, in % of the money they let the agents use. */
+export const STOPS = [10, 20, 30] as const
 /** Only dollar accounts for now: every size is worked out in dollars. */
 export const CURRENCY = 'USD'
 /** A buy later than this after the agents' own is left alone: the price they chose has gone. */
@@ -14,7 +18,7 @@ export const APART = 0.03
 /** The longest message a robot may send. Its first one lists every symbol its broker has. */
 export const LONGEST = 400_000
 
-export type Account = { kind: string; currency: string; balance: number; equity: number; login: string; broker: string; server: string; hedge: boolean; trades: boolean; algo: boolean }
+export type Account = { kind: string; currency: string; balance: number; equity: number; login: string; broker: string; server: string; hedge: boolean; trades: boolean; algo: boolean; /** RealMoney in the robot’s settings: the most, in dollars, the agents may hold on a real account. */ limit: number }
 export type Price = { bid: number; ask: number; lot: number; min: number; step: number; max: number; open: boolean }
 export type Held = { ticket: string; name: string; lots: number; price: number; profit: number; tag: string }
 export type Hello = { version: number; run: string; account: Account; names: string[] | null; prices: Record<string, Price>; held: Held[]; done: { tag: string; price: number; pnl: number }[]; no: { tag: string; code: number }[] }
@@ -27,7 +31,7 @@ export function readHello(text: string): Hello | null {
   if (lines[0]?.[0] !== 'HELLO' || lines[1]?.[0] !== 'ACCOUNT' || lines[1].length < 11) return null
   const version = Number(lines[0][1]), run = lines[0][2] ?? '', a = lines[1], out: Hello = {
     version, run, names: null, prices: {}, held: [], done: [], no: [],
-    account: { kind: a[1], currency: clean(a[2], 8), balance: Number(a[3]), equity: Number(a[4]), login: clean(a[5], 20), broker: clean(a[6], 60), server: clean(a[7], 60), hedge: a[8] === 'hedge', trades: a[9] === '1', algo: a[10] === '1' },
+    account: { kind: a[1], currency: clean(a[2], 8), balance: Number(a[3]), equity: Number(a[4]), login: clean(a[5], 20), broker: clean(a[6], 60), server: clean(a[7], 60), hedge: a[8] === 'hedge', trades: a[9] === '1', algo: a[10] === '1', limit: Number(a[11]) > 0 && Number(a[11]) < 1e9 ? Number(a[11]) : 0 },
   }
   if (!Number.isInteger(version) || !/^\d{1,12}$/.test(run) || !/^\d{1,20}$/.test(out.account.login) || !Number.isFinite(out.account.balance) || !Number.isFinite(out.account.equity)) return null
   for (const [what, ...f] of lines.slice(2)) {
@@ -65,21 +69,32 @@ export function lotsFor(usd: number, symbol: string, p: Price): number {
 }
 export const near = (ours: number, theirs: number) => ours > 0 && theirs > 0 && Math.abs(theirs / ours - 1) <= APART
 
+/** Whether the account is the kind its owner set the robot up for. Real money is never touched by a robot set up for a demo. */
+export function kindProblem(a: Pick<Account, 'kind'>, real: boolean, version: number): string | null {
+  if (!real) return a.kind === 'demo' ? null : 'This isn’t a demo account, and you set the robot up for one. It’s doing nothing here.'
+  if (a.kind !== 'real') return 'You set the robot up for a real-money account, and this isn’t one. It’s doing nothing here.'
+  return version < REAL_SINCE ? 'This robot is too old for real money. Download the new one from arcsense.site/brokers' : null
+}
 /** Why nothing can be placed on an account, in words for its owner. Null: it's fine. */
 export function accountProblem(a: Account): string | null {
-  if (a.kind !== 'demo') return 'This isn’t a demo account. The robot only works on demo accounts for now, so it’s doing nothing here.'
-  if (a.currency !== CURRENCY) return `This demo account is in ${a.currency || 'another currency'}. Only US dollar accounts work for now. Open a USD demo account and put the robot there.`
+  if (a.currency !== CURRENCY) return `This account is in ${a.currency || 'another currency'}. Only US dollar accounts work for now. Open a USD account and put the robot there.`
   if (!a.trades) return 'MT5 is signed in with a password that can only look. Sign in again with the main trading password.'
   if (!a.algo) return 'Algo Trading is off in MT5. Press the Algo Trading button at the top, and allow it in the robot’s own settings too.'
   return null
 }
+/**
+ * What the agents may work with on a real account: never more than its owner typed into MT5, nor than the account holds.
+ * What they've lost comes off it; what they've made isn't put at risk.
+ */
+export const workingMoney = (limit: number, equity: number, made: number) => Math.max(0, Math.min(limit + Math.min(0, made), equity))
+export const pastLimit = (limit: number, stop: number, result: number) => limit > 0 && result <= -(limit * stop) / 100
 /** Enough of an account number for its owner to know it. */
 export const masked = (login: string) => (login.length > 3 ? '•••' + login.slice(-3) : '•••')
 
 /** Why MT5 or the robot itself said no. `again`: the reason may pass, so it can be tried again for an hour. */
 export function refusal(code: number): { why: string; again: boolean } {
   const again: Record<number, string> = { 4: 'Algo Trading was off in MT5', 10004: 'the price moved', 10018: 'the market was closed at your broker', 10020: 'the price moved', 10021: 'your broker had no price', 10024: 'your broker asked us to slow down', 10026: 'your broker has automatic trading switched off', 10027: 'Algo Trading was off in MT5' }
-  const never: Record<number, string> = { 1: 'the robot found it too big for this account', 2: 'the price had moved too far', 3: 'you already hold this yourself, and this account can’t keep the two apart', 10014: 'your broker doesn’t take that size', 10017: 'your broker doesn’t allow trading it', 10019: 'there wasn’t enough free money', 10030: 'your broker doesn’t take this kind of order', 10033: 'your broker’s limit on orders was reached', 10034: 'your broker’s limit on size was reached', 10040: 'your broker’s limit on open trades was reached', 10042: 'your broker only allows selling here', 10044: 'your broker only allows closing trades in it' }
+  const never: Record<number, string> = { 1: 'the robot found it too big for this account', 2: 'the price had moved too far', 3: 'you already hold this yourself, and this account can’t keep the two apart', 10014: 'your broker doesn’t take that size', 10016: 'your broker refused the safety stop', 5: 'it would have passed the most you let the agents hold', 10017: 'your broker doesn’t allow trading it', 10019: 'there wasn’t enough free money', 10030: 'your broker doesn’t take this kind of order', 10033: 'your broker’s limit on orders was reached', 10034: 'your broker’s limit on size was reached', 10040: 'your broker’s limit on open trades was reached', 10042: 'your broker only allows selling here', 10044: 'your broker only allows closing trades in it' }
   return again[code] ? { why: again[code], again: true } : { why: never[code] ?? `your broker refused it (code ${code})`, again: false }
 }
 

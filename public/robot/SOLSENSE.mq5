@@ -4,24 +4,28 @@
 //|                                                                  |
 //| What it does: about once a minute it tells SOLSENSE how this     |
 //| account stands, and places or closes the trades it's told to.    |
-//| It never sends your password (it can't see it), never touches a  |
-//| trade you made yourself, and only works on demo accounts.        |
+//| It never sends your password (it can't see it) and never touches |
+//| a trade you made yourself.                                       |
+//| On a real-money account it does nothing until you type an amount |
+//| in RealMoney: the most, in dollars, the agents may hold there.   |
 //| Everything it knows how to do is in this file.                   |
 //+------------------------------------------------------------------+
 #property copyright "SOLSENSE"
 #property link      "https://arcsense.site/brokers"
-#property version   "1.00"
-#property description "Follows the seven SOLSENSE agents on your own demo account."
+#property version   "2.00"
+#property description "Follows the seven SOLSENSE agents on your own account."
 #property description "Allow https://arcsense.site in Tools > Options > Expert Advisors first."
 
 #include <Trade/Trade.mqh>
 
-input string Key = ""; // Your SOLSENSE key
+input string Key = "";       // Your SOLSENSE key
+input double RealMoney = 0;  // Real accounts only: the most dollars the agents may hold (0 = no real trades)
 
 #define HOME     "https://arcsense.site"
-#define VERSION  1
+#define VERSION  2
 #define MAGIC    7072026
 #define PART     0.31        // No single trade may be a bigger part of the account than this
+#define FAR_STOP 0.25        // On a real account every buy leaves a stop this far below at the broker, in case this computer is off
 #define MARK     "SOLSENSE."
 
 CTrade   trade;
@@ -76,8 +80,8 @@ int OnInit()
       Show("Paste your SOLSENSE key: press F7, open Inputs, and put it in Key.\nYou get the key at arcsense.site/brokers");
       return INIT_SUCCEEDED;
      }
-   if(AccountInfoInteger(ACCOUNT_TRADE_MODE) != ACCOUNT_TRADE_MODE_DEMO)
-      Show("This isn't a demo account. The robot only works on demo accounts for now.");
+   if(IsReal() && RealMoney <= 0)
+      Show("This is a real-money account. The robot does nothing here until you type an amount in RealMoney.");
    else
       Show("Starting...");
    nextAt = GetTickCount64() + 2000;
@@ -111,6 +115,39 @@ void OnTimer()
       return;
      }
    Call();
+  }
+
+//--- Real money -----------------------------------------------------------
+bool IsDemo() { return AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_DEMO; }
+bool IsReal() { return AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_REAL; }
+//--- What one lot is worth in dollars. Zero when it can't be told: then nothing is bought.
+double LotUsd(string symbol, double price)
+  {
+   if(SymbolInfoString(symbol, SYMBOL_CURRENCY_BASE) == "USD")
+      return SymbolInfoDouble(symbol, SYMBOL_TRADE_CONTRACT_SIZE);
+   if(SymbolInfoString(symbol, SYMBOL_CURRENCY_PROFIT) == "USD")
+      return SymbolInfoDouble(symbol, SYMBOL_TRADE_CONTRACT_SIZE) * price;
+   return 0;
+  }
+//--- Everything the robot itself has open, in dollars. Your own trades aren't counted.
+int Ours(double &usd)
+  {
+   int n = 0;
+   usd = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      if(PositionGetTicket(i) == 0 || PositionGetInteger(POSITION_MAGIC) != MAGIC)
+         continue;
+      n++;
+      usd += PositionGetDouble(POSITION_VOLUME) * LotUsd(PositionGetString(POSITION_SYMBOL), PositionGetDouble(POSITION_PRICE_CURRENT));
+     }
+   return n;
+  }
+//--- A real account stays private until you've typed an amount, unless the robot still has trades there to look after
+bool Private()
+  {
+   double usd;
+   return !IsDemo() && !(IsReal() && (RealMoney > 0 || Ours(usd) > 0));
   }
 
 //--- Small helpers -------------------------------------------------------
@@ -186,9 +223,9 @@ string Report()
    r += "ACCOUNT|" + type + "|" + Plain(AccountInfoString(ACCOUNT_CURRENCY)) + "|" + Num(AccountInfoDouble(ACCOUNT_BALANCE), 2) + "|" + Num(AccountInfoDouble(ACCOUNT_EQUITY), 2)
         + "|" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + "|" + Plain(AccountInfoString(ACCOUNT_COMPANY)) + "|" + Plain(AccountInfoString(ACCOUNT_SERVER))
         + "|" + (AccountInfoInteger(ACCOUNT_MARGIN_MODE) == ACCOUNT_MARGIN_MODE_RETAIL_HEDGING ? "hedge" : "net")
-        + "|" + (AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ? "1" : "0") + "|" + (algo ? "1" : "0") + "\n";
-   if(kind != ACCOUNT_TRADE_MODE_DEMO)
-      return r; // Nothing about a real account's trades leaves this computer.
+        + "|" + (AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ? "1" : "0") + "|" + (algo ? "1" : "0") + "|" + Num(IsReal() ? MathMax(0, RealMoney) : 0, 2) + "\n";
+   if(Private())
+      return r; // Nothing about its trades leaves this computer.
    if(wantNames)
      {
       string line = "SYMBOLS";
@@ -335,7 +372,7 @@ void Call()
 void Refuse(string tag, int code) { Push(refused, tag + "|" + IntegerToString(code)); }
 bool Allowed()
   {
-   return AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_DEMO && TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) && MQLInfoInteger(MQL_TRADE_ALLOWED)
+   return !Private() && TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) && MQLInfoInteger(MQL_TRADE_ALLOWED)
           && AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) && AccountInfoInteger(ACCOUNT_TRADE_EXPERT);
   }
 //--- An answer that says for certain nothing was bought or sold
@@ -360,12 +397,18 @@ void Buy(string tag, string symbol, double lots, double most)
    if(t.ask > most)
      { Refuse(tag, 2); return; }
    // Our own check of the size, whatever SOLSENSE says. Only markets priced in dollars, or dollars themselves.
-   double each = 0;
-   if(SymbolInfoString(symbol, SYMBOL_CURRENCY_BASE) == "USD")
-      each = SymbolInfoDouble(symbol, SYMBOL_TRADE_CONTRACT_SIZE);
-   else if(SymbolInfoString(symbol, SYMBOL_CURRENCY_PROFIT) == "USD")
-      each = SymbolInfoDouble(symbol, SYMBOL_TRADE_CONTRACT_SIZE) * t.ask;
-   if(each <= 0 || lots * each > PART * AccountInfoDouble(ACCOUNT_EQUITY))
+   double each = LotUsd(symbol, t.ask), money = AccountInfoDouble(ACCOUNT_EQUITY), stop = 0;
+   if(!IsDemo())
+     {
+      // Real money: never more than you typed in RealMoney, in one trade or in all of them together.
+      double held = 0;
+      Ours(held);
+      money = MathMin(money, RealMoney);
+      if(money <= 0 || held + lots * each > money)
+        { Refuse(tag, 5); return; }
+      stop = NormalizeDouble(t.ask * (1 - FAR_STOP), (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS));
+     }
+   if(each <= 0 || lots * each > PART * money)
      { Refuse(tag, 1); return; }
    // Where MetaTrader keeps one position a symbol, ours would melt into yours.
    if(AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING && PositionSelect(symbol))
@@ -375,7 +418,7 @@ void Buy(string tag, string symbol, double lots, double most)
       return;
    GlobalVariablesFlush();
    trade.SetTypeFillingBySymbol(symbol);
-   trade.Buy(lots, symbol, 0, 0, 0, "SS " + tag);
+   trade.Buy(lots, symbol, 0, stop, 0, "SS " + tag);
    uint code = trade.ResultRetcode();
    if(Went(code))
      {

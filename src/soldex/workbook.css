@@ -130,4 +130,7 @@
 .broker-orders .mission-table td:last-child { white-space: normal; min-width: 180px; color: var(--soft); }
 .plan { display: grid; justify-items: start; gap: 12px; padding: 20px 22px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--panel); } .plan p { max-width: 64ch; color: var(--soft); } .plan .fine { color: var(--mute); }
 .plan > div[role=status] { display: grid; gap: 12px; } .plan.ended { border-color: var(--sun); } .plan .facts { width: min(420px, 100%); } .plan .problem { color: var(--down); }
+.coin-now { display: grid; gap: 18px; min-width: 0; } .coin-now > p { max-width: 70ch; color: var(--soft); } .coin-now > .problem { color: var(--down); }
+.go-live .field { width: min(260px, 100%); } .go-live .stops { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; } .go-live .stops legend { margin-bottom: 8px; color: var(--soft); }
+.btn.danger { color: var(--down); border-color: color-mix(in oklab, var(--down) 45%, transparent); } .sim-form .problem { color: var(--down); }
 @media (max-width: 800px) { .sim-set { grid-template-columns: minmax(0, 1fr); gap: 32px; } .sim-year { padding: 18px; } }

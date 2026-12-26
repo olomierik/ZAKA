@@ -16,4 +16,5 @@ crons.interval('see what became of checked coins', { minutes: 10 }, internal.che
 crons.interval('check new coins by ourselves', { minutes: 30 }, internal.check.sample, {})
 crons.interval('run the seven agents', { minutes: 10 }, internal.desk.tick, {})
 crons.interval('look for payments nobody finished', { hours: 4 }, internal.plan.sweep, {})
+crons.interval('watch real crypto trades', { minutes: 5 }, internal.coins.watch, {})
 export default crons

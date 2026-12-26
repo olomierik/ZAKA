@@ -1,7 +1,7 @@
 // The seven agents on the server. Every ten minutes `tick` reads real prices for their 14 markets. When a market has opened
 // for a new day, the agents deal with it once: in the public record, and in each person's own simulation. The rules are in
-// src/core/daily.ts, which the pages use too. It's all pretend money: nothing in
-// here can reach a wallet or a broker. robot.ts passes the record's trades on to the robots in people's own MT5.
+// src/core/daily.ts, which the pages use too. It's all pretend money in
+// here. robot.ts passes the record's trades on to the robots in people's own MT5, and coins.ts to their own trading wallets.
 import { v } from 'convex/values'
 import { advance, daysOf, addDays, openDays, pack, SINCE, TRADED, unpack, type History } from '../src/core/daily'
 import { coinbaseBars, yahooBars } from '../src/core/feeds'
@@ -102,7 +102,11 @@ export const take = internalMutation({
     if (!record) await ctx.db.insert('deskRecord', { state: pack(desk), at: Date.now() })
     await ctx.scheduler.runAfter(0, internal.desk.people, { cursor: null })
     // The same trades, as shares of an account, for the robots in people's own MT5.
-    if (fresh.length) await ctx.scheduler.runAfter(0, internal.robot.follow, { trades: fresh.map(f => ({ id: f.id, symbol: f.symbol, market: f.market as (typeof MARKETS)[number], side: f.side, at: f.at, share: f.side === 'buy' ? f.notional / worth : 0 })) })
+    const passed = fresh.map(f => ({ id: f.id, symbol: f.symbol, market: f.market as (typeof MARKETS)[number], side: f.side, at: f.at, share: f.side === 'buy' ? f.notional / worth : 0 }))
+    if (passed.length) await ctx.scheduler.runAfter(0, internal.robot.follow, { trades: passed })
+    // And for the trading wallets that hold real money. When it was bought counts from now: the day opened minutes ago.
+    const crypto = passed.filter(f => f.market === 'major').map(({ market: _, at: __, ...f }) => ({ ...f, at: Date.now() }))
+    if (crypto.length) await ctx.scheduler.runAfter(0, internal.coins.follow, { trades: crypto })
     return { opened, dealt }
   },
 })

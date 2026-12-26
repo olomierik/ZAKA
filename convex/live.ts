@@ -8,6 +8,7 @@ import { v } from 'convex/values'
 import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
+import { coinsOpen, permissionGone } from './coins'
 import { alone, copySizes, END_WORDS, hold, proof, STARTS } from './lib/agents'
 import { BLIND, EVERYBODY, finish, KEEP, LATE, LIMITS, PER_WALLET, SMALLEST_LIVE, startProblem, wait, worthNow } from './lib/live'
 
@@ -238,7 +239,7 @@ export const purseOf = internalQuery({
   args: { owner: v.string() },
   handler: async (ctx, { owner }) => {
     const purse = await ctx.db.query('purses').withIndex('by_owner', q => q.eq('owner', owner)).unique()
-    return { purse, allowed: openTo(await switchOf(ctx), owner) }
+    return { purse, allowed: openTo(await switchOf(ctx), owner) || await coinsOpen(ctx, owner) }
   },
 })
 export const keepPurse = internalMutation({
@@ -257,6 +258,7 @@ export const setReady = internalMutation({
     const purse = await ctx.db.query('purses').withIndex('by_owner', q => q.eq('owner', owner)).unique()
     if (!purse) return
     await ctx.db.patch(purse._id, { ready, checkedAt: Date.now() })
+    if (!ready) await permissionGone(ctx, owner)
     if (!ready) for (const l of await ctx.db.query('agentLives').withIndex('by_owner_agent', q => q.eq('owner', owner)).collect()) if (l.running) await stop(ctx, l, 'SOLSENSE no longer has permission to trade')
   },
 })

@@ -21,9 +21,9 @@ const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
 
 /** Where someone stands, in words. */
 export function standingOf(m: Pick<Mine, 'plan' | 'trialDays' | 'price' | 'days'>, now: number): { title: string; text: string; ended: boolean; soon: boolean } {
-  if (!m.plan) return { title: `${days(m.trialDays)} free`, text: `They start when your robot first connects. After that it’s $${m.price} in USDC for each ${days(m.days)}, only if you choose to pay.`, ended: false, soon: false }
+  if (!m.plan) return { title: `${days(m.trialDays)} free`, text: `They start when your robot first connects, or when you first go LIVE. One price covers both. After that it’s $${m.price} in USDC for each ${days(m.days)}, only if you choose to pay.`, ended: false, soon: false }
   const left = daysLeft(m.plan.until, now), on = day(m.plan.until)
-  if (m.plan.until <= now) return { title: m.plan.trial ? 'Your free days have ended' : 'Your subscription has ended', text: 'The robot isn’t buying anything new. What the agents hold in your MT5 is still sold when it’s due.', ended: true, soon: false }
+  if (m.plan.until <= now) return { title: m.plan.trial ? 'Your free days have ended' : 'Your subscription has ended', text: 'The agents aren’t buying anything new for you. What they hold is still sold when it’s due.', ended: true, soon: false }
   return { title: m.plan.trial ? `Free until ${on}` : `Paid until ${on}`, text: `${days(left)} left. Nothing is taken automatically.`, ended: false, soon: left <= SOON_DAYS }
 }
 
