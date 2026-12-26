@@ -54,6 +54,7 @@ import type * as stats from "../stats.js";
 import type * as tournament from "../tournament.js";
 import type * as wallet from "../wallet.js";
 import type * as watchlist from "../watchlist.js";
+import type * as wide from "../wide.js";
 
 import type {
   ApiFromModules,
@@ -108,6 +109,7 @@ declare const fullApi: ApiFromModules<{
   tournament: typeof tournament;
   wallet: typeof wallet;
   watchlist: typeof watchlist;
+  wide: typeof wide;
 }>;
 
 /**

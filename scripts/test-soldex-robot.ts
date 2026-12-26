@@ -7,9 +7,10 @@ import { readFileSync } from 'node:fs'
 import { getFunctionName } from 'convex/server'
 import * as fast from '../convex/fast'
 import * as robot from '../convex/robot'
+import * as wide from '../convex/wide'
 import { accountProblem, kindProblem, lotsFor, pastLimit, workingMoney, near, pickSymbol, readHello, refusal } from '../convex/lib/robot'
 import { fingerprint } from '../convex/lib/connector'
-import { openDays, pack, TRADED } from '../src/core/daily'
+import { openDays, pack, TRADED, unpack } from '../src/core/daily'
 
 let fails = 0
 const check = (ok: boolean, msg: string, more?: unknown) => { if (!ok) fails++; console.log(ok ? '  ✓' : '  ✗', msg, ok || more === undefined ? '' : JSON.stringify(more).slice(0, 500)) }
@@ -51,7 +52,7 @@ class Server {
     const old = this.db.all('deskRecord')[0]; if (old) await this.db.patch(old._id, { state: pack(d) }); else await this.db.insert('deskRecord', { state: pack(d), at: 0 })
   }
   ctx(user?: string): any {
-    const run = async (ref: any, args: Row) => { const [file, fn] = getFunctionName(ref).split(':'); return structuredClone(await ((file === 'fast' ? fast : robot) as any)[fn]._handler(this.ctx(), args)) }
+    const run = async (ref: any, args: Row) => { const [file, fn] = getFunctionName(ref).split(':'); return structuredClone(await ((file === 'fast' ? fast : file === 'wide' ? wide : robot) as any)[fn]._handler(this.ctx(), args)) }
     return { db: this.db, auth: { getUserIdentity: async () => (user ? { tokenIdentifier: user } : null) }, runMutation: run, scheduler: { runAfter: async (_: number, ref: any, args: Row) => { this.jobs.push({ ref, args }) } } }
   }
   as(user: string | undefined, fn: keyof typeof robot, args: Row = {}): Promise<any> { return (robot as any)[fn]._handler(this.ctx(user), args) }
@@ -69,7 +70,7 @@ class Server {
 
 // ── A pretend MetaTrader with the robot in it ──
 type Position = { ticket: number; symbol: string; lots: number; price: number; tag: string; ours: boolean }
-const LOT: Record<string, number> = { EURUSDm: 100_000, USDJPYm: 100_000, XAUUSDm: 100, BTCUSDm: 1, AAPLm: 100, EURGBPm: 100_000 }
+const LOT: Record<string, number> = { EURUSDm: 100_000, USDJPYm: 100_000, XAUUSDm: 100, BTCUSDm: 1, AAPLm: 100, EURGBPm: 100_000, AAVEUSDm: 1, US500m: 1, USOILm: 1000, DE30m: 1 }
 class Terminal {
   kind = 'demo'; currency = 'USD'; balance = 100_000; login = '12345678'; where = 'Exness-MT5Trial7'; hedge = true; trades = true; algo = true
   price: Record<string, number> = { EURUSDm: 1.07, USDJPYm: 161.8, XAUUSDm: 3646, BTCUSDm: 49_400, AAPLm: 345.7, EURGBPm: 0.84 }
@@ -321,6 +322,63 @@ console.log('The practice pace')
   check(/Only for demo/.test(await put(late.s, true)), 'a real account can’t be put on it'); await late.s.db.patch(late.s.row()._id, { fast: true }); await next(late.t); const n = late.s.orders().length
   await late.s.as(undefined, 'follow', { fast: true, trades: [{ id: 'fast x', symbol: 'BTC/USD', market: 'major', side: 'buy', at: now, share: 0.2 }] })
   check(late.s.orders().length === n && !(await known(late.s)).on, 'and even one marked so by mistake gets nothing')
+}
+
+console.log('More markets, for practice accounts')
+{
+  const day = (n = 0) => (Math.floor(now / 86_400_000) + n) * 86_400_000
+  /** 300 days up to today. `last`: the closes of the newest days, today's included. */
+  const feed = (symbol: string, last: number[], price: number, start = 100, step = 0.5) => {
+    const c = Array.from({ length: 300 - last.length }, (_, i) => start + i * step).concat(last)
+    return { symbol, price, bars: JSON.stringify(c.map((x, i) => { const o = i ? c[i - 1] : x; return [day(i - 299), o, Math.max(o, x) + 0.2, Math.min(o, x) - 0.2, x] })) }
+  }
+  const take = async (s: Server, feeds: Row[]) => { const r = await (wide.take as any)._handler(s.ctx(), { feeds }); while (s.jobs.length) { const j = s.jobs.shift()!; await s.ctx().runMutation(j.ref, j.args) } return r }
+  const waiting = (s: Server) => (wide.waiting as any)._handler(s.ctx(), {})
+  const on = async (owner = 'ann', more: Partial<Terminal> = {}) => {
+    const w = await working(more); Object.assign(w.t.price, { AAVEUSDm: 95, US500m: 240, USOILm: 80, DE30m: 26_000 })
+    w.s.jobs = []; await w.s.as(undefined, 'pace', { owner, fast: true }); const asked = w.s.jobs.map(j => getFunctionName(j.ref)); w.s.jobs = []; await pass(3 * MIN, w.t)
+    return { ...w, asked }
+  }
+  const { s, t, asked } = await on(), offered = () => s.row().offered.map((o: Row) => o.symbol)
+  check(asked.includes('wide:tick') && ['AAVE/USD', 'US500', 'USOIL', 'BTC/USD', 'AAPL'].every(x => offered().includes(x)) && !offered().some((x: string) => /DE30/.test(x)), 'put on the practice pace, its broker is asked again, and the new markets are found', offered())
+  check((await waiting(s)).length === 22, 'on a weekday all 22 wait their turn')
+  const was = now; now = Date.UTC(2027, 0, 9, 12); check((await waiting(s)).length === 10, 'at the weekend only the coins do'); now = was
+
+  // Aave has been climbing; the S&P is climbing and has just dipped for two days; oil is doing nothing.
+  const flat = feed('USOIL', [], 80, 80, 0), r = await take(s, [feed('AAVE/USD', [], 97, 50, 0.15), feed('US500', [241, 236, 236], 236), flat]); t.price.US500m = 236; await pass(3 * MIN, t)
+  check(/buy AAVE\/USD, buy US500/.test(r) && t.positions.length === 2 && t.positions.every(p => t.worth(p) <= 10_000 && t.worth(p) > 1_000), 'the trend and the dip are bought, oil isn’t, and each is a tenth of the account at most', [r, t.positions.map(p => [p.symbol, t.worth(p)])])
+  const book = () => unpack(s.db.all('wideDesk')[0].state), first = book().fills.find(x => x.symbol === 'AAVE/USD')!
+  check(Math.abs(first.price / 97 - 1) < 0.01, 'a day already open is joined at today’s price, not at its opening one', first.price)
+  check((await waiting(s)).length === 19 && /^0 markets/.test(await take(s, [feed('US500', [241, 236, 236], 236)])), 'no market is dealt with twice in a day')
+  check(!/AAVE|US500/.test(JSON.stringify(s.db.all('deskRecord'))), 'the public record hears nothing of it')
+  t.blind = true; await pass(7 * MIN, t); t.blind = false; await pass(3 * MIN, t); check(t.positions.length === 2, 'a trade that vanished and came back is kept')
+  await s.trade('sell', 'BTC/USD'); await s.trade('buy', 'AAPL', 0.1); await pass(3 * MIN, t); check(t.positions.length === 3, 'the daily agents’ shares still arrive beside them')
+
+  // The next day: the S&P is back over its average, Aave goes on climbing.
+  now += 24 * HOUR; t.next = now; t.price.US500m = 246; const next = await take(s, [feed('AAVE/USD', [], 95, 50, 0.15), feed('US500', [241, 236, 236, 245, 246], 246)]); await pass(3 * MIN, t)
+  check(/sell US500/.test(next) && !/AAVE/.test(next) && !t.positions.some(p => p.symbol === 'US500m') && t.positions.some(p => p.symbol === 'AAVEUSDm'), 'the next day it sells what’s due and keeps the rest', [next, t.log])
+
+  // Prices that don't match the broker's.
+  const odd = await on(); odd.t.price.US500m = 246; odd.t.price.USOILm = 85; await take(odd.s, [feed('US500', [241, 236, 236], 236), feed('USOIL', [82, 80, 80], 80, 36, 0.16)]); await pass(4 * MIN, odd.t)
+  check(!odd.t.positions.some(p => p.symbol === 'US500m') && odd.t.positions.some(p => p.symbol === 'USOILm'), 'an index 4% from ours isn’t bought; oil 6% away is, as brokers mean different months', odd.s.orders().map((o: Row) => [o.symbol, o.state, o.why]))
+
+  // The broker's smallest trade is bigger than the agents' size: taken up to 15% of the account, and no further.
+  for (const [balance, bought] of [[20_000, true], [12_000, false]] as const) {
+    const big = await on('ann', { balance }); LOT.US500m = 1000; big.t.price.US500m = 236; await pass(2 * MIN, big.t); await take(big.s, [feed('US500', [241, 236, 236], 236)]); await pass(4 * MIN, big.t); LOT.US500m = 1
+    check(big.t.log.some(l => l === 'buy US500m 0.01') === bought && (bought || /smallest trade/.test(big.s.orders('US500')[0].why)), bought ? 'a smallest trade of 12% of the account is taken' : 'one of 20% isn’t', [big.t.log, big.s.orders('US500')])
+  }
+
+  // Shut for the weekend.
+  const shut = await on(); shut.t.shut.add('AAVEUSDm'); await take(shut.s, [feed('AAVE/USD', [], 95, 50, 0.15)]); await pass(30 * HOUR, shut.t)
+  check(!shut.t.log.length && /waiting for your broker/.test(shut.s.orders('AAVE/USD')[0].why), 'a coin the broker has shut for the weekend waits'); shut.t.shut.clear(); await pass(3 * MIN, shut.t); check(shut.t.positions.length === 1 && !shut.s.orders('AAVE/USD')[0].why, 'and is bought when it opens', shut.s.orders('AAVE/USD'))
+  const never = await on(); never.t.shut.add('AAVEUSDm'); await take(never.s, [feed('AAVE/USD', [], 95, 50, 0.15)]); await pass(55 * HOUR, never.t); never.t.shut.clear(); await pass(5 * MIN, never.t); check(!never.t.log.length && never.s.orders('AAVE/USD')[0].state === 'missed', 'but not for ever')
+
+  // Everybody else.
+  const plain = await working(); Object.assign(plain.t.price, { AAVEUSDm: 95 }); await take(plain.s, [feed('AAVE/USD', [], 95, 50, 0.15)]); await pass(3 * MIN, plain.t)
+  check(!plain.t.log.length && await waiting(plain.s) === null && !plain.s.row().offered.some((o: Row) => o.symbol === 'AAVE/USD'), 'a robot that isn’t on the practice pace gets none of it')
+  const real = await on(); await real.s.db.patch(real.s.row()._id, { real: { stop: 20, limit: 1000, made: 0 } }); await take(real.s, [feed('AAVE/USD', [], 95, 50, 0.15)])
+  check(!real.s.orders('AAVE/USD').length && await waiting(real.s) === null, 'nor does a real account, even one marked so by mistake')
+  await s.as(undefined, 'pace', { owner: 'ann', fast: false }); s.jobs = []; await pass(4 * MIN, t); check(t.positions.length === 1 && t.positions[0].symbol === 'AAPLm', 'taken off the pace, what it held from it is sold, and the shares stay', t.positions)
 }
 
 console.log('Paying for it')

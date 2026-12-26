@@ -67,7 +67,7 @@ export function lotsFor(usd: number, symbol: string, p: Price): number {
   const lots = Math.min(usd / unitUsd(symbol, p.ask) / p.lot, p.max), n = Number((Math.floor(lots / p.step + 1e-9) * p.step).toFixed(8))
   return n > 0 && n >= p.min - 1e-9 ? n : 0
 }
-export const near = (ours: number, theirs: number) => ours > 0 && theirs > 0 && Math.abs(theirs / ours - 1) <= APART
+export const near = (ours: number, theirs: number, apart = APART) => ours > 0 && theirs > 0 && Math.abs(theirs / ours - 1) <= apart
 
 /** Whether the account is the kind its owner set the robot up for. Real money is never touched by a robot set up for a demo. */
 export function kindProblem(a: Pick<Account, 'kind'>, real: boolean, version: number): string | null {

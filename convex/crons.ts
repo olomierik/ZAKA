@@ -17,6 +17,8 @@ crons.interval('check new coins by ourselves', { minutes: 30 }, internal.check.s
 crons.interval('run the seven agents', { minutes: 10 }, internal.desk.tick, {})
 // As each quarter opens, and again in case that one failed. It stops at once when nobody's robot is on this pace.
 crons.cron('the practice pace, every 15 minutes', '0,2,15,17,30,32,45,47 * * * *', internal.fast.tick, {})
+// Coins open at midnight UTC, currencies at midnight in London, US indexes at 13:30 or 14:30.
+crons.cron('the practice pace, more markets', '4,34 * * * *', internal.wide.tick, {})
 crons.interval('look for payments nobody finished', { hours: 4 }, internal.plan.sweep, {})
 crons.interval('watch real crypto trades', { minutes: 5 }, internal.coins.watch, {})
 export default crons

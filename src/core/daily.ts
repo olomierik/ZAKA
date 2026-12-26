@@ -16,7 +16,7 @@ export const WARMUP = 201
 /** Shares of the book: the most in one trade, how far an ordinary day should move it, and the least worth buying. */
 export const SIZE = { most: 0.25, dayMove: 0.005, least: 0.01 } as const
 
-export type History = { market: MarketKind; symbol: string; bars: Bar[] }
+export type History = { market: MarketKind; symbol: string; bars: Bar[]; /** Its own rules, instead of its market’s. */ rules?: Rule[] }
 export type Rule = 'trend' | 'dip' | 'drop'
 export type Reading = { rule: Rule; buy: boolean; up: boolean; why: string }
 export type Step = { n: number; role: string; title: string; detail: string }
@@ -76,10 +76,10 @@ export function lineOf(p: Pick<Position, 'strategy' | 'market'>, b: Bar[]): Line
   return rule === 'trend' ? { price: Math.max(average(b, 30), b[b.length - 31].c), what: 'Sells if a day closes under' } : { price: average(b, bounce(rule, p.market)), what: 'Sells once a day closes over' }
 }
 /** A quarter of the book at most, and less in wilder markets, so an ordinary day moves the book by about half a percent. */
-export function putIn(equity: number, cash: number, b: Bar[]) {
+export function putIn(equity: number, cash: number, b: Bar[], part = 1) {
   let a = 0
   for (const q of b.slice(-14)) a += (q.h - q.l) / q.c / 14
-  const n = Math.min(equity * Math.min(SIZE.most, a > 0 ? SIZE.dayMove / a : 0), cash)
+  const n = Math.min(equity * Math.min(SIZE.most, a > 0 ? SIZE.dayMove / a : 0) * part, cash)
   return n >= equity * SIZE.least ? n : 0
 }
 
@@ -89,6 +89,8 @@ export type DayDesk = DeskState & {
   done: Record<string, number>; day: number
   /** Its owner has paused it: what it holds is still sold when it's due, and nothing new is bought. */
   resting: boolean
+  /** Each trade as a part of the usual size. Not set: all of it. */
+  part?: number
 }
 
 /** The same draw for everyone, from the date and the market. */
@@ -134,14 +136,14 @@ function trade(desk: DayDesk, h: History, i: number) {
   // Sense Luck: buys the same markets on random days, with the same sizes, and holds eight days.
   const mine = desk.luck.positions.find(p => p.symbol === symbol)
   if (mine) { const id = 'luck ' + mine.id; desk.heldDays[id] = (desk.heldDays[id] ?? 0) + 1; if (desk.heldDays[id] >= 8) book(desk.luck, mine, 'time ran out', true) }
-  else if (luckyNumber(symbol, t) < 1 / 25) { const put = putIn(worth(desk.luck, desk.marks), desk.luck.cash, past); if (put) buy(desk.luck, 'luck', put, true) }
+  else if (luckyNumber(symbol, t) < 1 / 25) { const put = putIn(worth(desk.luck, desk.marks), desk.luck.cash, past, desk.part); if (put) buy(desk.luck, 'luck', put, true) }
 
   say('ingest', 'snapshot', 'active', `${symbol} opened at ${show(open)}, and ${past.length} finished days are in.`, 'guard')
   const last = past[past.length - 1]
   const bad = past.length < WARMUP ? 'It hasn’t enough past days to judge.' : !(open > 0) ? 'There’s no price.' : Math.abs(open / last.c - 1) > 0.6 ? 'The price jumped too far to be believed.' : null
   if (bad) { say('guard', 'refuse', 'blocked', bad, 'done'); return }
   say('guard', 'pass', 'approved', 'The price is real and there’s enough history.', 'regime')
-  const readings = rulesFor(market).map(r => read(r, past)), up = readings.some(r => r.up)
+  const readings = (h.rules ?? rulesFor(market)).map(r => read(r, past)), up = readings.some(r => r.up)
   desk.regimes = [...desk.regimes.filter(r => r.symbol !== symbol), { at: t, regime: up ? 'TRENDING' : 'RANGING', symbol }]
   say('regime', up ? 'TRENDING' : 'RANGING', 'active', up ? 'It’s going up over the long run.' : 'It isn’t going up over the long run.', 'strategy')
   const done = (id: string) => { desk.trail[id] = lines.map(([role, detail], n) => ({ n: n + 1, role, title: TITLES[role] ?? role, detail })) }
@@ -165,7 +167,7 @@ function trade(desk: DayDesk, h: History, i: number) {
   if (desk.book.equity <= desk.book.peak * 0.8) desk.book.halted = 'The book is down 20% from its best, so buying has stopped.'
   if (desk.resting) { say('risk', 'Paused', 'blocked', 'You’ve paused buying.', 'done'); return }
   if (desk.book.halted) { say('risk', 'MaxDrawdown', 'blocked', desk.book.halted, 'done'); return }
-  const put = putIn(desk.book.equity, desk.book.cash, past)
+  const put = putIn(desk.book.equity, desk.book.cash, past, desk.part)
   if (!put) { say('risk', 'NoCash', 'blocked', 'There’s no money left to put in.', 'done'); return }
   say('risk', 'size', 'approved', `Put in $${put.toFixed(0)}, ${((put / desk.book.equity) * 100).toFixed(0)}% of the book, because of how much it moves in a day.`, 'execution')
   buy(desk.book, strategyOf(pick.rule), put, false)
@@ -226,10 +228,10 @@ export function runDays(all: History[], since: number, watch?: Watch, cash = 10_
 /** What the server keeps of a desk. The newest trades keep what each agent said. */
 const KEEP = { fills: 400, trail: 60, closed: 1_000 } as const
 export function pack(desk: DayDesk): string {
-  const { book, luck, startCash, marks, heldDays, days, done, day, resting, equity, luckEquity, regimes } = desk
+  const { book, luck, startCash, marks, heldDays, days, done, day, resting, part, equity, luckEquity, regimes } = desk
   const fills = desk.fills.slice(-KEEP.fills), told = new Set(fills.slice(-KEEP.trail).map(f => f.id)), open = new Set([...book.positions.map(p => p.id), ...luck.positions.map(p => 'luck ' + p.id)])
   return JSON.stringify({
-    startCash, marks, days, done, day, resting, equity, luckEquity, regimes, fills,
+    startCash, marks, days, done, day, resting, part, equity, luckEquity, regimes, fills,
     book: { ...book, closed: book.closed.slice(-KEEP.closed) }, luck: { ...luck, closed: luck.closed.slice(-KEEP.closed) },
     heldDays: Object.fromEntries(Object.entries(heldDays).filter(([id]) => open.has(id))), trail: Object.fromEntries(Object.entries(desk.trail).filter(([id]) => told.has(id))),
   })

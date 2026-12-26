@@ -76,6 +76,8 @@ export default defineSchema({
   deskRecord: defineTable({ state: v.string(), at: v.number() }),
   /** The practice pace's own book (convex/fast.ts). Never part of the record. */
   fastDesk: defineTable({ state: v.string(), at: v.number() }),
+  /** Practice accounts' extra markets (convex/wide.ts): their book, latest prices, and the first day. */
+  wideDesk: defineTable({ state: v.string(), prices: v.record(v.string(), v.number()), began: v.number(), at: v.number() }),
   // People's own simulations: the same agents, with their amount and their markets. One each.
   sims: defineTable({
     owner: v.string(), start: v.number(), markets: v.array(v.union(v.literal('major'), v.literal('stock'), v.literal('forex'))),
@@ -99,6 +101,8 @@ export default defineSchema({
     real: v.optional(v.object({ stop: v.number(), limit: v.number(), made: v.number() })),
     // A demo account on the practice pace: Bitcoin and Ether every 15 minutes (fast.ts), instead of once a day.
     fast: v.optional(v.boolean()),
+    // Its broker has been asked about the practice pace's extra markets too.
+    asked: v.optional(v.boolean()),
     // Everything is being sold and nothing bought: its owner asked, or the loss limit was reached. Until they start it again.
     halted: v.optional(v.union(v.literal('you'), v.literal('loss'))),
   }).index('by_owner', ['owner']).index('by_hash', ['hash']).index('by_on', ['on']),
