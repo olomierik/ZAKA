@@ -1,4 +1,4 @@
-// Backing up a wallet SOLSENSE made for someone (Privy keeps its key), and getting back into it. The key itself only ever
+// Backing up a wallet ArcSense made for someone (Privy keeps its key), and getting back into it. The key itself only ever
 // shows in Privy's own window.
 import { Check, KeyRound, MailCheck, Plus } from 'lucide-react'
 import { useState } from 'react'
@@ -7,7 +7,7 @@ import { addWallet, canExport, exportKey, openAccount, refused, signIn, signInAg
 import { useNow, useTitle } from '../lib/hooks'
 
 export function Backup() {
-  useTitle('Back up your wallet | SENSE Wallet')
+  useTitle('Back up your wallet | SOLSENSE Wallet')
   const { signedIn, restoring, email, wallets } = useAccount()
   // Looked at again as time passes, so the button locks itself when the five minutes are over.
   useNow(5_000)
@@ -48,7 +48,7 @@ export function Backup() {
     return (
       <main className="empty">
         <h1>Your wallet keeps its own backup</h1>
-        <p>You use your own wallet here, so its private key and recovery phrase are in that wallet’s app, such as Phantom or Solflare. SOLSENSE never has them.</p>
+        <p>You use your own wallet here, so its private key and recovery phrase are in that wallet’s app, such as Phantom or Solflare. ArcSense never has them.</p>
         <button className="btn" onClick={() => openAccount(true)}>See your account</button>
       </main>
     )
@@ -56,7 +56,7 @@ export function Backup() {
   return (
     <main className="backup">
       <h1>Back up your wallet</h1>
-      <p>Your private key is the one thing that opens this wallet without SOLSENSE. Save it somewhere safe, and you can always reach your coins.</p>
+      <p>Your private key is the one thing that opens this wallet without ArcSense. Save it somewhere safe, and you can always reach your coins.</p>
       {made.map(w => (
         <section key={w.address} className="backup-key" aria-label="Private key">
           {made.length > 1 && <h2>{w.name}</h2>}
@@ -76,7 +76,7 @@ export function Backup() {
           {done && <p className="backup-done" role="status"><Check size={16} /> If you copied it, save it on paper or in a password manager, then copy something else so it isn’t left on your clipboard.</p>}
         </section>
       ))}
-      <p className="backup-warn">Anyone with this key can take everything in the wallet. Never send it to anyone or type it into a website. SOLSENSE will never ask for it.</p>
+      <p className="backup-warn">Anyone with this key can take everything in the wallet. Never send it to anyone or type it into a website. ArcSense will never ask for it.</p>
       <h2>Getting your wallet back</h2>
       <dl className="backup-ways">
         <div><dt>You lost your phone or cleared your browser</dt><dd>Sign in here with {email ? <b>{email}</b> : 'the same account'}. Nothing else is needed.</dd></div>

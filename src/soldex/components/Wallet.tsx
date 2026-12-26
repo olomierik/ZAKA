@@ -28,7 +28,7 @@ export function SignInWindow() {
       <div className="window-body">
         <button className="icon-btn" aria-label="Close" onClick={stopSigning}><X size={17} /></button>
         <Mark size={56} />
-        <h2 id="sign-in-h">Sign in to SOLSENSE</h2>
+        <h2 id="sign-in-h">Sign in to ArcSense</h2>
         {failed ? (
           <>
             <p role="alert">Sign-in didn’t load. Check your connection, turn off any ad blocker for this site, and load the page again.</p>

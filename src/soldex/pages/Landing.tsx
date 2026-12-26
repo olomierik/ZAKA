@@ -14,7 +14,7 @@ import { FRAMES, NO_FILTERS, screen, type Frame } from '../lib/screen'
 import { X_HANDLE, X_URL } from '../lib/social'
 
 export function Landing() {
-  useTitle('SOLSENSE: live Solana coin screener')
+  useTitle('ArcSense: live Solana coin screener')
   // Sign-in opens by itself for someone who arrives here.
   useEffect(greet, [])
   const board = useBoard()
@@ -71,14 +71,14 @@ export function Landing() {
         <div>
           <h2>There may be SOL stuck in your wallet</h2>
           <p>Every coin you’ve bought left a small deposit behind, and Solana now asks for less than it used to. SOL Finder shows what you can claim back, on any wallet, without connecting it.</p>
-          <p>Checking is free. If you claim, the fee is {FEE_PERCENT}%. <Link className="link" to="/claim#share">Share your link</Link> and half of that fee is yours on every claim it brings. {BUYBACK_PERCENT}% of what SOLSENSE keeps goes to buying SENSE and burning it.</p>
+          <p>Checking is free. If you claim, the fee is {FEE_PERCENT}%. <Link className="link" to="/claim#share">Share your link</Link> and half of that fee is yours on every claim it brings. {BUYBACK_PERCENT}% of what ArcSense keeps goes to buying SOLSENSE ($SENSE) and burning it.</p>
         </div>
         <Link className="btn primary" to="/claim">Check a wallet <ArrowRight size={16} /></Link>
       </section>
 
       <section className="finder-call">
         <div>
-          <h2>SENSE Wallet, with a quantum-safe key</h2>
+          <h2>SOLSENSE Wallet, with a quantum-safe key</h2>
           <p>Hold, receive, send and swap Solana coins, and bridge USDC to Base, Ethereum or Arbitrum. Then make a key built to resist quantum computers and link it to your wallet on Solana, in the format Solana’s developers have published. It doesn’t protect coins until Solana supports such keys, which its developers aim for by 31 March 2027.</p>
         </div>
         <Link className="btn primary" to="/quantum">Make a quantum-safe key <ArrowRight size={16} /></Link>
@@ -114,7 +114,7 @@ export function Landing() {
           <div><dt>New</dt><dd>Launched minutes ago, newest first</dd></div>
           <div><dt>About to graduate</dt><dd>More than halfway to a full pool, read from Solana</dd></div>
           <div><dt>Graduated</dt><dd>Trading in an open pool for less than 3 days</dd></div>
-          <div><dt>Your keys</dt><dd>Your wallet signs every trade. SOLSENSE never holds your coins</dd></div>
+          <div><dt>Your keys</dt><dd>Your wallet signs every trade. ArcSense never holds your coins</dd></div>
         </dl>
       </section>
 
@@ -133,8 +133,8 @@ export function Landing() {
 
       <section className="official" id="token">
         <div>
-          <h2>The SENSE token</h2>
-          <p>{BUYBACK_PERCENT}% of the fees SOLSENSE collects goes to buying SENSE and burning it, which takes those coins out of supply for good. Today the fees come from <Link className="link" to="/claim">SOL Finder</Link>. We buy and burn by hand.</p>
+          <h2>The SOLSENSE ($SENSE) token</h2>
+          <p>{BUYBACK_PERCENT}% of the fees ArcSense collects goes to buying SOLSENSE ($SENSE) and burning it, which takes those coins out of supply for good. Today the fees come from <Link className="link" to="/claim">SOL Finder</Link>. We buy and burn by hand.</p>
           {official ? (
             <p>This is the only official address. Check it character by character before you buy.</p>
           ) : official === undefined ? (

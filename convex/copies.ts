@@ -62,7 +62,7 @@ export const opened = internalMutation({
   },
 })
 
-/** Sells every copy of one of the agent's trades, and takes SOLSENSE's share of each profit. */
+/** Sells every copy of one of the agent's trades, and takes ArcSense's share of each profit. */
 export async function sellCopies(ctx: MutationCtx, trade: Id<'agentTrades'>, m: Market, solUsd: number, ended: NonNullable<Doc<'agentCopyTrades'>['ended']>) {
   const mine = await ctx.db.query('agentCopyTrades').withIndex('by_trade_state', q => q.eq('trade', trade).eq('state', 'open')).collect()
   if (!mine.length) return

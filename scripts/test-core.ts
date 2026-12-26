@@ -30,7 +30,7 @@ const check = (ok: boolean, msg: string) => { if (!ok) fails++; console.log(ok ?
 const bars = tape('major', 'BTC/USD', 80, 7)
 const q = quoteOf('major', 'BTC/USD', bars)
 check(ADAPTERS.forex.symbols.includes('EUR/USD') && ADAPTERS.major.symbols.includes('ETH/USD') && ADAPTERS.launchpad.kind === 'launchpad' && ADAPTERS.stock.symbols.includes('NVDA'), 'each market has a normalized adapter')
-check(TOKEN.chainId === 4663 && TOKEN.officialCa === null && TOKEN.launchpad === 'PONS', 'the official coin waits for a PONS launch and carries no Solana CA')
+check(TOKEN.chainId === 4663 && TOKEN.officialCa === null && TOKEN.launchpad === 'PONS' && TOKEN.symbol === 'SENSE' && TOKEN.name === 'SOLSENSE' && TOKEN.badge.includes('SOLSENSE ($SENSE)'), 'the official coin is SOLSENSE ($SENSE), waits for a PONS launch, and carries no Solana CA')
 check(q.ask > q.bid && q.spreadBps > 0, 'a quote carries a bid, an ask and a spread')
 check(Number.isFinite(quoteOf('forex', 'EUR/USD', tape('forex', 'EUR/USD', 80, 2), { change60: undefined }).change60), 'an undefined extra does not wipe the computed 24h change')
 

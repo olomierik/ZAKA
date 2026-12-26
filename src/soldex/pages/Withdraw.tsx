@@ -17,7 +17,7 @@ const STEPS: Record<Step, string> = { checking: 'Checking the transfer…', sign
 const SOL_ROW = { mint: SOL_MINT, symbol: 'SOL', price: 0 }
 
 export function Withdraw() {
-  useTitle('Send | SENSE Wallet')
+  useTitle('Send | SOLSENSE Wallet')
   const { wallet: active, wallets, signedIn, restoring } = useAccount(), [params] = useSearchParams()
   const wallet = wallets.find(w => w.address === params.get('from')) ?? active
   if (restoring) return <main className="coin coin-wait" role="status" aria-label="Loading your wallet"><span /><span /></main>

@@ -22,7 +22,7 @@ const save = (name: string, text: string) => {
 const Tx = ({ signature }: { signature: string }) => <a className="link" href={`https://solscan.io/tx/${signature}`} target="_blank" rel="noopener noreferrer">See it on Solscan <ExternalLink size={12} /></a>
 
 export function Quantum() {
-  useTitle('Quantum-safe key | SENSE Wallet')
+  useTitle('Quantum-safe key | SOLSENSE Wallet')
   const wallets = useQuery(api.quantum.count, {})
   return (
     <main className="finder quantum">
@@ -46,8 +46,8 @@ export function Quantum() {
       <section className="finder-how">
         <h2>How it works</h2>
         <dl>
-          <div><dt>The key</dt><dd>ML-DSA-44, a signature the US standards institute NIST approved for the quantum age. Your browser makes it from 32 random bytes. They never leave your device, and SOLSENSE can’t recover them.</dd></div>
-          <div><dt>What goes on Solana</dt><dd>A short code computed from your key and your wallet’s address, in a memo your wallet signs. It costs about {(LINK_FEE / 1e9).toFixed(6)} SOL in network fees. SOLSENSE charges nothing.</dd></div>
+          <div><dt>The key</dt><dd>ML-DSA-44, a signature the US standards institute NIST approved for the quantum age. Your browser makes it from 32 random bytes. They never leave your device, and ArcSense can’t recover them.</dd></div>
+          <div><dt>What goes on Solana</dt><dd>A short code computed from your key and your wallet’s address, in a memo your wallet signs. It costs about {(LINK_FEE / 1e9).toFixed(6)} SOL in network fees. ArcSense charges nothing.</dd></div>
           <div><dt>What to know</dt><dd>The signature code is open source and gives NIST’s published answers in our tests, but nobody independent has audited it or this page. Your newest link counts.</dd></div>
         </dl>
       </section>

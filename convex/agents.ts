@@ -1,4 +1,4 @@
-// The five agents, at work once a minute (convex/crons.ts), and the pretend wallets they trade: SOLSENSE's own and the
+// The five agents, at work once a minute (convex/crons.ts), and the pretend wallets they trade: ArcSense's own and the
 // ones people make. Scout finds coins, Guard refuses the dangerous ones, Analyst scores what's left, Risk Manager sizes
 // or vetoes, Trader buys and sells. The rules are in lib/agents.ts. No real money moves in here: live.ts follows these
 // trades with it, for people who chose to.
@@ -134,7 +134,7 @@ function shuffled<T>(list: T[]): T[] {
 type Who = Doc<'agentLog'>['who']
 const said = (ctx: MutationCtx, at: number, who: Who, text: string, more: Partial<Pick<Doc<'agentLog'>, 'mint' | 'symbol' | 'icon' | 'tone' | 'agent'>> = {}) =>
   ctx.db.insert('agentLog', { at, who, text, ...more })
-/** The same, for what's done with SOLSENSE's own wallets. People's agents have their own pages; in here they'd drown the crew. */
+/** The same, for what's done with ArcSense's own wallets. People's agents have their own pages; in here they'd drown the crew. */
 const saidFor = async (agent: Doc<'agents'>, ...a: Parameters<typeof said>) => { if (agent.owner === HOUSE) await said(...a) }
 
 const NOTHING = { looks: 0, refused: 0, signals: 0, vetoes: 0, buys: 0, sells: 0 }
@@ -460,7 +460,7 @@ export const sweep = internalMutation({
   },
 })
 
-/** SOLSENSE's own agents, one for each strategy and one that's pure luck, with 10 pretend dollars each: `npx convex run agents:open`. With
+/** ArcSense's own agents, one for each strategy and one that's pure luck, with 10 pretend dollars each: `npx convex run agents:open`. With
  *  `{"fresh":true}` they and their records start over, for new rules; with `{"only":"random"}` just that one is made. */
 export const open = internalMutation({
   args: { fresh: v.optional(v.boolean()), only: v.optional(agentSettings.fields.strategy) },
@@ -565,7 +565,7 @@ export const room = query({
   },
 })
 
-/** Everyone's agents, best first, and the lines of SOLSENSE's own. */
+/** Everyone's agents, best first, and the lines of ArcSense's own. */
 export const board = query({
   args: {},
   handler: async ctx => {

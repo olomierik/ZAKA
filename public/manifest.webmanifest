@@ -1,12 +1,12 @@
 {
-  "name": "SOLSENSE",
-  "short_name": "SOLSENSE",
-  "description": "Live Solana coin screener.",
-  "id": "/screener",
-  "start_url": "/screener",
+  "name": "ArcSense",
+  "short_name": "ArcSense",
+  "description": "ArcSense trading desk. Official coin: SOLSENSE ($SENSE).",
+  "id": "/",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0b0d14",
-  "theme_color": "#0b0d14",
+  "background_color": "#f5f0e6",
+  "theme_color": "#f5f0e6",
   "icons": [{ "src": "/solsense.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }, { "src": "/solsense-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
 }

@@ -6,7 +6,7 @@ Convex project and this file keep the old name, so nobody loses a saved watchlis
 SOLSENSE is a live Solana coin screener. The page is in `src/soldex`, the backend is Convex functions in `convex`, and
 sign-in and wallets are Privy. It uses no Railway service and no Supabase project.
 
-**ZAKA desk (2026-12-26):** `/` is the Trading Desk. The screener opens only at `/screener`. `/agents` still opens the desk.
+**ArcSense desk (2026-12-26):** `/` is the Trading Desk. The screener opens only at `/screener`. `/agents` still opens the desk.
 The workbook chrome, 7-agent floor and paper book sit on `/`. Markets are Robinhood Chain and PONS launchpads, tokenized stock coins, crypto majors, and forex. Copy vaults stay at `/copy`, brokers at `/brokers`, and custom agents at `/agents/crew`. The desk only links to those pages.
 
 | File | What |
@@ -219,7 +219,7 @@ Set it, with no deploy needed (add `--prod` for the live site; an empty address 
 npx convex run settings:setOfficialToken '{\"mint\":\"TOKEN_ADDRESS\"}'
 ```
 
-The old Solana coin had no holders and is removed. ZAKA’s official coin will launch on PONS on Robinhood Chain (chain 4663). Until that `0x` address is set in `src/core/tokenConfig.ts`, the desk shows `$ZAKA · Launching on PONS (Robinhood Chain 4663)` and does not list a contract.
+The old Solana coin had no holders and is removed. ArcSense’s official coin is SOLSENSE (`$SENSE`) and will launch on PONS on Robinhood Chain (chain 4663). Until that `0x` address is set in `src/core/tokenConfig.ts`, the desk shows `SOLSENSE ($SENSE) · Launching on PONS (Robinhood Chain 4663)` and does not list a contract.
 
 ## Launch
 

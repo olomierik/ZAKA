@@ -17,7 +17,7 @@ const STEPS: Record<Step, string> = { checking: 'Checking the transfer…', sign
 const show = (n: bigint, decimals: number) => (Number(n) / 10 ** decimals).toLocaleString('en-US', decimals === 6 ? { maximumFractionDigits: 6 } : { maximumSignificantDigits: 6 })
 
 export function Bridge() {
-  useTitle('Bridge | SENSE Wallet')
+  useTitle('Bridge | SOLSENSE Wallet')
   const { wallet, signedIn, restoring } = useAccount()
   // USDC always works, through Circle. SOL and BNB Chain need Relay, whose key may not be saved.
   const relay = useQuery(api.bridge.ready, {})
@@ -124,7 +124,7 @@ function Form({ wallet, all }: { wallet: Held; all: boolean }) {
         )}
         {problem && <p className="problem" role="alert">{problem}</p>}
       </section>
-      <p className="note">{!all && <>Only have SOL? <Link className="link" to="/wallet/swap">Swap some to USDC</Link> first. </>}Only out of Solana for now. SOLSENSE adds no fee.</p>
+      <p className="note">{!all && <>Only have SOL? <Link className="link" to="/wallet/swap">Swap some to USDC</Link> first. </>}Only out of Solana for now. ArcSense adds no fee.</p>
     </main>
   )
 }

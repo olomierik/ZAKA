@@ -1,6 +1,6 @@
 // Settings the owner changes without a deploy.
 //
-// SOLSENSE's official token, once it has an address:
+// ArcSense's official token, once it has an address:
 //   npx convex run settings:setOfficialToken '{"mint":"<address>"}'
 // and to take it down again:
 //   npx convex run settings:setOfficialToken '{"mint":""}'

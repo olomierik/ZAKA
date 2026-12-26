@@ -30,7 +30,7 @@ const PLANS: Record<Plan, string> = {
 }
 
 export function Agents() {
-  useTitle('Custom agents | ZAKA')
+  useTitle('Custom agents | ArcSense')
   return (
     <main className="agents">
       <header className="agents-head">
@@ -274,7 +274,7 @@ function Ranking({ board, live, now }: { board?: Board; live: boolean; now: numb
         <div className="table-wrap"><table className="agents-table">
           <thead><tr><th scope="col">Place</th><th scope="col">Agent</th><th scope="col">Strategy</th><th scope="col">Result</th><th scope="col">Trades</th><th scope="col">Won</th><th scope="col">Running</th><th scope="col">Versions</th><th scope="col">Copies</th><th scope="col"><span className="sr">Copy it</span></th></tr></thead>
           <tbody>{board.best.map((a, i) => (
-            <tr key={a.id}><td>{i + 1}</td><th scope="row"><Link to={`/agents/${a.id}`}><Face n={a.face} size={30} />{a.name}{a.house && <small>SOLSENSE</small>}{!a.running && <small>Stopped</small>}</Link></th>
+            <tr key={a.id}><td>{i + 1}</td><th scope="row"><Link to={`/agents/${a.id}`}><Face n={a.face} size={30} />{a.name}{a.house && <small>ArcSense</small>}{!a.running && <small>Stopped</small>}</Link></th>
               <td>{STRATEGY_NAMES[a.strategy]}</td><td><Change n={a.gain} /></td><td>{a.trades}</td><td>{a.trades ? `${Math.round((a.won / a.trades) * 100)}%` : '–'}</td>
               <td>{a.running ? age(a.createdAt, now) : '–'}</td><td>{a.version}</td>
               <td>{alone(a.strategy) ? '–' : a.copiers}</td><td>{a.running && !alone(a.strategy) && (live ? <Link className="btn small" to={`/agents/${a.id}#live`} aria-label={`Go live with ${a.name}`}>Go LIVE</Link> : <Link className="btn small" to={`/agents/${a.id}#copy`} aria-label={`Copy ${a.name}`}>Copy</Link>)}</td></tr>
@@ -356,7 +356,7 @@ function Make({ ready }: { ready: boolean }) {
         <label className="tick"><input type="checkbox" checked={learns} onChange={e => setLearns(e.target.checked)} /><span><b>Let it learn.</b> Once a day it may change when it sells, if that did better on newer signals. Your profit target stays yours. With this off, it asks you first.</span></label>
         {problem && <p className="problem" role="alert">{problem}</p>}
         <button className="btn primary" disabled={busy}>{busy ? 'Making it…' : signedIn ? 'Make this agent' : 'Sign in to make it'}</button>
-        <p className="fine">SOLSENSE keeps {PROFIT_FEE}% of the profit on each winning trade, pretend in simulation and real when LIVE. No agent can touch your everyday wallet.</p>
+        <p className="fine">ArcSense keeps {PROFIT_FEE}% of the profit on each winning trade, pretend in simulation and real when LIVE. No agent can touch your everyday wallet.</p>
       </form>
     </section>
   )

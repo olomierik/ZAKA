@@ -32,7 +32,7 @@ export function Mission() {
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   const copyRoute = pathname === '/copy' || pathname === '/agents/copy'
-  useTitle(copyRoute ? 'Copy vaults | ZAKA' : 'ZAKA · agentic trading desk')
+  useTitle(copyRoute ? 'Copy vaults | ArcSense' : 'ArcSense · agentic trading desk')
   const hist = useRef(new Map<string, Bar[]>())
   const replayHist = useRef(new Map<string, Bar[]>())
   const desk = useRef(openDesk())
@@ -189,10 +189,10 @@ export function Mission() {
   }
 
   return (
-    <main className="desk" id="zaka">
+    <main className="desk" id="arcsense">
       <div className="desk-col">
         <section className="win" id="overview">
-          <div className="win-title"><strong>ZAKA</strong><span>Desk overview</span><small>paper</small></div>
+          <div className="win-title"><strong>ArcSense</strong><span>Desk overview</span><small>paper</small></div>
           <div className="win-body">
             <p className="wb-pill ghost">{TOKEN.badge}</p>
             <p>Seven local agents scan Robinhood Chain and PONS coins, tokenized stock coins, crypto majors, and forex, refuse what fails a check, then size a paper trade.</p>

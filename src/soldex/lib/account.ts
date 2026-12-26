@@ -4,7 +4,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import type { Signer } from './swap'
 
-/** SOLSENSE's app at Privy. Public: it ships in the page, and the backend checks sign-ins against it (convex/auth.config.ts). */
+/** ArcSense's app at Privy. Public: it ships in the page, and the backend checks sign-ins against it (convex/auth.config.ts). */
 export const PRIVY_APP_ID = 'cmy1c5s7k011v0hjyoz2px0nf'
 
 export type Held = Signer & {
@@ -28,7 +28,7 @@ type State = {
   picked: string
   /** Convex has accepted the sign-in, so the watchlist is the account's. */
   synced: boolean
-  /** SOLSENSE's own sign-in window, which shows at once: closed, open, or waiting for Privy to take over. */
+  /** ArcSense's own sign-in window, which shows at once: closed, open, or waiting for Privy to take over. */
   signing: '' | 'open' | 'waiting'
   /** The account window is open. */
   open: boolean
@@ -42,7 +42,7 @@ export type Actions = {
   login: (way?: Way) => void; logout: () => Promise<void>; exportKey: (address: string) => Promise<void>; connectWallet: () => void; linkWallet: () => void
   /** Makes one more wallet for this account, and answers with its address. */
   makeWallet: () => Promise<string>
-  /** Lets SOLSENSE's key sign with a wallet, under that wallet's rules only. */
+  /** Lets ArcSense's key sign with a wallet, under that wallet's rules only. */
   allow: (address: string, signer: string, policy: string) => Promise<void>
   disallow: (address: string) => Promise<void>
 }
@@ -71,7 +71,7 @@ export function setAccount(change: Partial<State>) {
 }
 export function setActions(a: Actions | null) { actions = a; handOver() }
 
-/** Privy takes over from SOLSENSE's window once it's up and someone has said how they want to sign in. */
+/** Privy takes over from ArcSense's window once it's up and someone has said how they want to sign in. */
 function handOver() {
   if (!state.signing) return
   if (state.signedIn) { setAccount({ signing: '' }); return }
@@ -80,7 +80,7 @@ function handOver() {
   actions.login(way)
 }
 
-/** Opens sign-in: Privy's window if it's loaded, else SOLSENSE's own, which hands over to it. */
+/** Opens sign-in: Privy's window if it's loaded, else ArcSense's own, which hands over to it. */
 export function signIn() {
   if (state.signedIn) return
   if (actions && state.ready) actions.login()
@@ -122,7 +122,7 @@ export async function signInAgain() {
 /** Exporting a key needs a sign-in from the last five minutes, so that finding the page open isn't enough. */
 export const EXPORT_FRESH_MS = 5 * 60_000
 export const canExport = (now = Date.now()) => state.signedInAt > 0 && now >= state.signedInAt && now - state.signedInAt <= EXPORT_FRESH_MS
-/** Opens Privy's own window with the key. It's drawn by Privy's site, so nothing in SOLSENSE can read it. */
+/** Opens Privy's own window with the key. It's drawn by Privy's site, so nothing in ArcSense can read it. */
 export async function exportKey(address: string) {
   if (!canExport()) throw new Error('Confirm it’s you first.')
   if (!actions) throw new Error('Your wallet is still loading. Try again in a moment.')

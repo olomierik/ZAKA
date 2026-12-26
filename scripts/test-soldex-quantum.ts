@@ -36,7 +36,7 @@ console.log('the backup')
   const text = backupOf(key), back = await readBackup(text)
   same([back.wallet, back.root, hex(back.secret)], [wallet, key.root, hex(key.secret)], 'brings back the same key')
   same((await readBackup(text.replace(/\n/g, '\r\n'))).root, key.root, 'also after Windows has changed its line ends')
-  check(/isn’t a SOLSENSE/.test(await thrown(readBackup('hello'))) && /missing/.test(await thrown(readBackup(text.replace(/secret: .*/, '')))), 'something else, or half of one, is refused')
+  check(/isn’t an ArcSense/.test(await thrown(readBackup('hello'))) && /missing/.test(await thrown(readBackup(text.replace(/secret: .*/, '')))), 'something else, or half of one, is refused')
   const flip = text.replace(/secret: (.)/, (_, c: string) => `secret: ${c === '0' ? '1' : '0'}`)
   check(/damaged/.test(await thrown(readBackup(flip))) && /damaged/.test(await thrown(readBackup(text.replace(wallet, other)))), 'a changed secret or wallet is noticed')
 }

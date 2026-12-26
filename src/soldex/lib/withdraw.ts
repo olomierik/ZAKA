@@ -1,6 +1,6 @@
 // Sending SOL or a coin out of the visitor's wallet, to any Solana wallet they name.
 //
-// SOLSENSE builds the transfer itself: at most four instructions, no programs but Solana's own. Before the wallet signs,
+// ArcSense builds the transfer itself: at most four instructions, no programs but Solana's own. Before the wallet signs,
 // the address must be one that can hold coins, and a trial run on Solana must take exactly the amount, plus fees, and
 // deliver it. A signed transfer is sent again only as the same signed bytes, so it can land once at most.
 import type { VersionedTransaction } from '@solana/web3.js'

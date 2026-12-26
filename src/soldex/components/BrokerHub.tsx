@@ -55,7 +55,7 @@ export function BrokerHub({ proofOk, compact }: { proofOk: boolean; compact?: bo
         <div>
           <p className="mission-kicker">Non-custodial · Demo first</p>
           <h2>Broker connections</h2>
-          <p>Connect a Robinhood Chain EVM wallet (chain 4663, Uniswap v4, 0x, KyberSwap, PONS), Coinbase Advanced, Kraken, Binance, Exness, IC Markets, Pepperstone, XM, Deriv, FXCM, OANDA, Interactive Brokers, or any MT4/MT5 server. Demo / Practice is the default. Live API keys and MT passwords belong in an encrypted server vault. This page never writes them to localStorage, and ZAKA never holds your funds.</p>
+          <p>Connect a Robinhood Chain EVM wallet (chain 4663, Uniswap v4, 0x, KyberSwap, PONS), Coinbase Advanced, Kraken, Binance, Exness, IC Markets, Pepperstone, XM, Deriv, FXCM, OANDA, Interactive Brokers, or any MT4/MT5 server. Demo / Practice is the default. Live API keys and MT passwords belong in an encrypted server vault. This page never writes them to localStorage, and ArcSense never holds your funds.</p>
         </div>
         {!compact && <Link className="link" to="/">Back to the desk</Link>}
         {compact && <Link className="link" to="/brokers">Open the broker hub</Link>}

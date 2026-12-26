@@ -44,7 +44,7 @@ export const SAFE: Safety = { mint: 'nobody', freeze: 'nobody', sellTried: 3, se
 export const STRATEGIES = ['momentum', 'rebound', 'trend', 'scalp'] as const
 /** A strategy people can choose. */
 export type Plan = (typeof STRATEGIES)[number]
-/** `random` is SOLSENSE's own yardstick: it buys any coin Guard lets through. A strategy that can't beat it is only lucky. */
+/** `random` is ArcSense's own yardstick: it buys any coin Guard lets through. A strategy that can't beat it is only lucky. */
 /** `own` is a bot from outside (bots.ts): somebody's own program picks its coins and says when to sell. */
 export type Strategy = Plan | 'random' | 'own'
 export const STRATEGY_NAMES: Record<Strategy, string> = { momentum: 'Momentum', rebound: 'Dip rebound', trend: 'Steady trend', scalp: 'Quick scalp', random: 'Pure luck', own: 'Outside bot' }
@@ -70,7 +70,7 @@ export type Settings = Exits & {
 
 /** Agents one person may have. */
 export const PER_PERSON = 3
-/** Pretend dollars an agent may start with. SOLSENSE's own start with the smallest, like most people would. */
+/** Pretend dollars an agent may start with. ArcSense's own start with the smallest, like most people would. */
 export const STARTS = [10, 50, 100] as const
 
 // ── Limits nobody can loosen: not a user, not the learner ───────────
@@ -237,7 +237,7 @@ const FEES: [number, number][] = [[420, 1.25], [1_470, 1.2], [2_460, 1.15], [4_4
 export const poolFee = (capSol: number) => FEES.find(([below]) => capSol < below)?.[1] ?? 0.3
 /** What sending a transaction costs, in SOL: what three in four people paid at most, tip included, on trades this small. */
 export const NETWORK_FEE = 0.0001
-/** What SOLSENSE takes of a winning trade's profit. */
+/** What ArcSense takes of a winning trade's profit. */
 export const PROFIT_FEE = 5
 /** The price has moved this many percent since the signal: too late, skip it. */
 export const DRIFT = 6
@@ -316,7 +316,7 @@ export function hold(p: Purse, s: Settings, mint: string, now: number): string |
   return null
 }
 
-/** What a sale really brings: SOLSENSE keeps its share of a profit, and nothing of a loss. */
+/** What a sale really brings: ArcSense keeps its share of a profit, and nothing of a loss. */
 export function settle(sol: number, units: number, price: number, cost: number) {
   const got = Math.max(0, units * sellPrice(price, cost) - NETWORK_FEE), profit = got - sol - NETWORK_FEE
   const fee = profit > 0 ? (profit * PROFIT_FEE) / 100 : 0

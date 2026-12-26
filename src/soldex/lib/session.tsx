@@ -1,4 +1,4 @@
-// Convex and the watchlist. SOLSENSE works signed out; signing in (lib/account.ts) keeps the watchlist on the account.
+// Convex and the watchlist. ArcSense works signed out; signing in (lib/account.ts) keeps the watchlist on the account.
 import { ConvexProvider, ConvexReactClient, useMutation, useQuery } from 'convex/react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -63,7 +63,7 @@ export function Session({ children }: { children: ReactNode }) {
   if (!client) {
     return (
       <main className="setup">
-        <h1>SOLSENSE isn’t connected yet</h1>
+        <h1>ArcSense isn’t connected yet</h1>
         <p>Set <code>VITE_CONVEX_URL</code> to the Convex deployment’s address and start the site again. The steps are in <code>docs/SOLDEX.md</code>.</p>
       </main>
     )

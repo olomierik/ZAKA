@@ -98,7 +98,7 @@ function Shell() {
       <SignInWindow />
       <AccountWindow />
       <footer className="foot">
-        <p>Market data from DexScreener, GeckoTerminal, Coinbase, Yahoo and public FX feeds. Paper trades stay on this desk. Live routing waits on the Proof Gate. ZAKA never holds your coins. New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
+        <p>Market data from DexScreener, GeckoTerminal, Coinbase, Yahoo and public FX feeds. Paper trades stay on this desk. Live routing waits on the Proof Gate. ArcSense never holds your coins. Official coin: SOLSENSE ($SENSE). New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
         <nav aria-label="More"><Link to="/quantum">Quantum key</Link><Link to="/analytics">Analytics</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><a href={X_URL} target="_blank" rel="me noopener noreferrer">@{X_HANDLE} on X</a></nav>
       </footer>
     </>

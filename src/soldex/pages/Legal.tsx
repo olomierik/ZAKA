@@ -12,12 +12,12 @@ const Mail = () => <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
 const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>
 
 export function Privacy() {
-  useTitle('Privacy policy | SOLSENSE')
+  useTitle('Privacy policy | ArcSense')
   return (
     <main className="legal">
       <h1>Privacy policy</h1>
       <p className="legal-date">Last updated {UPDATED}</p>
-      <p>SOLSENSE shows live prices for coins on Solana and lets you trade them from your own wallet. You can look around without an account; trading needs you to sign in. This page says what we collect, why, and who else is involved.</p>
+      <p>ArcSense shows live prices for coins on Solana and lets you trade them from your own wallet. You can look around without an account; trading needs you to sign in. This page says what we collect, why, and who else is involved.</p>
 
       <h2>In short</h2>
       <ul>
@@ -29,7 +29,7 @@ export function Privacy() {
       <h2>If you sign in</h2>
       <p>Sign-in and wallets are run for us by <Out to="https://www.privy.io/privacy-policy">Privy</Out>. It keeps your email address if you give one, the public address of each wallet you connect, your sign-in history, and details of the device and connection you signed in from.</p>
       <p>If you sign in by email and don’t have a wallet, Privy makes one for you and protects its key. We never receive that key. You can export it under Wallet, Backup; anyone who has it can take your coins.</p>
-      <p>We use these details only to create your account, sign you in, let you trade and keep your account secure. We don’t use them for advertising, sell them, or pass them to anyone except the services that run SOLSENSE.</p>
+      <p>We use these details only to create your account, sign you in, let you trade and keep your account secure. We don’t use them for advertising, sell them, or pass them to anyone except the services that run ArcSense.</p>
       <p>The coins you star are saved to your account in our database, which is hosted by <Out to="https://www.convex.dev/legal/privacy">Convex</Out>.</p>
 
       <h2>Your wallet and your trades</h2>
@@ -79,7 +79,7 @@ export function Privacy() {
       <p>Depending on where you live, you may have other rights over your data, including the right to complain to your data protection authority.</p>
 
       <h2>Children</h2>
-      <p>SOLSENSE is for people aged 18 and over. We don’t knowingly collect details from anyone younger.</p>
+      <p>ArcSense is for people aged 18 and over. We don’t knowingly collect details from anyone younger.</p>
 
       <h2>Changes and contact</h2>
       <p>If this policy changes, we’ll update this page and its date. Questions go to <Mail />. See also our <Link to="/terms">terms of use</Link>.</p>
@@ -88,18 +88,18 @@ export function Privacy() {
 }
 
 export function Terms() {
-  useTitle('Terms of use | SOLSENSE')
+  useTitle('Terms of use | ArcSense')
   return (
     <main className="legal">
       <h1>Terms of use</h1>
       <p className="legal-date">Last updated {UPDATED}</p>
-      <p>By using SOLSENSE you agree to these terms. If you don’t agree, please don’t use it.</p>
+      <p>By using ArcSense you agree to these terms. If you don’t agree, please don’t use it.</p>
 
-      <h2>What SOLSENSE is</h2>
-      <p>SOLSENSE is a website that shows market data for coins on Solana and helps you trade them from your own wallet. It isn’t a bank, broker, exchange or investment adviser. We don’t hold your money or coins, and we don’t buy or sell on your behalf.</p>
+      <h2>What ArcSense is</h2>
+      <p>ArcSense is a website that shows market data for coins on Solana and helps you trade them from your own wallet. It isn’t a bank, broker, exchange or investment adviser. We don’t hold your money or coins, and we don’t buy or sell on your behalf.</p>
 
       <h2>Who can use it</h2>
-      <p>You must be 18 or over, and allowed to use services like this where you live. You may not use SOLSENSE if you are subject to sanctions, or where trading these coins is against the law. Checking that is up to you.</p>
+      <p>You must be 18 or over, and allowed to use services like this where you live. You may not use ArcSense if you are subject to sanctions, or where trading these coins is against the law. Checking that is up to you.</p>
 
       <h2>The risks</h2>
       <ul>
@@ -108,27 +108,27 @@ export function Terms() {
         <li>Safety checks, holder counts and progress figures are automatic. They can be wrong, late or incomplete, and a coin that passes can still be a scam.</li>
         <li>Prices move quickly. You may get less than the quote, down to the minimum shown before you sign.</li>
       </ul>
-      <p>Nothing on SOLSENSE is financial, legal or tax advice.</p>
+      <p>Nothing on ArcSense is financial, legal or tax advice.</p>
 
       <h2>Your wallet and your trades</h2>
       <p>You control your wallet and are responsible for keeping it safe. We can’t recover lost keys or coins. If Privy made your wallet when you signed in, Privy’s terms cover how its key is protected, and your trades may be signed as soon as you press Buy or Sell, with no second question. Check each trade first, because it can’t be cancelled or reversed once it’s on Solana.</p>
       <p>Trades run through Jupiter and other services we don’t control, and their terms apply too.</p>
 
       <h2>Fees</h2>
-      <p>Jupiter’s fee and Solana’s network costs apply to trades. The trading fee is shown with each quote before you trade. SOLSENSE doesn’t add its own fee to trades today. If that changes, it will be included in the fee shown.</p>
+      <p>Jupiter’s fee and Solana’s network costs apply to trades. The trading fee is shown with each quote before you trade. ArcSense doesn’t add its own fee to trades today. If that changes, it will be included in the fee shown.</p>
       <p>SOL Finder is free to check. If you claim, the fee is {FEE_PERCENT}% of the SOL claimed, taken inside each claim and shown before you approve it.</p>
       <p>Anyone can share a link to SOL Finder. When someone else claims through it, {SHARER_PERCENT}% of what they claim goes from our fee to the wallet in the link, in the same transaction. It’s paid only if that wallet already holds some SOL, and using your own link pays nothing. If you share one, say that you earn from it, and don’t spam people or mislead them about what they’ll get. We may change or stop share links, but payments already made are yours.</p>
-      <p>We use 80% of the fees SOLSENSE collects to buy the SENSE token and burn it. We do this by hand, at times we choose, and may change or stop it. It’s no promise about the token’s price, and it gives nobody a right to payment.</p>
+      <p>We use 80% of the fees ArcSense collects to buy the SOLSENSE ($SENSE) token and burn it. We do this by hand, at times we choose, and may change or stop it. It’s no promise about the token’s price, and it gives nobody a right to payment.</p>
 
       <h2>Bridging</h2>
-      <p>Bridge transfers are delivered by companies we don’t control, Circle for USDC and Relay for other coins, and their terms apply too. Transfers can be slow or fail, and one sent to a wrong address can’t be recovered. SOLSENSE adds no fee.</p>
+      <p>Bridge transfers are delivered by companies we don’t control, Circle for USDC and Relay for other coins, and their terms apply too. Transfers can be slow or fail, and one sent to a wrong address can’t be recovered. ArcSense adds no fee.</p>
 
       <h2>Trading agents</h2>
       <p>In simulation, agents and the copies people make of them trade pretend SOL at real prices. It isn’t money, can’t be bought, sold or paid out, and we may reset it. The weekly tournament uses the same pretend money. It’s free to enter and has no prize. The {PROFIT_FEE}% we keep from winning trades is pretend too. Results leave out things that can happen in real trading, such as orders that fail, so real trades could do worse. How an agent did before says nothing certain about what it will do next, and nothing an agent does is advice to buy or sell. We may rename or remove an agent with an offensive or misleading name.</p>
       <p>Copy vaults on the desk also use pretend money, kept in your browser. A vault’s performance fee is a paper cut of profit above its high-water mark, not a payment. Live copy is not open: it would stay in your own account, and it stays locked until the desk’s proof gate passes.</p>
       <h3>LIVE trading</h3>
-      <p>LIVE uses real SOL from a trading wallet you own. When you turn it on, you allow SOLSENSE to swap coins from that wallet automatically, following the agent you chose, up to the budget you set, until you stop it. Nobody at SOLSENSE looks at a trade before it’s made, and it isn’t personal advice. You can stop, take your SOL out or end the permission at any time.</p>
-      <p><b>You can lose everything you put in.</b> These coins can lose most of their value in seconds. The strategies haven’t been proven to make a profit, and some lost money in our tests. Stops and limits decide when a sale is tried, not the price it gets. Trades can come late, fail, fill at a worse price, or be impossible when nobody is buying. Privy, Jupiter, Solana or SOLSENSE can stop working while a trade is open. If prices stop reaching us for 15 minutes, we try to sell everything that’s open.</p>
+      <p>LIVE uses real SOL from a trading wallet you own. When you turn it on, you allow ArcSense to swap coins from that wallet automatically, following the agent you chose, up to the budget you set, until you stop it. Nobody at ArcSense looks at a trade before it’s made, and it isn’t personal advice. You can stop, take your SOL out or end the permission at any time.</p>
+      <p><b>You can lose everything you put in.</b> These coins can lose most of their value in seconds. The strategies haven’t been proven to make a profit, and some lost money in our tests. Stops and limits decide when a sale is tried, not the price it gets. Trades can come late, fail, fill at a worse price, or be impossible when nobody is buying. Privy, Jupiter, Solana or ArcSense can stop working while a trade is open. If prices stop reaching us for 15 minutes, we try to sell everything that’s open.</p>
       <p>We take {PROFIT_FEE}% of the profit on each winning trade, worked out after its network costs and sent from your trading wallet right after the sale. There’s no fee on a losing trade, and fees aren’t given back if later trades lose. Jupiter and the coin’s pool take their own fees, which are part of the price.</p>
       <p>Only go LIVE if you’re an adult and automated trading is allowed where you live. You’re responsible for your own taxes.</p>
 
@@ -139,13 +139,13 @@ export function Terms() {
       <p>Data comes from DexScreener, GeckoTerminal, Jupiter and Solana. It may be delayed, wrong or unavailable. Some coins carry a “boosted” mark because someone paid DexScreener to promote them. That doesn’t affect their place in our lists.</p>
 
       <h2>Fair use</h2>
-      <p>Don’t break the law with SOLSENSE, try to get into accounts or systems that aren’t yours, overload the site, or copy its data in bulk with automated tools. We may block access or close accounts that do.</p>
+      <p>Don’t break the law with ArcSense, try to get into accounts or systems that aren’t yours, overload the site, or copy its data in bulk with automated tools. We may block access or close accounts that do.</p>
 
       <h2>No guarantees</h2>
-      <p>SOLSENSE is provided as it is. It may change, stop or contain mistakes. As far as the law allows, we aren’t responsible for trading losses, lost coins, or problems caused by wallets, other services or the Solana network. Nothing here limits rights the law doesn’t let us limit.</p>
+      <p>ArcSense is provided as it is. It may change, stop or contain mistakes. As far as the law allows, we aren’t responsible for trading losses, lost coins, or problems caused by wallets, other services or the Solana network. Nothing here limits rights the law doesn’t let us limit.</p>
 
       <h2>Changes and contact</h2>
-      <p>We may update these terms, and will change the date above when we do. Using SOLSENSE after that means you accept the new terms. Questions go to <Mail />. Our <Link to="/privacy">privacy policy</Link> explains how we handle your data.</p>
+      <p>We may update these terms, and will change the date above when we do. Using ArcSense after that means you accept the new terms. Questions go to <Mail />. Our <Link to="/privacy">privacy policy</Link> explains how we handle your data.</p>
     </main>
   )
 }

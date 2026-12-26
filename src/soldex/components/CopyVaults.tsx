@@ -178,8 +178,8 @@ export function CopyVaults({
 
       <section className="copy-live">
         <h2>Live copy</h2>
-        <p>Live copy-trading is non-custodial. Funds stay in your own Robinhood Chain wallet or exchange account. ZAKA never holds your coins or keys.</p>
-        <p className="note">$ZAKA launches on PONS. After the Proof Gate, the coin can discount performance fees, open Pro agent slots, and unlock vault access.</p>
+        <p>Live copy-trading is non-custodial. Funds stay in your own Robinhood Chain wallet or exchange account. ArcSense never holds your coins or keys.</p>
+        <p className="note">SOLSENSE ($SENSE) launches on PONS. After the Proof Gate, the coin can discount performance fees, open Pro agent slots, and unlock vault access.</p>
         <p className="note">{live ? 'Live copy can be considered after you connect your own account.' : 'Paper copy is open now. Live copy waits on the desk proof gate.'}</p>
       </section>
     </div>
