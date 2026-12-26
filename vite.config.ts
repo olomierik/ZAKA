@@ -17,7 +17,7 @@ export default defineConfig({
           const pair = new URL(p, 'http://desk.local').searchParams.get('pair') ?? 'EURUSD'
           const key = pair.toUpperCase()
           const fx = key === 'XAUUSD' || key === 'EURUSD' || key === 'GBPUSD' || key === 'USDJPY'
-          const yahoo = fx ? `${key}=X` : key
+          const yahoo = key === 'XAUUSD' ? 'GC=F' : fx ? `${key}=X` : key
           return `/v8/finance/chart/${yahoo}?interval=1m&range=1d`
         },
         headers: { 'User-Agent': 'Mozilla/5.0 ArcSense desk' },

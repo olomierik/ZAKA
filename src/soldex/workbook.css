@@ -66,3 +66,8 @@
   .sheet { font-size: 12px; }
   .desk .agent-chart-canvas { height: 240px; }
 }
+.desk-head { display: grid; justify-items: start; gap: 12px; padding: 36px var(--pad) 28px; }
+.desk-head h1 { font-size: clamp(30px, 3.6vw, 48px); font-weight: 750; font-stretch: 115%; letter-spacing: -.02em; }
+.desk-head p { max-width: 68ch; color: var(--soft); font-size: 16px; }
+.desk-links { display: flex; flex-wrap: wrap; gap: 10px; }
+.mission .copy-intro h2 { font-size: 28px; }

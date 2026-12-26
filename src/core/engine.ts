@@ -108,7 +108,7 @@ function manage(book: Book, q: Quote, now: number, desk: DeskState | null) {
   const keep: Position[] = []
   for (const p of book.positions.filter(x => x.symbol === q.symbol)) {
     p.high = Math.max(p.high, q.price)
-    const why = exitOf(p, q.price, q.liquidity, Date.now())
+    const why = exitOf(p, q.price, q.liquidity, now)
     if (!why) { keep.push(p); continue }
     if (why === 'partial') { closePart(book, p, q, 0.4, why, desk); p.taken = 1; keep.push(p); continue }
     if (why === 'partial2') { closePart(book, p, q, 0.5, why, desk); p.taken = 2; keep.push(p); continue }
@@ -192,7 +192,7 @@ function tryOpen(book: Book, q: Quote, strategy: StrategyId, now: number, notion
   const fill = route(q, notional, 'buy')
   if (!fill.ok) return
   book.cash -= notional
-  book.positions.push({ id: `${q.symbol}-${now}`, symbol: q.symbol, market: q.market, strategy, qty: fill.qty, entry: fill.price, cost: notional, opened: Date.now(), high: fill.price, poolThen: q.liquidity, taken: 0, ...plan })
+  book.positions.push({ id: `${q.symbol}-${now}`, symbol: q.symbol, market: q.market, strategy, qty: fill.qty, entry: fill.price, cost: notional, opened: now, high: fill.price, poolThen: q.liquidity, taken: 0, ...plan })
   pushFill(desk, { at: now, market: q.market, symbol: q.symbol, strategy, side: 'buy', price: fill.price, qty: fill.qty, notional, fee: fill.fee, slipBps: fill.slipBps, action: 'open', share: 1, pnl: 0 })
 }
 

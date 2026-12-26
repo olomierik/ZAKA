@@ -276,7 +276,7 @@ export function applyTick(bars: Bar[], price: number, at: number, volume = 0): B
     return [...bars.slice(0, -1), next]
   }
   const o = last?.c ?? price
-  return [...bars.slice(-119), { t: minute, o, h: Math.max(o, price), l: Math.min(o, price), c: price, v: volume }]
+  return [...bars.slice(-299), { t: minute, o, h: Math.max(o, price), l: Math.min(o, price), c: price, v: volume }]
 }
 
 export function quoteFromBars(market: MarketKind, symbol: string, bars: Bar[], extra: Partial<Quote> = {}): Quote {

@@ -6,7 +6,7 @@ export default async (req: Request) => {
   const url = new URL(req.url)
   const pair = (url.searchParams.get('pair') ?? 'EURUSD').toUpperCase().replace('/', '')
   if (!PAIRS.has(pair) && !STOCKS.has(pair)) return new Response(JSON.stringify({ error: 'unknown pair' }), { status: 400, headers: { 'content-type': 'application/json' } })
-  const yahoo = STOCKS.has(pair) ? pair : pair === 'XAUUSD' ? 'XAUUSD=X' : `${pair}=X`
+  const yahoo = STOCKS.has(pair) ? pair : pair === 'XAUUSD' ? 'GC=F' : `${pair}=X`
   try {
     const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${yahoo}?interval=1m&range=1d`, {
       headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 SOLSENSE desk' },

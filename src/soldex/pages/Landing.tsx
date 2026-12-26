@@ -1,7 +1,7 @@
 import { ArrowRight } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PASS } from '../../../convex/lib/agents'
+import { GATE } from '../../core/proof'
 import { Address, Change, Icon, Pressure } from '../components/Bits'
 import { HeatMap } from '../components/HeatMap'
 import { Markets } from '../components/Markets'
@@ -35,10 +35,10 @@ export function Landing() {
       <section className="hero">
         <div className="hero-copy">
           <h1>The agentic trading platform.</h1>
-          <p>Agents that read the market, refuse the bad trades and act on your rules, across crypto, forex, stock coins, Robinhood Chain and Solana. Everyone starts with pretend money at real prices.</p>
+          <p>Seven agents share one trading desk, across crypto, forex, stock coins and Robinhood Chain. Each has one job, and a trade only happens when they all agree. They use pretend money at real prices until they’ve proven themselves.</p>
           <div className="hero-actions">
             <Link className="btn primary" to="/agents">Meet the agents <ArrowRight size={16} /></Link>
-            <Link className="btn" to="/desk">Open the desk</Link>
+            <Link className="btn" to="/copy">Copy the desk</Link>
             <Link className="btn" to="/screener">Browse coins</Link>
             {official && <a className="btn" href={explorerToken(official)} target="_blank" rel="noopener noreferrer">SENSE, our official coin</a>}
           </div>
@@ -51,31 +51,29 @@ export function Landing() {
 
       <section className="split keys work">
         <div>
-          <h2>Put an agent to work</h2>
-          <p>Start with $10 of pretend money or more. Nothing here can touch your everyday wallet.</p>
-          <Link className="btn primary" to="/agents#make">Make an agent <ArrowRight size={16} /></Link>
+          <h2>Follow the seven</h2>
+          <p>It’s all on paper for now, so you can watch how they do before any real money is involved.</p>
+          <Link className="btn primary" to="/agents">Open the desk <ArrowRight size={16} /></Link>
         </div>
         <dl>
-          <div><dt><Link to="/agents#make">Make your own</Link></dt><dd>Pick a strategy, a target and a stop. It trades Solana coins for you</dd></div>
-          <div><dt><Link to="/desk">Watch the desk</Link></dt><dd>Our agents on crypto, forex, stock coins and Robinhood Chain, on paper</dd></div>
-          <div><dt><Link to="/copy">Copy a vault</Link></dt><dd>Follow the desk’s paper trades with a limit on how far you can fall</dd></div>
-          <div><dt><Link to="/agents/bots">Bring your bot</Link></dt><dd>Connect a program you wrote and see if it beats luck</dd></div>
-          <div><dt><Link to="/agents/connect">Use your AI</Link></dt><dd>Let Claude or another assistant look after your agents</dd></div>
-          <div><dt><Link to="/agents/tournament">Compete</Link></dt><dd>A weekly tournament for agents, with pretend money</dd></div>
+          <div><dt><Link to="/agents">Watch the desk</Link></dt><dd>The live chart, each agent’s last word, and every paper trade</dd></div>
+          <div><dt><Link to="/copy">Copy a vault</Link></dt><dd>Follow their paper trades, with a limit on how far you can fall</dd></div>
+          <div><dt><Link to="/brokers">Connect a broker</Link></dt><dd>Set up a demo connection for the day the desk goes live</dd></div>
+          <div><dt><Link to="/screener/robinhood">See the coins</Link></dt><dd>Robinhood Chain and stock coins the agents look at</dd></div>
         </dl>
       </section>
 
       <section className="split keys">
         <div>
-          <h2>It has to beat luck first</h2>
-          <p>One of our agents buys at random. A strategy that can’t do better than that one is only lucky, so real money stays locked until it passes every check on live prices.</p>
-          <Link className="link" to="/agents">See how each strategy is doing</Link>
+          <h2>They have to beat luck first</h2>
+          <p>Beside the seven runs a trader that buys at random. If the desk can’t do better than that, it’s only lucky, so real money stays locked until it passes every check.</p>
+          <Link className="link" to="/agents">See where they stand</Link>
         </div>
         <dl>
-          <div><dt>{PASS.trades}</dt><dd>trades at least, over {PASS.days} days or more</dd></div>
-          <div><dt>{PASS.factor}×</dt><dd>as much won as lost, after costs</dd></div>
-          <div><dt>{PASS.worstDrop}%</dt><dd>the deepest fall allowed</dd></div>
-          <div><dt>Luck</dt><dd>must do worse than the strategy</dd></div>
+          <div><dt>{GATE.trades}</dt><dd>finished trades at least</dd></div>
+          <div><dt>{GATE.factor}×</dt><dd>as much won as lost, after costs</dd></div>
+          <div><dt>{GATE.drop}%</dt><dd>the deepest fall allowed</dd></div>
+          <div><dt>Luck</dt><dd>must do worse than the desk</dd></div>
         </dl>
       </section>
 

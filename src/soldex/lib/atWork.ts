@@ -2,7 +2,6 @@
 import { coinbaseBars, openDesk, runAgentReplay, type ReplayResult } from '../../core'
 import { yahooBars } from '../../core/feeds'
 import type { Bar, CoordinationEvent, DeskFill, MarketKind } from '../../core/types'
-import type { Who } from '../components/AgentFace'
 import { price } from './format'
 
 export const SHOWS = [
@@ -13,7 +12,7 @@ export type Show = (typeof SHOWS)[number]
 
 export const MINUTES = 200
 /** One minute: what each agent said, how far the coin got, and what was bought or sold. */
-export type Frame = { said: Record<Who, string>; reached: number; fills: DeskFill[]; stopped: boolean }
+export type Frame = { said: string[]; reached: number; fills: DeskFill[]; stopped: boolean }
 export type Tape = { show: Show; bars: Bar[]; frames: (Frame | null)[]; summary: ReplayResult['summary'] }
 
 export const START_CASH = openDesk().startCash
@@ -30,14 +29,18 @@ export function frameOf(show: Show, bar: Bar, events: CoordinationEvent[], fills
   const refused = by('guard', 'blocked')[0], setup = by('strategy', 'approved')[0], veto = by('risk', 'blocked')[0], sized = by('risk', 'approved')[0]
   const bought = fills.find(f => f.side === 'buy'), sold = fills.filter(f => f.side === 'sell')
   const regime = REGIMES[by('regime')[0]?.action ?? ''] ?? 'Reading the chart'
-  const said: Frame['said'] = {
-    scout: `${show.name} at ${quote(show, bar.c)}`,
-    guard: refused ? refused.reason : 'Safe to look at',
-    analyst: refused ? 'Not asked' : setup ? `${regime}, and there’s ${SETUPS[setup.action] ?? 'a trade'}` : `${regime}. No trade here`,
-    risk: veto ? `No. ${veto.reason}` : bought ? `Yes, with $${bought.notional.toFixed(0)}` : sized ? 'Yes, but it’s already held' : 'Nothing to decide',
-    trader: sold.length ? `Sold at ${quote(show, sold[0].price)}, ${cash(sold.reduce((s, f) => s + f.pnl, 0))}` : bought ? `Bought at ${quote(show, bought.price)}` : 'Waiting',
-  }
-  return { said, fills, stopped: !!refused || !!veto, reached: fills.length ? 4 : refused ? 1 : veto || sized ? 3 : 2 }
+  const won = sold.reduce((s, f) => s + f.pnl, 0)
+  // In the desk's own order: Ingest, Safety Guard, Regime, Strategy, Risk, Execution, Allocator.
+  const said = [
+    `${show.name} at ${quote(show, bar.c)}`,
+    refused ? refused.reason : 'Safe to look at',
+    refused ? 'Not asked' : regime,
+    refused ? 'Not asked' : setup ? `There’s ${SETUPS[setup.action] ?? 'a trade'}` : 'No trade here',
+    veto ? `No. ${veto.reason}` : bought ? `Yes, with $${bought.notional.toFixed(0)}` : sized ? 'Yes, but it’s already held' : 'Nothing to decide',
+    sold.length ? `Sold at ${quote(show, sold[0].price)}, ${cash(won)}` : bought ? `Bought at ${quote(show, bought.price)}` : 'Waiting',
+    sold.length ? `Noted as a ${won > 0 ? 'win' : 'loss'}` : bought ? 'Will score it once it’s sold' : 'Nothing to score',
+  ]
+  return { said, fills, stopped: !!refused || !!veto, reached: fills.length ? 6 : refused ? 1 : veto || sized ? 4 : 3 }
 }
 
 async function getJson(url: string): Promise<unknown> {

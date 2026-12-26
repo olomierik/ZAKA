@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
-  expectancy, kelly, maxDrawdown, metricsOf, nextReplay, openDesk, profitFactor, proofGate, runWalkForward, sharpe, step,
+  expectancy, guard, kelly, maxDrawdown, metricsOf, openDesk, profitFactor, proofGate, sharpe, step,
   STRATEGY_LABEL, regimeWord, type ClosedTrade, type CoordinationEvent, type MarketKind, type Position, type Role, type Scenario, type StrategyId,
   loadCopy, mirrorDesk, saveCopy, type CopyState,
 } from '../../core'
@@ -12,7 +12,7 @@ import { AgentChart } from '../components/AgentChart'
 import { AgentFloor } from '../components/AgentFloor'
 import { CopyVaults } from '../components/CopyVaults'
 import { useTitle } from '../lib/hooks'
-import { loadForex, loadLaunchpads, loadMajors, loadStocks, replaySlice } from '../lib/deskFeeds'
+import { isClosed, loadForex, loadLaunchpads, loadMajors, loadStocks } from '../lib/deskFeeds'
 import { DESK_FORMULA, setDeskHud } from '../lib/deskHud'
 import type { Bar, Quote } from '../../core/types'
 
@@ -34,13 +34,7 @@ export function Mission() {
   const copyRoute = pathname === '/copy' || pathname === '/agents/copy'
   useTitle(copyRoute ? 'Copy vaults | SOLSENSE' : 'SOLSENSE · agentic trading desk')
   const hist = useRef(new Map<string, Bar[]>())
-  const replayHist = useRef(new Map<string, Bar[]>())
   const desk = useRef(openDesk())
-  const warmed = useRef(false)
-  if (!warmed.current) {
-    warmed.current = true
-    for (let i = 0; i < 4; i++) step(desk.current, nextReplay(replayHist.current, 'all', i, false), 40 + i)
-  }
   const [bookTab, setBookTab] = useState<'all' | 'open' | 'closed'>('all')
   const [tick, setTick] = useState(0)
   const [run, setRun] = useState(true)
@@ -49,15 +43,13 @@ export function Mission() {
   const [scenario, setScenario] = useState<Scenario>('none')
   const [scenarioNote, setScenarioNote] = useState('')
   const [shockLog, setShockLog] = useState<CoordinationEvent[]>([])
-  const pendingShock = useRef<Scenario>('none')
   const [node, setNode] = useState<Role | null>(null)
-  const [liveQuotes, setLiveQuotes] = useState<Quote[] | null>(null)
-  const [wf, setWf] = useState<ReturnType<typeof runWalkForward> | null>(null)
+  const [liveQuotes, setLiveQuotes] = useState<Quote[]>([])
   const [copy, setCopy] = useState<CopyState>(() => loadCopy())
   const copyRef = useRef(copy)
   copyRef.current = copy
   const [, bump] = useState(0)
-  const [symbol, setSymbol] = useState(() => params.get('pair') || 'EUR/USD')
+  const [symbol, setSymbol] = useState(() => params.get('pair') || 'BTC/USD')
   const [testNonce, setTestNonce] = useState(0)
 
   useEffect(() => {
@@ -71,64 +63,36 @@ export function Mission() {
     return () => clearInterval(id)
   }, [run, speed])
 
+  // Real prices only. A market that stops answering keeps its last ones for two minutes, then drops out.
   useEffect(() => {
     let gone = false
-    const pull = async () => {
-      const [maj, fx, stock, launch] = await Promise.all([
-        loadMajors(hist.current),
-        loadForex(hist.current),
-        loadStocks(hist.current),
-        loadLaunchpads(hist.current),
-      ])
-      if (gone) return
-      const replay = nextReplay(replayHist.current, 'all', tick, false)
-      const live = [...maj.quotes, ...fx.quotes, ...stock.quotes, ...launch.quotes]
-      const merged: Quote[] = []
-      for (const kind of ['launchpad', 'stock', 'forex', 'major'] as MarketKind[]) {
-        const got = live.filter(q => q.market === kind)
-        merged.push(...(got.length ? got : replaySlice(replay, kind)))
-      }
-      desk.current.feeds.major = maj.status
-      desk.current.feeds.forex = fx.status
-      desk.current.feeds.stock = stock.status
-      desk.current.feeds.launchpad = launch.status
-      setLiveQuotes(merged)
-    }
-    pull().catch(() => { if (!gone) setLiveQuotes(null) })
-    return () => { gone = true }
-  }, [tick, market, scenario])
+    const got = new Map<MarketKind, { at: number; quotes: Quote[] }>()
+    const LOAD = { major: loadMajors, launchpad: loadLaunchpads, forex: loadForex, stock: loadStocks }
+    const pull = () => (Object.keys(LOAD) as MarketKind[]).forEach(kind => {
+      LOAD[kind](hist.current).catch(() => null).then(r => {
+        if (gone) return
+        if (r) desk.current.feeds[kind] = r.status
+        const real = r?.quotes.filter(q => q.market === kind && q.feed === 'live') ?? []
+        if (real.length) got.set(kind, { at: Date.now(), quotes: real })
+        else if (Date.now() - (got.get(kind)?.at ?? 0) > 120_000) got.delete(kind)
+        setLiveQuotes([...got.values()].flatMap(g => g.quotes))
+      })
+    })
+    pull()
+    const id = window.setInterval(pull, 20_000)
+    return () => { gone = true; clearInterval(id) }
+  }, [])
 
   useEffect(() => {
-    const quotes = liveQuotes?.length ? liveQuotes : nextReplay(replayHist.current, 'all', tick, false)
-    const held = desk.current.book.positions
-    const carried = desk.current.last.filter(q => held.some(p => p.symbol === q.symbol) && !quotes.some(x => x.symbol === q.symbol))
-    const mergedQuotes = quotes.map(q => {
-      const p = held.find(x => x.symbol === q.symbol)
-      const prev = desk.current.last.find(x => x.symbol === q.symbol)
-      if (p && prev && p.entry > 0 && Math.abs(q.price / p.entry - 1) > 0.25) return prev
-      return q
-    })
-    const bookQuotes = carried.length ? [...mergedQuotes, ...carried] : mergedQuotes
-    const shock = pendingShock.current
-    const shocked = shock === 'none' ? bookQuotes : bookQuotes.map(q => {
-      if (shock === 'rug') return q.market === 'launchpad' ? scenarioQuote(q, 'rug') : q
-      if (shock === 'spread') return q.market === 'forex' || q.market === 'major' ? scenarioQuote(q, 'spread') : q
-      return scenarioQuote(q, 'shock')
-    })
-    step(desk.current, shocked, 40 + tick)
-    if (shock !== 'none') {
-      pendingShock.current = 'none'
-      setShockLog(desk.current.events.filter(e => e.role === 'guard' && e.status === 'blocked').slice(-8))
-      setScenarioNote(shock === 'rug' ? 'Rug-pull drain applied: launchpad pools thinned and sell tax marked live.' : shock === 'spread' ? 'Spread spike applied: Guard should refuse the widened forex and major quotes.' : 'Volatility shock applied: Guard and Regime should treat the last bar as a shock.')
-      setScenario(shock)
-      window.setTimeout(() => setScenario('none'), 1200)
-    }
-    const nextCopy = mirrorDesk(copyRef.current, desk.current.fills, shocked, tick, desk.current.startCash)
+    const open = liveQuotes.filter(q => !isClosed(q))
+    if (!open.length) return
+    step(desk.current, open, 40 + tick)
+    const nextCopy = mirrorDesk(copyRef.current, desk.current.fills, open, tick, desk.current.startCash)
     copyRef.current = nextCopy
     setCopy(nextCopy)
     saveCopy(nextCopy)
     bump(n => n + 1)
-  }, [liveQuotes, tick, market, scenario])
+  }, [liveQuotes, tick])
 
   const d = desk.current
   const events = d.events
@@ -143,16 +107,16 @@ export function Mission() {
   const stats = metricsOf(pnls, luck, d.equity)
   const inspect = node ? NODES.find(n => n.role === node) : null
   const inspectEvents = node ? events.filter(e => e.role === node).slice(-6) : []
-  const quote = d.last.find(q => q.symbol === symbol) ?? d.last[0]
+  const quote = liveQuotes.find(q => q.symbol === symbol) ?? liveQuotes[0]
   const unreal = d.book.positions.reduce((s, p) => s + p.qty * (d.marks[p.symbol] ?? p.entry) - p.cost, 0)
   const realized = d.book.closed.reduce((s, t) => s + t.pnl, 0)
   const kellyF = kelly(0.52, 1.4)
   const markets = useMemo(() => {
     const seen = new Set<string>()
-    const rows = d.last.filter(q => { if (seen.has(q.symbol)) return false; seen.add(q.symbol); return true })
+    const rows = liveQuotes.filter(q => { if (seen.has(q.symbol)) return false; seen.add(q.symbol); return true })
     if (market !== 'all') return rows.filter(q => q.market === market)
     return rows
-  }, [d.last, market, tick])
+  }, [liveQuotes, market])
 
   useEffect(() => {
     setDeskHud({
@@ -166,7 +130,15 @@ export function Mission() {
     })
   }, [quote, symbol, d.book.equity, gate.passed, tick])
 
-  const shock = (kind: Scenario) => { pendingShock.current = kind; setTick(n => n + 1) }
+  // A drill: shows what the Guard would say if this happened now. It never touches the paper book.
+  const shock = (kind: Scenario) => {
+    const hit = liveQuotes.filter(q => (kind === 'rug' ? q.market === 'launchpad' : kind === 'spread' ? q.market === 'forex' || q.market === 'major' : true))
+    const now = Date.now()
+    setShockLog(hit.flatMap((q, i) => { const why = guard(scenarioQuote(q, kind)); return why ? [{ id: `drill-${now}-${i}`, at: now, market: q.market, symbol: q.symbol, role: 'guard' as const, action: 'refuse', status: 'blocked' as const, metrics: {}, reason: why, handoff: 'done' as const }] : [] }).slice(0, 8))
+    setScenarioNote(`Drill: ${kind === 'rug' ? 'if launchpad pools were drained' : kind === 'spread' ? 'if spreads jumped' : 'if prices jumped'} right now, the Guard would refuse these. The paper book isn’t touched.`)
+    setScenario(kind)
+    window.setTimeout(() => setScenario('none'), 1200)
+  }
 
   if (copyRoute) {
     return (
@@ -181,7 +153,7 @@ export function Mission() {
           steps={Math.max(1, tick)}
           proof={{ pnls, luck, equity: d.equity }}
           positions={d.book.positions}
-          quotes={d.last}
+          quotes={liveQuotes}
           deskCash={d.startCash}
         />
       </main>
@@ -189,10 +161,16 @@ export function Mission() {
   }
 
   return (
-    <main className="desk" id="arcsense">
+    <main className="desk-page">
+      <header className="desk-head">
+        <h1>Seven agents. One trading desk.</h1>
+        <p>They share one book of $10,000 in pretend money, and trade crypto, forex, stock coins and Robinhood Chain at real prices. A trade needs all of them to agree. The desk runs while this page is open, and starts fresh each time.</p>
+        <p className="desk-links"><Link className="btn" to="/copy">Copy the desk</Link><Link className="btn" to="/brokers">Connect a broker</Link></p>
+      </header>
+      <div className="desk">
       <div className="desk-col">
         <section className="win" id="overview">
-          <div className="win-title"><strong>SOLSENSE</strong><span>Desk overview</span><small>paper</small></div>
+          <div className="win-title"><strong>Book</strong><span>Desk overview</span><small>paper</small></div>
           <div className="win-body">
             <p className="wb-pill ghost">{TOKEN.badge}</p>
             <p>Seven local agents scan Robinhood Chain and PONS coins, tokenized stock coins, crypto majors, and forex, refuse what fails a check, then size a paper trade.</p>
@@ -228,7 +206,7 @@ export function Mission() {
                   {markets.map((q, i) => (
                     <tr key={q.symbol} className={`clickable${q.symbol === symbol ? ' on' : ''}`} onClick={() => setSymbol(q.symbol)}>
                       <td>{i + 1}</td>
-                      <td>{q.symbol}{q.feed === 'replay' ? ' · Replay' : q.launchpad ? ` · ${q.launchpad}` : ''}</td>
+                      <td>{q.symbol}{isClosed(q) ? ' · Closed' : q.launchpad ? ` · ${q.launchpad}` : ''}</td>
                       <td>{fmtPx(q.price)}</td>
                       <td className={(q.change60 ?? 0) >= 0 ? 'up' : 'down'}>{(q.change60 ?? 0) >= 0 ? '+' : ''}{(q.change60 ?? 0).toFixed(2)}%</td>
                       <td>{regimeWord((() => { const rs = d.regimes.filter(r => r.symbol === q.symbol); return rs[rs.length - 1]?.regime ?? d.regime })())}</td>
@@ -247,7 +225,7 @@ export function Mission() {
           <div className="win-title"><strong>Plot1</strong><span>Live TradingView Execution Chart</span><small>{symbol}</small></div>
           <div className="win-body">
             <AgentChart
-              quotes={d.last}
+              quotes={liveQuotes}
               fills={d.fills}
               positions={d.book.positions}
               events={events}
@@ -342,13 +320,10 @@ export function Mission() {
                 )
               })}
             </ul>
-            <button type="button" className="btn small" onClick={() => setWf(runWalkForward('all', 64, 0.6))}>Run walk-forward</button>
-            {wf && <p className="note">Test expectancy {wf.test.expectancy.toFixed(2)} · vs luck {wf.test.luckDelta.toFixed(2)}</p>}
           </div>
         </section>
 
-        <p className="desk-link"><Link to="/copy">Copy vaults</Link> — paper follow of this desk, with allocation and a drawdown cap.</p>
-        <p className="desk-link"><Link to="/brokers">Broker hub</Link> — Demo connections for Exness, MT4/MT5 and crypto. Secrets stay off this page.</p>
+      </div>
       </div>
     </main>
   )

@@ -11,6 +11,14 @@ export const CREW: { who: Who; name: string; role: string; job: string; never: s
   { who: 'trader', name: 'Volt', role: 'Trader', job: 'Buys, watches and sells', never: 'Never buys without the Risk Manager’s yes' },
 ]
 
+/** The seven on the desk, in the order a trade passes through them. */
+export const SEVEN: { face: Who | 'regime' | 'allocator'; name: string; job: string }[] = [
+  { face: 'scout', name: 'Ingest', job: 'Reads the prices' }, { face: 'guard', name: 'Safety Guard', job: 'Refuses what isn’t safe' },
+  { face: 'regime', name: 'Regime', job: 'Says what mood it’s in' }, { face: 'analyst', name: 'Strategy', job: 'Looks for a trade' },
+  { face: 'risk', name: 'Risk', job: 'Sets the size, or says no' }, { face: 'trader', name: 'Execution', job: 'Buys and sells' },
+  { face: 'allocator', name: 'Allocator', job: 'Backs what’s been working' },
+]
+
 const Frame = ({ size, busy, tone, children }: { size: number; busy?: boolean; tone: string; children: ReactNode }) => (
   <svg className={`bot ${busy ? 'busy' : ''}`} style={{ '--bot': tone } as React.CSSProperties} width={size} height={size} viewBox="0 0 120 120" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     {children}
@@ -20,7 +28,7 @@ const shell = { fill: 'var(--raise)', stroke: 'var(--line-2)', strokeWidth: 3 }
 const lit = { stroke: 'var(--bot)', strokeWidth: 4 }
 
 /** One of the crew. `busy` while it's doing something real. */
-export function Bot({ who, size = 112, busy }: { who: Who; size?: number; busy?: boolean }) {
+export function Bot({ who, size = 112, busy }: { who: Who | 'regime' | 'allocator'; size?: number; busy?: boolean }) {
   if (who === 'scout') return (
     <Frame size={size} busy={busy} tone="#5bb8ff">
       {/* One great eye, and a dish that sweeps. */}
@@ -50,6 +58,23 @@ export function Bot({ who, size = 112, busy }: { who: Who; size?: number; busy?:
       <rect x="25" y="31" width="70" height="58" rx="4" fill="var(--bg)" />
       <circle cx="46" cy="46" r="4" fill="var(--bot)" /><circle cx="74" cy="46" r="4" fill="var(--bot)" />
       <path className="bot-draw" d="M32 76l12-8 10 6 12-15 9 7 13-12" pathLength="1" {...lit} />
+    </Frame>
+  )
+  if (who === 'regime') return (
+    <Frame size={size} busy={busy} tone="#6fd8d0">
+      {/* A barometer: a round glass with the weather in it. */}
+      <circle cx="60" cy="58" r="44" {...shell} /><circle cx="60" cy="58" r="33" fill="var(--bg)" />
+      <circle cx="49" cy="50" r="4" fill="var(--bot)" /><circle cx="71" cy="50" r="4" fill="var(--bot)" />
+      <path className="bot-draw" d="M34 68q8.500-10 17 0t17 0 17 0" pathLength="1" {...lit} />
+      <path d="M44 108h32" {...shell} />
+    </Frame>
+  )
+  if (who === 'allocator') return (
+    <Frame size={size} busy={busy} tone="#a9d65c">
+      {/* A pair of scales that never quite rests. */}
+      <circle cx="60" cy="30" r="17" {...shell} /><circle cx="54" cy="29" r="3.500" fill="var(--bot)" /><circle cx="66" cy="29" r="3.500" fill="var(--bot)" />
+      <path d="M60 47v53M40 102h40" {...shell} />
+      <g className="bot-needle"><path d="M24 60L96 56" {...lit} /><path d="M12 80a12 9 0 0 0 24 0ZM84 76a12 9 0 0 0 24 0Z" fill="var(--bot)" /><path d="M24 60v18M96 56v18" stroke="var(--bot)" strokeWidth="2" /></g>
     </Frame>
   )
   if (who === 'risk') return (

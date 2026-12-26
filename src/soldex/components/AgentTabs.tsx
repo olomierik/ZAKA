@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { getDeskHud, subscribeDeskHud } from '../lib/deskHud'
 
-const PAGES = [{ to: '/agents', label: 'Agents' }, { to: '/desk', label: 'Desk' }, { to: '/copy', label: 'Copy vaults' }, { to: '/brokers', label: 'Brokers' }, { to: '/agents/tournament', label: 'Tournament' }, { to: '/agents/bots', label: 'Your bot' }, { to: '/agents/connect', label: 'Your AI' }]
+const PAGES = [{ to: '/agents', label: 'The desk' }, { to: '/copy', label: 'Copy vaults' }, { to: '/brokers', label: 'Brokers' }]
 const PARTS = [['Markets', '#sheet1'], ['Chart', '#plot1'], ['Floor', '#desk1'], ['Equations', '#eq1'], ['Trades', '#log1'], ['Equity', '#plot4'], ['Weights', '#eq2']]
-export const inAgents = (path: string) => path === '/agents' || path.startsWith('/agents/') || PAGES.some(p => p.to === path)
+export const inAgents = (path: string) => path === '/desk' || path.startsWith('/agents/') || PAGES.some(p => p.to === path)
 
 export const AgentTabs = () => (
   <nav className="wallet-tabs" aria-label="Agents">

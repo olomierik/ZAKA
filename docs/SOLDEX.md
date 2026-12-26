@@ -6,8 +6,16 @@ Convex project and this file keep the old name, so nobody loses a saved watchlis
 SOLSENSE is a live Solana coin screener. The page is in `src/soldex`, the backend is Convex functions in `convex`, and
 sign-in and wallets are Privy. It uses no Railway service and no Supabase project.
 
-**SOLSENSE desk (2026-12-26):** `/` is the Trading Desk. The screener opens only at `/screener`. `/agents` still opens the desk.
-The workbook chrome, 7-agent floor and paper book sit on `/`. Markets are Robinhood Chain and PONS launchpads, tokenized stock coins, crypto majors, and forex. Copy vaults stay at `/copy`, brokers at `/brokers`, and custom agents at `/agents/crew`. The desk only links to those pages.
+**The seven agents (owner, 2026-12-26):** the desk in `src/core` is the product. `/agents` (and `/desk`) opens it, with copy vaults at `/copy` and brokers at `/brokers`.
+The Solana agents, make-your-own, copying an agent, the tournament, outside bots and the AI connector have no page any more: those addresses open `/agents`.
+Their backend and records are still in `convex`. `npx convex run agents:power '{"on":false}' --prod` stops the minute's work, and `{"on":true}` starts it again.
+`/agents/crew` (linked from the wallet menu for people with a trading wallet) lists a person's old agents and lets them take their money out.
+
+- **Real prices only:** the desk trades a market while its newest real minute is under 20 minutes old (`isClosed` in `lib/deskFeeds.ts`). Forex and stocks show as Closed at weekends and holidays.
+  Nothing is made up to fill a gap, and "Test 200 Bars" refuses a market with fewer than 200 real minutes. The market shocks are drills that never touch the book.
+- **Clock:** holding times run on the market's own clock (`engine.ts`), so a replay closes trades when the desk would have.
+- **It runs in the visitor's browser,** only while the page is open, and starts fresh each time.
+- **Not proven:** see the proof gate in `src/core/proof.ts` (300 trades, 1.2 profit factor, 20% drawdown, better than luck).
 
 | File | What |
 |---|---|
@@ -344,7 +352,7 @@ Free: anyone pastes a coin from Solana, Ethereum, Base, BNB Chain, Arbitrum or R
 
 ## Mission control (/agents)
 
-`/agents` is the local multi-market desk. Seven roles run in the browser, with no model API: Ingest, Safety Guard, Regime, Strategy desk, Risk, Execution, and Allocator. Markets are Solana memecoins, forex (EUR/USD, GBP/USD, USD/JPY, XAU/USD) and crypto majors (BTC, ETH, SOL). Live public feeds (Coinbase/Kraken, Coinbase FX and gold-api, Convex launches / DexScreener / Jupiter / check reports) fall back to the deterministic replay when an upstream is down; each market shows a Live or Replay badge. Strategies are regime-gated: session breakout, VWAP/Bollinger reversion, orderflow micro-pullback, and cross-market trend following, with Sense Luck on the same feed and costs. Walk-forward is in the page and `bun scripts/walkforward-desk.ts`. Live capital stays locked until `proof()` passes, including a win over Sense Luck. The Solana paper crew is still at `/agents/crew`.
+`/agents` is the seven-agent desk. Seven roles run in the browser, with no model API: Ingest, Safety Guard, Regime, Strategy desk, Risk, Execution, and Allocator. Markets are Solana memecoins, forex (EUR/USD, GBP/USD, USD/JPY, XAU/USD) and crypto majors (BTC, ETH, SOL). Live public feeds (Coinbase/Kraken, Coinbase FX and gold-api, Convex launches / DexScreener / Jupiter / check reports) fall back to the deterministic replay when an upstream is down; each market shows a Live or Replay badge. Strategies are regime-gated: session breakout, VWAP/Bollinger reversion, orderflow micro-pullback, and cross-market trend following, with Sense Luck on the same feed and costs. Walk-forward is in the page and `bun scripts/walkforward-desk.ts`. Live capital stays locked until `proof()` passes, including a win over Sense Luck. The Solana paper crew is still at `/agents/crew`.
 
 The desk chart (`src/soldex/components/AgentChart.tsx`) draws those bars with TradingView `lightweight-charts`: EMA 9/21, VWAP, Bollinger bands and the session high/low, plus a marker on each paper fill. Clicking a marker shows the seven steps (ingest, guard, regime, strategy readings, risk, fill, allocator). **Test Agent (200-Bar Replay)** runs 200 bars for the chosen forex or crypto pair at once (`src/core/replay.ts`) and reports trades, win rate, profit factor, drawdown and the result against Sense Luck. A visitor does not need to open a session or start a paper account to run that test. Paper copy is optional. Live broker orders stay locked until the proof gate passes.
 
@@ -352,7 +360,7 @@ Broker connections (`/brokers`; `src/core/brokers.ts`) are non-custodial. First-
 
 Copy vaults (`/copy` and `/agents/copy`; `src/core/copytrade.ts`) follow that same desk on paper. Three vaults: Majors + Forex Conservative (10% performance fee, 8% default drawdown stop), Multi-Market Balanced (15%, 12%), and Solana High-Beta (20%, 15%). A follower picks an allocation from $500 to $100,000 and a max-drawdown cap. Desk fills that match the vault are mirrored in proportion, with the same fee and slippage model. The performance fee is charged only when realized equity makes a new high-water mark; a drawdown and a recovery back to the old high are not charged again. Breaching the cap pauses copying, with Reset / resume. State stays in this browser (`solsense:copytrade:v1`). Live copy is non-custodial and stays locked until the proof gate passes. Tests: `bun scripts/test-core.ts`.
 
-## Trading agents (/agents/crew)
+## Trading agents (retired from the site on 2026-12-26)
 
 Five agents work a shared line once a minute (`convex/crons.ts` → `agents.run`): Scout (Jupiter's busiest graduated pump.fun
 coins), Guard (`refuse`), Analyst (`score`), Risk Manager (`hold`, `sizeOf`) and Trader (`shouldEnd`). SOLSENSE's
@@ -494,8 +502,8 @@ somebody else's: when the agent's pretend buy fills, or it decides to sell, the 
 ## The look, the menu and the name (2026-12-26)
 
 The owner wants the night-blue design, the full menu and the name SOLSENSE. Updates 56 to 62 had replaced them with a parchment workbook and the name ArcSense; this puts them back and keeps what those updates added.
-- `/` is the home page, `/agents` the crew's control room, `/screener` the Solana screener.
-- The multi-market desk is at `/desk`, copy vaults at `/copy`, brokers at `/brokers`, all under the Agents tabs (`components/AgentTabs.tsx`). Robinhood Chain and stock coins are at `/screener/robinhood`.
+- `/` is the home page, `/agents` the seven-agent desk, `/screener` the Solana screener.
+- The desk also opens at `/desk`, copy vaults at `/copy`, brokers at `/brokers`, all under the Agents tabs (`components/AgentTabs.tsx`). Robinhood Chain and stock coins are at `/screener/robinhood`.
 - `lib/official.ts` returns the official coin only once it's a Robinhood Chain address, so the retired Solana coin is never shown as ours.
 
 **The home page** says what SOLSENSE is now: the agentic trading platform, not a Solana screener (owner, 2026-12-26). `components/Markets.tsx` shows the latest real prices in each market the agents work in. `components/AtWork.tsx` replays the desk's own engine over a market's last 200 real minutes (`lib/atWork.ts`), with the chart filling in and the coin passing between the five agents. It refuses a market with fewer than 200 real minutes or one that's hardly moving, because `runAgentReplay` would fill the gap with invented prices. Test: `bun scripts/test-at-work.ts`.

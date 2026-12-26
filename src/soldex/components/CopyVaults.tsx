@@ -43,7 +43,7 @@ export function CopyVaults({
         <div>
           <p className="mission-kicker">Paper copy · high-water mark</p>
           <h2>Copy a vault in one click</h2>
-          <p>Each vault follows the same seven-agent desk. Paper fills are mirrored in proportion to your allocation, with the desk’s fee and slippage. A performance fee is charged only when your equity makes a new high.</p>
+          <p>Each vault follows the same seven-agent desk. Paper fills are mirrored in proportion to your allocation, with the desk’s fee and slippage. A performance fee is charged only when your equity makes a new high. A few trades prove nothing: the desk has to finish 300 and beat luck before live copying opens.</p>
         </div>
         <p className="copy-pro"><Link className="link" to="/desk">Live chart and floor</Link> · <Link className="link" to="/brokers">Broker hub</Link></p>
       </section>
@@ -62,7 +62,7 @@ export function CopyVaults({
               <dl>
                 <div><dt>Markets</dt><dd>{v.marketLabel}</dd></div>
                 <div><dt>Strategy mix</dt><dd>{v.strategies}</dd></div>
-                <div><dt>Paper APR</dt><dd>{s.apr.toFixed(1)}%</dd></div>
+                <div><dt>Finished trades</dt><dd>{closed.filter(t => v.markets.includes(t.market)).length}</dd></div>
                 <div><dt>Expectancy</dt><dd>{s.expectancy.toFixed(2)}</dd></div>
                 <div><dt>Sharpe</dt><dd>{s.sharpe.toFixed(2)}</dd></div>
                 <div><dt>Vs Sense Luck</dt><dd>{s.luckDelta.toFixed(2)}</dd></div>

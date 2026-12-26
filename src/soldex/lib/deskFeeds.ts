@@ -48,12 +48,12 @@ export async function loadMajors(hist: Hist, now = Date.now()): Promise<{ quotes
     if (!tick) continue
     source = tick.source
     let bars = hist.get(m.symbol) ?? []
-    if (bars.length < 30) {
+    if (bars.length < 200) {
       const pulled = await first([
         async () => { const b = coinbaseBars(await getJson(`https://api.exchange.coinbase.com/products/${m.coinbase}/candles?granularity=60`)); return b.length ? b : null },
         async () => { const b = krakenBars(await getJson(`https://api.kraken.com/0/public/OHLC?pair=${m.kraken}&interval=1`), m.kraken); return b.length ? b : null },
       ])
-      if (pulled) bars = pulled.slice(-120)
+      if (pulled) bars = pulled.slice(-300)
     }
     bars = applyTick(bars, tick.price, now, tick.volume)
     hist.set(m.symbol, bars)
@@ -64,65 +64,46 @@ export async function loadMajors(hist: Hist, now = Date.now()): Promise<{ quotes
   return { quotes, status: { mode: 'live', source, at: now } }
 }
 
+/** A market whose newest real minute is this old is shut, or its feed is stuck. Either way the agents leave it alone. */
+const SHUT_MS = 20 * 60_000
+export function isClosed(q: Quote, now = Date.now()): boolean {
+  return (q.market === 'forex' || q.market === 'stock') && now - (q.bars[q.bars.length - 1]?.t ?? 0) > SHUT_MS
+}
+
+/** Today's real minutes from Yahoo. Nothing is added to them, so a closed market stays visibly closed. */
+const minutes = (symbol: string) => getJson(`/desk/fx?pair=${symbol.replace('/', '')}`).then(yahooBars).then(y => (y && y.bars.length > 1 ? y.bars.slice(-300) : null)).catch(() => null)
+
 export async function loadForex(hist: Hist, now = Date.now()): Promise<{ quotes: Quote[]; status: FeedStatus }> {
-  const mids = await first([
+  const all = await Promise.all(FX.map(minutes))
+  const missing = FX.filter((s, i) => !all[i] && s !== 'XAU/USD')
+  const mids = missing.length ? await first([
     async () => { const fx = coinbaseFx(await getJson('https://api.coinbase.com/v2/exchange-rates?currency=USD')); return Object.keys(fx).length ? { fx, source: 'Coinbase FX' } : null },
     async () => { const fx = frankfurterFx(await getJson('https://api.frankfurter.dev/v2/rates?base=USD&quotes=EUR,GBP,JPY')); return Object.keys(fx).length ? { fx, source: 'Frankfurter' } : null },
-    async () => {
-      try {
-        const y = yahooBars(await getJson('/desk/fx?pair=EURUSD'))
-        return y ? { fx: { 'EUR/USD': y.price }, source: 'Yahoo FX' } : null
-      } catch { return null }
-    },
-  ])
-  const gold = await first([
-    async () => { const p = goldSpot(await getJson('https://api.gold-api.com/price/XAU')); return p > 0 ? p : null },
-  ])
-  if (!mids && !(gold && gold > 0)) return { quotes: [], status: { mode: 'replay', source: 'replay', at: now, why: 'FX and gold feeds did not answer.' } }
+  ]) : null
+  const gold = all[FX.indexOf('XAU/USD')] ? 0 : (await first([async () => { const p = goldSpot(await getJson('https://api.gold-api.com/price/XAU')); return p > 0 ? p : null }])) ?? 0
   const quotes: Quote[] = []
-  for (const symbol of FX) {
-    const price = symbol === 'XAU/USD' ? (gold ?? 0) : (mids?.fx[symbol] ?? 0)
-    if (!(price > 0)) continue
-    let bars = hist.get(symbol) ?? []
-    if (symbol !== 'XAU/USD' && bars.length < 20) {
-      try {
-        const y = yahooBars(await getJson(`/desk/fx?pair=${symbol.replace('/', '')}`))
-        if (y?.bars.length) bars = y.bars.slice(-120)
-      } catch { /* keep ticks */ }
-    }
-    bars = applyTick(bars, price, now, 1)
+  for (const [i, symbol] of FX.entries()) {
+    const price = symbol === 'XAU/USD' ? gold : (mids?.fx[symbol] ?? 0)
+    const bars = all[i] ?? (price > 0 ? applyTick(hist.get(symbol) ?? [], price, now, 1) : null)
+    if (!bars) continue
     hist.set(symbol, bars)
-    quotes.push(quoteFromBars('forex', symbol, bars, { feed: 'live', source: symbol === 'XAU/USD' ? 'gold-api' : (mids?.source ?? 'fx') }))
+    quotes.push(quoteFromBars('forex', symbol, bars, { feed: 'live', source: all[i] ? 'Yahoo' : symbol === 'XAU/USD' ? 'gold-api' : (mids?.source ?? 'fx') }))
   }
-  if (!quotes.length) return { quotes: [], status: { mode: 'replay', source: 'replay', at: now, why: 'No FX mid arrived.' } }
-  return { quotes, status: { mode: 'live', source: mids?.source ?? 'gold-api', at: now } }
+  if (!quotes.length) return { quotes: [], status: { mode: 'replay', source: 'none', at: now, why: 'FX and gold feeds did not answer.' } }
+  return { quotes, status: { mode: 'live', source: quotes[0].source ?? 'Yahoo', at: now } }
 }
 
 export async function loadStocks(hist: Hist, now = Date.now()): Promise<{ quotes: Quote[]; status: FeedStatus }> {
   const quotes: Quote[] = []
-  let source = ''
-  const all = await Promise.all(STOCKS.map(symbol => first([
-      async () => {
-        const y = yahooBars(await getJson(`/desk/fx?pair=${symbol}`))
-        return y ? { ...y, source: 'Yahoo' } : null
-      },
-      async () => {
-        const pairs = dexPairs(await getJson(`https://api.dexscreener.com/latest/dex/search?q=${symbol}`), 'robinhood').filter(p => p.symbol.toUpperCase() === symbol)
-        const best = pairs.sort((a, b) => b.liquidity - a.liquidity)[0]
-        return best ? { price: best.price, bars: [] as Bar[], source: 'DexScreener stock' } : null
-      },
-    ])))
+  const all = await Promise.all(STOCKS.map(minutes))
   for (const [i, symbol] of STOCKS.entries()) {
-    const pulled = all[i]
-    if (!pulled) continue
-    source = pulled.source
-    let bars = pulled.bars.length ? pulled.bars.slice(-120) : (hist.get(symbol) ?? [])
-    bars = applyTick(bars, pulled.price, now, 1)
+    const bars = all[i]
+    if (!bars) continue
     hist.set(symbol, bars)
-    quotes.push(quoteFromBars('stock', symbol, bars, { feed: 'live', source: pulled.source, liquidity: 6_000_000, spreadBps: 6, buys: 18, sells: 16 }))
+    quotes.push(quoteFromBars('stock', symbol, bars, { feed: 'live', source: 'Yahoo', liquidity: 6_000_000, spreadBps: 6, buys: 18, sells: 16 }))
   }
-  if (!quotes.length) return { quotes: [], status: { mode: 'replay', source: 'replay', at: now, why: 'Stock quotes did not answer.' } }
-  return { quotes, status: { mode: 'live', source, at: now } }
+  if (!quotes.length) return { quotes: [], status: { mode: 'replay', source: 'none', at: now, why: 'Stock quotes did not answer.' } }
+  return { quotes, status: { mode: 'live', source: 'Yahoo', at: now } }
 }
 
 function pickLaunch(pairs: DexPair[]) {

@@ -1,6 +1,6 @@
 import { Component, lazy, StrictMode, Suspense, useEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { X_HANDLE, X_URL } from './lib/social'
 import { explorerToken } from '../core/tokenConfig'
 import { AgentTabs, DeskBar, inAgents } from './components/AgentTabs'
@@ -31,10 +31,7 @@ const Swap = lazy(() => import('./pages/SenseWallet').then(m => ({ default: m.Sw
 const Backup = lazy(() => import('./pages/Backup').then(m => ({ default: m.Backup })))
 const Bridge = lazy(() => import('./pages/Bridge').then(m => ({ default: m.Bridge })))
 const Desk = lazy(() => import('./pages/Mission').then(m => ({ default: m.Mission })))
-const Agents = lazy(() => import('./pages/Agents').then(m => ({ default: m.Agents })))
-const Tournament = lazy(() => import('./pages/Tournament').then(m => ({ default: m.Tournament })))
-const Bots = lazy(() => import('./pages/Bots').then(m => ({ default: m.Bots })))
-const Connect = lazy(() => import('./pages/Connect').then(m => ({ default: m.Connect })))
+const SolanaAgents = lazy(() => import('./pages/SolanaAgents').then(m => ({ default: m.SolanaAgents })))
 const Check = lazy(() => import('./pages/Check').then(m => ({ default: m.Check })))
 const CheckReport = lazy(() => import('./pages/Check').then(m => ({ default: m.CheckReport })))
 const Standard = lazy(() => import('./pages/Check').then(m => ({ default: m.Standard })))
@@ -81,7 +78,7 @@ function Shell() {
       </header>
       {inWallet(pathname) && <WalletTabs />}
       {inAgents(pathname) && <AgentTabs />}
-      {pathname === '/desk' && <DeskBar />}
+      {(pathname === '/agents' || pathname === '/desk') && <DeskBar />}
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/screener" element={<Screener />} />
@@ -98,15 +95,15 @@ function Shell() {
         <Route path="/watchlist" element={<Watchlist />} />
         <Route path="/token/:mint" element={<Suspense fallback={<TokenWait />}><Token /></Suspense>} />
         <Route path="/analytics" element={<Suspense fallback={<TokenWait />}><Analytics /></Suspense>} />
-        <Route path="/agents" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
+        <Route path="/agents" element={<Suspense fallback={<TokenWait />}><Desk /></Suspense>} />
         <Route path="/agents/copy" element={<Suspense fallback={<TokenWait />}><Desk /></Suspense>} />
         <Route path="/copy" element={<Suspense fallback={<TokenWait />}><Desk /></Suspense>} />
         <Route path="/brokers" element={<Suspense fallback={<TokenWait />}><Brokers /></Suspense>} />
         <Route path="/desk" element={<Suspense fallback={<TokenWait />}><Desk /></Suspense>} />
-        <Route path="/agents/crew" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
-        <Route path="/agents/tournament" element={<Suspense fallback={<TokenWait />}><Tournament /></Suspense>} />
-        <Route path="/agents/connect" element={<Suspense fallback={<TokenWait />}><Connect /></Suspense>} />
-        <Route path="/agents/bots" element={<Suspense fallback={<TokenWait />}><Bots /></Suspense>} />
+        <Route path="/agents/crew" element={<Suspense fallback={<TokenWait />}><SolanaAgents /></Suspense>} />
+        <Route path="/agents/tournament" element={<Navigate to="/agents" replace />} />
+        <Route path="/agents/connect" element={<Navigate to="/agents" replace />} />
+        <Route path="/agents/bots" element={<Navigate to="/agents" replace />} />
         <Route path="/agents/:id" element={<Suspense fallback={<TokenWait />}><Agent /></Suspense>} />
         <Route path="/check" element={<Suspense fallback={<TokenWait />}><Check /></Suspense>} />
         <Route path="/check/standard" element={<Suspense fallback={<TokenWait />}><Standard /></Suspense>} />

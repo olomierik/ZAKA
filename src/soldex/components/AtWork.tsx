@@ -3,7 +3,7 @@ import { CandlestickSeries, ColorType, createChart, createSeriesMarkers, type IC
 import { Pause, Play } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { cash, loadTape, MINUTES, quote, SHOWS, START_CASH, type Show, type Tape } from '../lib/atWork'
-import { Bot, CREW } from './AgentFace'
+import { Bot, SEVEN } from './AgentFace'
 
 const QUICK = 260, TALK = 1_000, REST = 6_000
 const at = (t: number) => Math.floor(t / 1000) as UTCTimestamp
@@ -63,7 +63,7 @@ export function AtWork() {
       <div className="at-work-head">
         <div>
           <h2 id="at-work-title">Watch them work together</h2>
-          <p>Five jobs, and no agent does them all. One finds the trade, and any of the next three can stop it. This is our own engine going through the last {MINUTES} minutes of real trading, on paper.</p>
+          <p>Seven jobs, and no agent does them all. One reads the prices, and most of the rest can stop a trade before it happens. This is the desk’s own engine going through the last {MINUTES} minutes of real trading, on paper.</p>
         </div>
         <div className="at-work-pick">
           <div className="seg" role="group" aria-label="Market">{SHOWS.map(s => <button key={s.symbol} aria-pressed={s === show} onClick={() => setShow(s)}>{s.name}</button>)}</div>
@@ -75,13 +75,13 @@ export function AtWork() {
         {tape && state === 'ready' && <p className="at-work-sum">{over ? <>Over these {MINUTES} minutes: <b>{tape.summary.trades}</b> finished {tape.summary.trades === 1 ? 'trade' : 'trades'}, <b className={tape.summary.netPnl < 0 ? 'down' : 'up'}>{cash(tape.summary.netPnl)}</b> on ${START_CASH.toLocaleString('en-US')} of pretend money</> : <><b>{show.name}</b> {quote(show, tape.bars[spot.i].c)}<span>{day(tape.bars[spot.i].t)}{clock(tape.bars[spot.i].t)}</span></>}</p>}
       </div>
       <ol className="relay" style={{ '--stage': spot.stage } as React.CSSProperties}>
-        {CREW.map((c, k) => {
+        {SEVEN.map((c, k) => {
           const heard = !!frame && k <= spot.stage, on = !!frame && k === spot.stage
           return (
-            <li key={c.who} className={`s-${c.who}${on ? ' on' : ''}${heard ? ' heard' : ''}${on && frame!.stopped && k === frame!.reached ? ' stop' : ''}`}>
-              <Bot who={c.who} size={84} busy={on && run} />
-              <b>{c.role}</b><span>{c.who === 'scout' ? 'Finds what’s moving' : c.job}</span>
-              <p>{heard ? frame!.said[c.who] : '…'}</p>
+            <li key={c.face} className={`s-${c.face}${on ? ' on' : ''}${heard ? ' heard' : ''}${on && frame!.stopped && k === frame!.reached ? ' stop' : ''}`}>
+              <Bot who={c.face} size={76} busy={on && run} />
+              <b>{c.name}</b><span>{c.job}</span>
+              <p>{heard ? frame!.said[k] : '…'}</p>
             </li>
           )
         })}
@@ -113,7 +113,7 @@ function Candles({ tape, i, stage }: { tape: Tape; i: number; stage: number }) {
     // The minutes still to come hold their place, so the chart fills from the left and never jumps.
     k.bars.setData(tape.bars.map((b, n) => (n <= i ? { time: at(b.t), open: b.o, high: b.h, low: b.l, close: b.c } : { time: at(b.t) })))
     k.chart.timeScale().setVisibleLogicalRange({ from: -1, to: MINUTES + 2 })
-    const marks: SeriesMarker<Time>[] = tape.frames.flatMap((f, n) => (!f || n > i || (n === i && stage < 4) ? [] : f.fills.map(x => ({
+    const marks: SeriesMarker<Time>[] = tape.frames.flatMap((f, n) => (!f || n > i || (n === i && stage < 5) ? [] : f.fills.map(x => ({
       time: at(tape.bars[n].t), position: x.side === 'buy' ? 'belowBar' as const : 'aboveBar' as const, shape: x.side === 'buy' ? 'arrowUp' as const : 'arrowDown' as const,
       color: x.side === 'buy' ? '#2fd08a' : '#ff5a6a', text: x.side === 'buy' ? 'Buy' : 'Sell',
     }))))

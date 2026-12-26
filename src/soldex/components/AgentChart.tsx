@@ -2,7 +2,7 @@
 import { CandlestickSeries, ColorType, createChart, createSeriesMarkers, LineSeries, type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type Time, type UTCTimestamp } from 'lightweight-charts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  CRYPTO_PAIRS, FOREX_PAIRS, LAUNCH_PAIRS, STOCK_PAIRS, deskChart, marketOf, runAgentReplay,
+  CRYPTO_PAIRS, FOREX_PAIRS, LAUNCH_PAIRS, STOCK_PAIRS, deskChart, marketOf, REPLAY_BARS, runAgentReplay,
   type ReplayResult, type ReplayTrade, type TradeStep,
 } from '../../core'
 import type { CoordinationEvent, DeskFill, Position, Quote } from '../../core/types'
@@ -40,7 +40,7 @@ export function AgentChart({
     const live = quotes.filter(q => q.market === 'stock').map(q => q.symbol)
     return [...new Set([...live, ...STOCK_PAIRS])]
   }, [quotes])
-  const [inner, setInner] = useState(inspect || 'EUR/USD')
+  const [inner, setInner] = useState(inspect || 'BTC/USD')
   const symbol = given ?? inner
   const setSymbol = (next: string) => { setInner(next); onSymbol?.(next) }
   const [on, setOn] = useState<Record<Pill, boolean>>({ ema: true, vwap: true, bb: true, session: true })
@@ -54,7 +54,12 @@ export function AgentChart({
   const model = replay && replay.symbol === symbol ? replay : live
   const trade = model?.trades.find((t: ReplayTrade) => t.id === picked) ?? model?.trades[model.trades.length - 1] ?? null
 
+  const [short, setShort] = useState(false)
   const test = () => {
+    // With fewer than 200 real minutes the engine would make up the rest.
+    const few = (quote?.bars.length ?? 0) < REPLAY_BARS
+    setShort(few)
+    if (few) return
     const market = marketOf(symbol)
     const seeded = quote?.bars ?? []
     const result = runAgentReplay(market, symbol, seeded, proofLocked)
@@ -69,14 +74,14 @@ export function AgentChart({
         <div>
           <p className="mission-kicker">Plot1 · TradingView execution chart</p>
           <h2>How the agents took the trade</h2>
-          <p>Candles, the desk indicators, and a marker where it bought or sold. Test 200 Bars replays the pair now.</p>
+          <p>Candles, the desk indicators, and a marker where it bought or sold. Test 200 Bars runs the agents over this market’s last 200 real minutes.</p>
         </div>
         <button type="button" className="btn primary" onClick={test}>Test 200 Bars</button>
       </div>
 
       <div className="agent-chart-bar">
         <label>Pair
-          <select aria-label="Chart pair" value={symbol} onChange={e => { setSymbol(e.target.value); setReplay(null); setPicked(null) }}>
+          <select aria-label="Chart pair" value={symbol} onChange={e => { setSymbol(e.target.value); setShort(false); setReplay(null); setPicked(null) }}>
             <optgroup label="Forex and gold">{FOREX_PAIRS.map(p => <option key={p}>{p}</option>)}</optgroup>
             <optgroup label="Crypto">{CRYPTO_PAIRS.map(p => <option key={p}>{p}</option>)}</optgroup>
             <optgroup label="Stock coins">{stocks.map(p => <option key={p}>{p}</option>)}</optgroup>
@@ -90,6 +95,7 @@ export function AgentChart({
         </div>
       </div>
 
+      {short && <p className="note" role="status">There aren’t 200 real minutes for {symbol} yet, so there’s nothing honest to test on.</p>}
       <div className="agent-chart-grid">
         <ChartCanvas model={model} on={on} onPick={setPicked} />
         <Explainer trade={trade} replay={replay && replay.symbol === symbol ? replay : null} modelTrades={model?.trades ?? []} open={model?.open ?? null} levels={model?.levels ?? null} onPick={setPicked} />

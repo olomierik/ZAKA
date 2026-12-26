@@ -1,25 +1,20 @@
 // One agent: how it's doing, every trade with why it was made and how it ended, and what it has learned.
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import { Trophy } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
-import type { Id } from '../../../convex/_generated/dataModel'
-import { END_WORDS, FAIR, FEW, LIMITS, OWN, RULES, STRATEGY_NAMES, type Settings } from '../../../convex/lib/agents'
+import { END_WORDS, FAIR, FEW, LIMITS, OWN, RULES, STRATEGY_NAMES } from '../../../convex/lib/agents'
 import { AgentLines, LINE_COLORS } from '../components/AgentLines'
 import { NewKey } from '../components/BotKey'
 import { Face } from '../components/AgentFace'
 import { Change, Icon } from '../components/Bits'
-import { CopyAgent } from '../components/CopyAgent'
-import { LivePanel, MoneySwitch, useArrive, type Money } from '../components/Live'
+import { LivePanel, useArrive } from '../components/Live'
 import { useAccount } from '../lib/account'
 import { age } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
-import { nth } from '../../../convex/lib/tournament'
-import { EnterButton } from '../components/EnterButton'
 import { signed } from '../lib/tournament'
-import { Checks, Knobs, Versus, type Proofs } from './Agents'
+import { Checks, Versus, type Proofs } from './Agents'
 
 export function Agent() {
   const { id = '' } = useParams()
@@ -28,7 +23,6 @@ export function Agent() {
   const now = useNow()
   const { synced } = useAccount(), live = useQuery(api.live.of, synced && a ? { agent: id } : 'skip')
   // LIVE shows by itself when real money is trading, or a link asked for it.
-  const [chosen, setMoney] = useState<Money | null>(window.location.hash === '#live' ? 'live' : null), money = chosen ?? (live?.running ? 'live' : 'sim')
   const box = useArrive('#live')
   useTitle(a ? `${a.name} | SOLSENSE agents` : 'Agent | SOLSENSE')
   if (a === undefined) return <main className="coin coin-wait" role="status" aria-label="Loading the agent"><span /><span /></main>
@@ -37,10 +31,10 @@ export function Agent() {
   return (
     <main className="agent">
       <header>
-        <Face n={a.face} size={104} busy={a.running} />
+        <Face n={a.face} size={104} />
         <div>
           <h1>{a.name}</h1>
-          <p>{STRATEGY_NAMES[a.strategy]}, {a.running ? `trading for ${age(a.createdAt, now)}` : a.stopped ?? 'stopped'}. {own ? <>Its owner’s own program picks the coins and says when to sell. It’s pretend money at real prices. <Link className="link" to="/agents/bots">Bring your own bot</Link></> : a.strategy === 'random' ? 'It buys coins at random, so you can see what luck alone would do.' : 'These numbers are its simulation.'}</p>
+          <p>{STRATEGY_NAMES[a.strategy]}, {'retired'}. {own ? <>Its owner’s own program picks the coins and says when to sell. It’s pretend money at real prices. <Link className="link" to="/agents/bots">Bring your own bot</Link></> : a.strategy === 'random' ? 'It buys coins at random, so you can see what luck alone would do.' : 'These numbers are its simulation.'}</p>
         </div>
         <dl>
           <div><dt>Wallet</dt><dd>{a.worth.toFixed(3)} SOL{a.solUsd > 0 && <small> ${(a.worth * a.solUsd).toFixed(2)}</small>}</dd></div>
@@ -55,15 +49,9 @@ export function Agent() {
       <Trust a={a} now={now} />
       <Looking a={a} now={now} />
       {a.bot && <OwnBot a={a} bot={a.bot} now={now} />}
-      {plan && <div className="money" ref={box}>
-        <MoneySwitch value={money} onChange={setMoney} />
-        {money === 'live' ? <LivePanel id={a.id} name={a.name} strategy={plan} size={s.size} running={a.running} solUsd={a.solUsd} now={now} />
-          : a.mine ? <p className="note">{a.name} is trading pretend money at real prices. Press LIVE to have it trade real SOL from your own trading wallet.</p>
-          : <CopyAgent id={a.id} name={a.name} running={a.running} copiers={a.copiers} solUsd={a.solUsd} now={now} />}
-      </div>}
+      <p className="note">This agent has retired, and so have the other Solana agents. It no longer buys, and can’t be copied. <Link className="link" to="/agents">See the seven agents</Link></p>
+      {plan && live && <div className="money" ref={box}><LivePanel id={a.id} name={a.name} strategy={plan} size={s.size} running={false} solUsd={a.solUsd} now={now} /></div>}
       {proof && <Record proof={proof} />}
-      {a.mine && <Compete id={a.id} name={a.name} running={a.running} />}
-      {a.mine && <Controls id={a.id} running={a.running} learns={a.learns} settings={s} own={own} />}
       <div className="agent-cols">
         <section>
           <h2>Trades</h2>
@@ -100,19 +88,6 @@ export function Agent() {
 }
 
 const FROM = { own: 'It wins', live: 'On live prices, this strategy’s signals win', past: 'In our test on past trades, this strategy won' }
-/** The owner's way into the weekly tournament. */
-function Compete({ id, name, running }: { id: Id<'agents'>; name: string; running: boolean }) {
-  const { synced } = useAccount(), mine = useQuery(api.tournament.mine, synced ? {} : 'skip')
-  if (!mine || (!mine.now && !running)) return null
-  const e = mine.now
-  return (
-    <section className="compete">
-      <Trophy size={20} aria-hidden />
-      <p>{!e ? <><b>Put {name} in the weekly tournament.</b> It’s free, with pretend money.</> : e.row.agent === id ? <><b>{name} is in the weekly tournament.</b> {e.row.place ? `${nth(e.row.place)} of ${e.placed}, ` : ''}{signed(e.row.percent)} since it entered.</> : <><b>{e.row.name} is your agent in the tournament.</b> You can enter {name} next time.</>}</p>
-      {!e ? <EnterButton id={id} name={name} label="Enter it" /> : <Link className="btn small" to="/agents/tournament">{e.row.agent === id ? 'Get its card' : 'Standings'}</Link>}
-    </section>
-  )
-}
 
 /** The day in plain sentences, what its losses had in common, and for its owner the one thing to decide. */
 function Today({ a, now }: { a: NonNullable<FunctionReturnType<typeof api.agents.one>>; now: number }) {
@@ -209,7 +184,7 @@ function OwnBot({ a, bot, now }: { a: NonNullable<FunctionReturnType<typeof api.
       <Checks proof={bot} />
       {a.mine && <>
         <h3>Your program</h3>
-        <p>{bot.usedAt ? `It last got in touch ${age(bot.usedAt, now)} ago.` : 'It hasn’t got in touch yet.'} <Link className="link" to="/agents/bots">How to connect it</Link></p>
+        <p>{bot.usedAt ? `It last got in touch ${age(bot.usedAt, now)} ago.` : 'It hasn’t got in touch yet.'}</p>
         {bot.skipped.length > 0 && <><h3>Orders that didn’t fill</h3><ul className="agent-notes">{bot.skipped.map(s => <li key={s.at + s.mint}>{s.symbol}: {s.why}<small>{age(s.at, now)} ago</small></li>)}</ul></>}
         <NewKey id={a.id} />
       </>}
@@ -230,22 +205,3 @@ function Record({ proof }: { proof: Proofs }) {
   )
 }
 
-function Controls({ id, running, learns, settings, own }: { id: Id<'agents'>; running: boolean; learns: boolean; settings: Settings; own: boolean }) {
-  const change = useMutation(api.agents.change), remove = useMutation(api.agents.remove), go = useNavigate()
-  const [draft, setDraft] = useState<Settings | null>(null)
-  const [sure, setSure] = useState(false)
-  const [problem, setProblem] = useState('')
-  const act = async (work: () => Promise<unknown>) => { setProblem(''); try { await work() } catch (e) { console.error('agent change failed', e); setProblem('That didn’t work. Try again.') } }
-  return (
-    <section className="agent-controls" aria-label="Your agent">
-      <div className="row">
-        <button className="btn small" onClick={() => act(() => change({ id, running: !running }))}>{running ? 'Stop trading' : 'Start trading'}</button>
-        {!own && <button className="btn small" aria-expanded={!!draft} onClick={() => setDraft(d => (d ? null : settings))}>{draft ? 'Keep the old rules' : 'Change its rules'}</button>}
-        {!own && <button className="btn small" aria-pressed={learns} onClick={() => act(() => change({ id, learns: !learns }))}>{learns ? 'Learns by itself' : 'Asks before it learns'}</button>}
-        <button className="btn small" onClick={() => (sure ? act(async () => { await remove({ id }); go('/agents') }) : setSure(true))} onBlur={() => setSure(false)}>{sure ? 'Delete it and its trades?' : 'Delete'}</button>
-      </div>
-      {draft && <><Knobs value={draft} onChange={setDraft} /><button className="btn primary small" onClick={() => act(async () => { await change({ id, settings: draft }); setDraft(null) })}>Save rules</button></>}
-      {problem && <p className="problem" role="alert">{problem}</p>}
-    </section>
-  )
-}

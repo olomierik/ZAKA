@@ -1,13 +1,13 @@
-// The home page's board: every market the agents work in, with its latest real prices. A price that isn't real is never shown.
+// The home page's board: every market on SOLSENSE, with its latest real prices. A price that isn't real is never shown.
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { Bar, Quote } from '../../core/types'
-import { loadForex, loadLaunchpads, loadMajors, loadStocks } from '../lib/deskFeeds'
+import { isClosed, loadForex, loadLaunchpads, loadMajors, loadStocks } from '../lib/deskFeeds'
 import { price } from '../lib/format'
 import type { Row } from '../../../convex/lib/market'
 import { Change } from './Bits'
 
-type Cell = { name: string; price: string; to: string; change?: number; bars?: number[] }
+type Cell = { name: string; price: string; to: string; change?: number; bars?: number[]; closed?: boolean }
 type Kind = 'major' | 'forex' | 'stock' | 'launchpad'
 
 const LOAD = { major: loadMajors, forex: loadForex, stock: loadStocks, launchpad: loadLaunchpads }
@@ -19,7 +19,7 @@ function useDesk() {
   useEffect(() => {
     let gone = false
     const cell = (kind: Kind) => (q: Quote): Cell => ({
-      name: q.symbol === 'XAU/USD' ? 'Gold' : kind === 'forex' ? q.symbol : q.symbol.replace(/\/(USD|ETH)$/, ''), price: kind === 'forex' && q.price < 20 ? q.price.toFixed(4) : kind === 'forex' && q.price < 1000 ? q.price.toFixed(2) : price(q.price), to: `/desk?pair=${encodeURIComponent(q.symbol)}`,
+      closed: isClosed(q), name: q.symbol === 'XAU/USD' ? 'Gold' : kind === 'forex' ? q.symbol : q.symbol.replace(/\/(USD|ETH)$/, ''), price: kind === 'forex' && q.price < 20 ? q.price.toFixed(4) : kind === 'forex' && q.price < 1000 ? q.price.toFixed(2) : price(q.price), to: `/desk?pair=${encodeURIComponent(q.symbol)}`,
       ...(kind === 'launchpad' ? { change: q.change60 } : q.bars.length >= 20 ? { bars: q.bars.slice(-60).map(b => b.c) } : {}),
     })
     const pull = () => (Object.keys(LOAD) as Kind[]).forEach(kind => {
@@ -50,13 +50,13 @@ export function Markets({ solana }: { solana: Row[] | undefined }) {
     { name: 'Forex and gold', what: 'On the desk, paper', to: '/desk', cells: desk.forex },
     { name: 'Stock coins', what: 'On the desk, paper', to: '/screener/robinhood', cells: desk.stock },
     { name: 'Robinhood Chain', what: 'On the desk, paper', to: '/screener/robinhood', cells: desk.launchpad },
-    { name: 'Solana', what: 'Make your own agent', to: '/screener', cells: solana?.slice(0, 3).map(r => ({ name: r.symbol, price: price(r.price), to: `/token/${r.mint}`, change: r.change.h24 })) },
+    { name: 'Solana', what: 'Browse and trade', to: '/screener', cells: solana?.slice(0, 3).map(r => ({ name: r.symbol, price: price(r.price), to: `/token/${r.mint}`, change: r.change.h24 })) },
   ]
   return (
-    <ul className="markets" aria-label="Markets the agents work in">
+    <ul className="markets" aria-label="Markets on SOLSENSE">
       {lines.map(l => (
         <li key={l.name}>
-          <Link className="market-name" to={l.to}><b>{l.name}</b><small>{l.what}</small></Link>
+          <Link className="market-name" to={l.to}><b>{l.name}</b><small>{l.cells?.length && l.cells.every(c => c.closed) ? 'Closed right now' : l.what}</small></Link>
           {l.cells?.length ? (
             <div className="market-cells">{l.cells.map(c => (
               <Link key={c.to} to={c.to}><small>{c.name}</small><b>{c.price}</b>{c.bars ? <Spark values={c.bars} /> : c.change != null && <Change n={c.change} />}</Link>
