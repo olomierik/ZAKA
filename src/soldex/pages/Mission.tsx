@@ -1,14 +1,16 @@
 // Mission control: the seven local agents, live or replay feeds, and the proof gate.
 import { useQuery } from 'convex/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import type { Facts } from '../../../convex/lib/standard'
 import {
   expectancy, maxDrawdown, metricsOf, nextReplay, openDesk, profitFactor, proofGate, runWalkForward, sharpe, step,
   STRATEGY_LABEL, type ClosedTrade, type CoordinationEvent, type MarketKind, type Position, type Role, type Scenario, type StrategyId,
+  loadCopy, mirrorDesk, saveCopy, type CopyState,
 } from '../../core'
 import { scenarioQuote } from '../../core/feeds'
+import { CopyVaults } from '../components/CopyVaults'
 import { useLaunches, useTitle } from '../lib/hooks'
 import { loadForex, loadMajors, loadMemes, replaySlice } from '../lib/deskFeeds'
 import type { Bar, Quote } from '../../core/types'
@@ -27,7 +29,10 @@ type Filter = 'all' | MarketKind
 type Verdict = 'all' | 'approved' | 'blocked' | 'adapting'
 
 export function Mission() {
-  useTitle('Mission control | SOLSENSE')
+  const { pathname } = useLocation()
+  const copyRoute = pathname === '/copy' || pathname === '/agents/copy'
+  useTitle(copyRoute ? 'Copy vaults | SOLSENSE' : 'Mission control | SOLSENSE')
+  useEffect(() => { if (copyRoute) setView('copy') }, [copyRoute])
   const hist = useRef(new Map<string, Bar[]>())
   const replayHist = useRef(new Map<string, Bar[]>())
   const desk = useRef(openDesk())
@@ -52,6 +57,10 @@ export function Mission() {
   const [node, setNode] = useState<Role | null>(null)
   const [liveQuotes, setLiveQuotes] = useState<Quote[] | null>(null)
   const [wf, setWf] = useState<ReturnType<typeof runWalkForward> | null>(null)
+  const [view, setView] = useState<'copy' | 'desk'>('copy')
+  const [copy, setCopy] = useState<CopyState>(() => loadCopy())
+  const copyRef = useRef(copy)
+  copyRef.current = copy
   const [, bump] = useState(0)
 
   const mints = useMemo(() => (liveQuotes ?? []).filter(q => q.mint).map(q => q.mint!).slice(0, 3), [liveQuotes])
@@ -79,11 +88,10 @@ export function Mission() {
         loadMemes(hist.current, launches?.rows, checks),
       ])
       if (gone) return
-      const replay = nextReplay(replayHist.current, market, tick, false)
+      const replay = nextReplay(replayHist.current, 'all', tick, false)
       const live = [...maj.quotes, ...fx.quotes, ...meme.quotes]
       const merged: Quote[] = []
       for (const kind of ['meme', 'forex', 'major'] as MarketKind[]) {
-        if (market !== 'all' && market !== kind) continue
         const got = live.filter(q => q.market === kind)
         merged.push(...(got.length ? got : replaySlice(replay, kind)))
       }
@@ -97,7 +105,7 @@ export function Mission() {
   }, [tick, market, scenario, launches?.updatedAt, c0, c1, c2])
 
   useEffect(() => {
-    const quotes = liveQuotes?.length ? liveQuotes : nextReplay(replayHist.current, market, tick, false)
+    const quotes = liveQuotes?.length ? liveQuotes : nextReplay(replayHist.current, 'all', tick, false)
     const held = desk.current.book.positions
     const carried = desk.current.last.filter(q => held.some(p => p.symbol === q.symbol) && !quotes.some(x => x.symbol === q.symbol))
     const mergedQuotes = quotes.map(q => {
@@ -120,6 +128,10 @@ export function Mission() {
       setScenarioNote(shock === 'rug' ? 'Rug-pull drain applied: meme pools thinned and freeze authority marked live.' : shock === 'spread' ? 'Spread spike applied: Guard should refuse the widened forex and major quotes.' : 'Volatility shock applied: Guard and Regime should treat the last bar as a shock.')
       setScenario('none')
     }
+    const nextCopy = mirrorDesk(copyRef.current, desk.current.fills, shocked, tick, desk.current.startCash)
+    copyRef.current = nextCopy
+    setCopy(nextCopy)
+    saveCopy(nextCopy)
     bump(n => n + 1)
   }, [liveQuotes, tick, market, scenario])
 
@@ -149,8 +161,8 @@ export function Mission() {
       <header className="mission-head">
         <div>
           <p className="mission-kicker">Local desk · no model API</p>
-          <h1>Mission control</h1>
-          <p>Paper trading is active on this desk as soon as it opens. No agent setup is needed. Seven agents hand the work on: ingest, guard, regime, strategy, risk, fill, then the allocator. Live money stays locked until proof beats Sense Luck.</p>
+          <h1>{view === 'copy' ? 'Copy vaults' : 'Mission control'}</h1>
+          <p>{view === 'copy' ? 'Follow a vault on paper while the seven-agent desk keeps ticking. Live copy stays locked until proof beats Sense Luck.' : 'Paper trading is active on this desk as soon as it opens. No agent setup is needed. Seven agents hand the work on: ingest, guard, regime, strategy, risk, fill, then the allocator. Live money stays locked until proof beats Sense Luck.'}</p>
         </div>
         <div className="mission-live" role="status"><i className={run ? 'on' : ''} />Paper trading active · {run ? 'running' : 'paused'} · step {tick}</div>
       </header>
@@ -163,6 +175,32 @@ export function Mission() {
       </ul>
 
       <div className="mission-bar">
+        <div className="seg" role="group" aria-label="Desk view">
+          <button type="button" aria-pressed={view === 'copy'} onClick={() => setView('copy')}>Copy Vaults</button>
+          <button type="button" aria-pressed={view === 'desk'} onClick={() => setView('desk')}>Mission Control</button>
+        </div>
+        <Link className="link" to="/copy">Copy</Link>
+        <Link className="link" to="/agents/crew">Custom Agents (Pro)</Link>
+      </div>
+
+      {view === 'copy' && (
+        <CopyVaults
+          copy={copy}
+          onCopy={next => { copyRef.current = next; setCopy(next); saveCopy(next) }}
+          fills={d.fills}
+          closed={d.book.closed}
+          luck={d.luck.closed}
+          equity={d.equity}
+          steps={Math.max(1, tick)}
+          proof={{ pnls, luck, equity: d.equity }}
+          positions={d.book.positions}
+          quotes={d.last}
+          deskCash={d.startCash}
+        />
+      )}
+
+      {view === 'desk' && <>
+      <div className="mission-bar">
         <div className="seg" role="group" aria-label="Market">
           {([['all', 'All markets'], ['meme', 'Solana memecoins'], ['forex', 'Forex'], ['major', 'Crypto majors']] as const).map(([id, label]) => (
             <button key={id} type="button" aria-pressed={market === id} onClick={() => setMarket(id)}>{label}</button>
@@ -170,7 +208,7 @@ export function Mission() {
         </div>
         <button type="button" className="btn small" onClick={() => setRun(r => !r)}>{run ? 'Pause' : 'Run'}</button>
         <label className="mission-speed">Speed <input type="range" min={1} max={4} value={speed} onChange={e => setSpeed(Number(e.target.value))} /></label>
-        <Link className="link" to="/agents/crew">Solana crew</Link>
+        <Link className="link" to="/agents/crew">Custom Agents (Pro)</Link>
       </div>
 
       <PaperBook book={d.book} marks={d.marks} start={d.startCash} tab={bookTab} onTab={setBookTab} />
@@ -285,6 +323,7 @@ export function Mission() {
         )}
         {d.shadows.length ? <ul className="mission-shadow">{d.shadows.map(s => <li key={s.id}><b>{s.verdict}</b> {s.why}</li>)}</ul> : <p className="note">No candidate has been judged yet. The learner waits for a walk-forward sample.</p>}
       </section>
+      </>}
     </main>
   )
 }

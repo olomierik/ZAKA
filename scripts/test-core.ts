@@ -12,7 +12,11 @@ import { coinbaseBars, coinbaseFx, coinbaseTicker, dexPairs, factsSafety, frankf
 import { propose } from '../src/core/strategies'
 import { atr, bollinger, donchian } from '../src/core/indicators'
 import { runWalkForward } from '../src/core/walkforward'
-import type { Book, Quote } from '../src/core/types'
+import {
+  ALLOC, VAULTS, emptyCopy, liveCopyReady, loadCopy, mirrorDesk, pauseFollow, portfolioOf,
+  resetCopy, resumeFollow, saveCopy, seedOpen, settleHwm, startFollow, stopFollow,
+} from '../src/core/copytrade'
+import type { Book, DeskFill, Quote } from '../src/core/types'
 
 let fails = 0
 const check = (ok: boolean, msg: string) => { if (!ok) fails++; console.log(ok ? '  ✓' : '  ✗', msg) }
@@ -109,6 +113,83 @@ const dropped = nextReplay(replayHist, 'meme', 7, false).map(q => {
 step(held, dropped, 48)
 check(held.book.closed.length > 0 && !!held.book.closed[0].reason && held.book.closed[0].entry > 0 && held.book.closed[0].exit > 0, 'a closed paper trade keeps entry, exit and the exit reason')
 check(quotesFor('forex', 1, false).length === 4 && quotesFor('major', 1, false).some(x => x.symbol === 'ETH/USD'), 'replay covers every forex pair and major')
+check(held.fills.some(f => f.side === 'buy') && held.fills.some(f => f.side === 'sell' && f.share > 0), 'the desk records the paper fills copy vaults mirror')
+
+console.log('copy vaults')
+check(VAULTS.length === 3 && VAULTS[0].feeRate === 0.10 && VAULTS[1].risk === 1 && VAULTS[2].markets.join() === 'meme', 'three vaults carry their markets, risk and fee')
+check(ALLOC.default === 5_000 && ALLOC.min === 500 && ALLOC.max === 100_000, 'paper allocation stays inside $500 to $100,000')
+
+const fill = (over: Partial<DeskFill> & Pick<DeskFill, 'id' | 'market' | 'symbol' | 'side'>): DeskFill => ({
+  at: 1, strategy: 'breakout', price: 100, qty: 1, notional: 200, fee: 0.2, slipBps: 2, action: over.side === 'buy' ? 'open' : 'close', share: 1, pnl: 0, ...over,
+})
+const quote = (market: DeskFill['market'], symbol: string, price: number): Quote => ({
+  ...quoteOf(market, symbol, tape(market, symbol, 40, 9)), price, bid: price * 0.999, ask: price * 1.001,
+})
+
+let copy = emptyCopy()
+copy = startFollow(copy, 'conservative', 5_000, 8)
+copy = startFollow(copy, 'balanced', 10_000, 12)
+copy = startFollow(copy, 'solana', 5_000, 15)
+const qFx = quote('forex', 'EUR/USD', 1.08)
+const qMaj = quote('major', 'BTC/USD', 64_000)
+const qMeme = quote('meme', 'WIF/SOL', 0.02)
+const opened = [
+  fill({ id: 'f1', market: 'forex', symbol: 'EUR/USD', side: 'buy', notional: 400, price: 1.08 }),
+  fill({ id: 'f2', market: 'major', symbol: 'BTC/USD', side: 'buy', notional: 400, price: 64_000 }),
+  fill({ id: 'f3', market: 'meme', symbol: 'WIF/SOL', side: 'buy', notional: 400, price: 0.02 }),
+]
+copy = mirrorDesk(copy, opened, [qFx, qMaj, qMeme], 1)
+const cons = copy.accounts.find(a => a.vault === 'conservative')!
+const bal = copy.accounts.find(a => a.vault === 'balanced')!
+const sol = copy.accounts.find(a => a.vault === 'solana')!
+check(cons.positions.map(p => p.symbol).sort().join() === 'BTC/USD,EUR/USD', 'conservative copies forex and majors only')
+check(bal.positions.length === 3, 'balanced copies every market')
+check(sol.positions.map(p => p.symbol).join() === 'WIF/SOL', 'Solana high-beta copies memecoins only')
+check(cons.fills[0].notional < bal.fills.find(f => f.symbol === 'EUR/USD')!.notional, 'conservative size is scaled below the balanced vault')
+check(sol.fills[0].fee > 0 && sol.fills[0].slipBps > 0, 'a mirrored fill keeps fee and slippage')
+const seeded = seedOpen(startFollow(emptyCopy(), 'solana', 5_000, 15, ['old']), 'solana', [{ symbol: 'WIF/SOL', market: 'meme', strategy: 'orderflow', cost: 400 }], [qMeme], 2)
+check(seeded.accounts[0].positions.some(p => p.symbol === 'WIF/SOL') && seeded.mirrored.length === 1, 'starting a vault copies the desk positions already open')
+
+const feeAcct = startFollow(emptyCopy(), 'balanced', 5_000, 12).accounts[0]
+feeAcct.grossEquity = 5_500
+feeAcct.realizedThisStep = true
+const first = settleHwm(feeAcct, 1, 1)!
+check(first.platformFee === 75 && first.previousHWM === 5_000 && first.newHWM === 5_500 && first.userNetGain === 425, 'a new high charges 15% of the gain above the high-water mark')
+feeAcct.grossEquity = 5_200
+feeAcct.realizedThisStep = true
+check(settleHwm(feeAcct, 2, 2) === null && feeAcct.highWaterMark === 5_500 && feeAcct.totalFeesPaid === 75, 'a drawdown charges nothing and leaves the high-water mark')
+feeAcct.grossEquity = 5_500
+feeAcct.realizedThisStep = true
+check(settleHwm(feeAcct, 3, 3) === null && feeAcct.totalFeesPaid === 75, 'recovering to the prior high-water mark is not charged again')
+feeAcct.grossEquity = 5_800
+feeAcct.realizedThisStep = true
+const second = settleHwm(feeAcct, 4, 4)!
+check(second.platformFee === 45 && second.grossGain === 300 && feeAcct.totalFeesPaid === 120, 'only the profit above the old high-water mark is charged')
+feeAcct.grossEquity = 6_000
+feeAcct.realizedThisStep = false
+check(settleHwm(feeAcct, 5, 5) === null && feeAcct.newHighProfit === 200, 'an unrealized high is shown and not crystallized')
+
+let capped = startFollow(emptyCopy(), 'conservative', 5_000, 8)
+capped = mirrorDesk(capped, [fill({ id: 'b1', market: 'major', symbol: 'BTC/USD', side: 'buy', notional: 20_000, price: 64_000 })], [quote('major', 'BTC/USD', 64_000)], 1)
+const crashed = quote('major', 'BTC/USD', 64_000 * 0.7)
+capped = mirrorDesk(capped, [], [crashed], 2)
+const capAcct = capped.accounts[0]
+check(capAcct.status === 'paused' && !!capAcct.pauseReason?.includes('cap'), 'a follower pauses when drawdown breaches their cap')
+capped = resumeFollow(capped, 'conservative')
+check(capped.accounts[0].status === 'following' && capped.accounts[0].pauseReason === null, 'resume clears the pause and resets the peak')
+capped = pauseFollow(capped, 'conservative', 'Paused by hand.')
+check(capped.accounts[0].status === 'paused', 'pause stops new copies')
+capped = stopFollow(capped, 'conservative')
+check(capped.accounts[0].status === 'stopped', 'stop ends the follow')
+
+const mem = new Map<string, string>()
+const bag = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v) }, removeItem: (k: string) => { mem.delete(k) } }
+saveCopy(copy, bag)
+check(loadCopy(bag).accounts.length === 3 && loadCopy(bag).mirrored.length > 0, 'followed vaults and mirrored fills survive a reload')
+check(resetCopy().accounts.length === 0 && portfolioOf(copy).capital === 20_000, 'reset clears the paper copy account')
+
+check(!liveCopyReady([1, 1], [0], [100, 101]), 'live copy stays locked until the proof gate passes')
+check(!proofGate(Array(300).fill(1), Array(300).fill(2), Array(301).fill(10_000)).passed, 'a record that loses to Sense Luck still keeps live locked')
 
 console.log(fails ? `\n${fails} failed` : '\nAll passed')
 process.exit(fails ? 1 : 0)

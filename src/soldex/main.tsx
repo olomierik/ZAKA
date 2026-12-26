@@ -70,7 +70,8 @@ function Shell() {
           <NavLink to="/check"><span className="nav-wide">Coin </span>Check</NavLink>
           <NavLink to="/portfolio" className={inWallet(pathname) ? 'active' : ''}>Wallet</NavLink>
           <NavLink to="/watchlist">Watchlist</NavLink>
-          <NavLink to="/agents">Desk</NavLink>
+          <NavLink to="/agents" end>Desk</NavLink>
+          <NavLink to="/copy" className={pathname === '/agents/copy' ? 'active' : ''}>Copy</NavLink>
           <NavLink to="/claim"><span className="nav-most">SOL </span>Finder</NavLink>
           {official && <Link className="nav-token" to={`/token/${official}`}>SENSE</Link>}
         </nav>
@@ -94,6 +95,8 @@ function Shell() {
         <Route path="/token/:mint" element={<Suspense fallback={<TokenWait />}><Token /></Suspense>} />
         <Route path="/analytics" element={<Suspense fallback={<TokenWait />}><Analytics /></Suspense>} />
         <Route path="/agents" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
+        <Route path="/agents/copy" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
+        <Route path="/copy" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
         <Route path="/desk" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
         <Route path="/agents/crew" element={<Suspense fallback={<TokenWait />}><Crew /></Suspense>} />
         <Route path="/agents/tournament" element={<Suspense fallback={<TokenWait />}><Tournament /></Suspense>} />

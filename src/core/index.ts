@@ -9,4 +9,11 @@ export { sharpe, sortino, profitFactor, expectancy, kelly, maxDrawdown } from '.
 export { coinbaseTicker, coinbaseBars, coinbaseFx, frankfurterFx, goldSpot, dexPairs, jupiterSafety, factsSafety, scenarioQuote, applyTick, quoteFromBars } from './feeds'
 export { runWalkForward, metricsOf, curveOf } from './walkforward'
 export { STRATEGY_LABEL, FIT, propose } from './strategies'
-export type { CoordinationEvent, Quote, MarketKind, FeedStatus, Scenario, Metrics, Role, StrategyId, ClosedTrade, Position } from './types'
+export {
+  VAULTS, VAULT_IDS, ALLOC, COPY_STORE, DESK_CASH,
+  emptyCopy, startFollow, pauseFollow, resumeFollow, stopFollow, resetCopy,
+  mirrorDesk, seedOpen, settleHwm, vaultStats, liveCopyReady, drawdownOf, portfolioOf,
+  loadCopy, saveCopy, clearCopy, clampAlloc, clampDrawdown,
+} from './copytrade'
+export type { VaultId, VaultDef, CopyState, CopyAccount, CopyFill, FeeEvent, VaultStats } from './copytrade'
+export type { CoordinationEvent, Quote, MarketKind, FeedStatus, Scenario, Metrics, Role, StrategyId, ClosedTrade, Position, DeskFill } from './types'

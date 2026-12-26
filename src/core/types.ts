@@ -121,6 +121,24 @@ export type Shadow = {
   why: string
 }
 
+/** One paper fill on the desk book. Copy vaults mirror these, not Sense Luck. */
+export type DeskFill = {
+  id: string
+  at: number
+  market: MarketKind
+  symbol: string
+  strategy: StrategyId
+  side: 'buy' | 'sell'
+  price: number
+  qty: number
+  notional: number
+  fee: number
+  slipBps: number
+  action: 'open' | 'partial' | 'close'
+  share: number
+  pnl: number
+}
+
 export type ClosedTrade = {
   symbol: string
   market: MarketKind
