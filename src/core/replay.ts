@@ -6,13 +6,16 @@ import { bollinger, ema, sessionRange, vwap } from './indicators'
 import { expectancy, maxDrawdown, profitFactor } from './math'
 import { detect } from './regime'
 import { planOf } from './risk'
-import type { Bar, CoordinationEvent, DeskFill, MarketKind, Position, Quote } from './types'
+import { thinMarket, type Bar, type CoordinationEvent, type DeskFill, type MarketKind, type Position, type Quote } from './types'
 
 export const REPLAY_BARS = 200
 
 export const FOREX_PAIRS = ['EUR/USD', 'GBP/USD', 'USD/JPY', 'XAU/USD'] as const
-export const CRYPTO_PAIRS = ['BTC/USD', 'ETH/USD', 'SOL/USD'] as const
-export const MEME_PAIRS = ['BONK/SOL', 'WIF/SOL'] as const
+export const CRYPTO_PAIRS = ['BTC/USD', 'ETH/USD'] as const
+export const STOCK_PAIRS = ['NVDA', 'TSLA', 'AAPL', 'SPY'] as const
+export const LAUNCH_PAIRS = ['PONS/ETH', 'FLAP/ETH'] as const
+/** @deprecated Use LAUNCH_PAIRS. Kept so older imports still compile during the pivot. */
+export const MEME_PAIRS = LAUNCH_PAIRS
 
 export type OverlayPoint = { t: number; value: number }
 
@@ -76,7 +79,8 @@ export type ReplayResult = {
 export function marketOf(symbol: string): MarketKind {
   if ((FOREX_PAIRS as readonly string[]).includes(symbol)) return 'forex'
   if ((CRYPTO_PAIRS as readonly string[]).includes(symbol)) return 'major'
-  return 'meme'
+  if ((STOCK_PAIRS as readonly string[]).includes(symbol) || /^(NVDA|TSLA|AAPL|SPY|MSFT|AMZN|META|QQQ)$/.test(symbol)) return 'stock'
+  return 'launchpad'
 }
 
 export function regimeWord(regime: string): string {
@@ -88,7 +92,7 @@ export function regimeWord(regime: string): string {
 
 /** 200 one-minute bars. Live bars seed the path when the desk already has them. */
 export function replayBars(market: MarketKind, symbol: string, live: Bar[] = [], n = REPLAY_BARS): { bars: Bar[]; seeded: 'live' | 'replay' } {
-  const seed = 1700 + symbol.length * 13 + (market === 'forex' ? 3 : market === 'major' ? 7 : 11)
+  const seed = 1700 + symbol.length * 13 + (market === 'forex' ? 3 : market === 'major' ? 7 : market === 'stock' ? 5 : 11)
   if (live.length >= n) return { bars: live.slice(-n), seeded: 'live' }
   const made = tape(market, symbol, n, seed)
   if (!live.length) return { bars: made, seeded: 'replay' }
@@ -130,13 +134,13 @@ function emaPoints(bars: Bar[], closes: number[], n: number): OverlayPoint[] {
 }
 
 function quoteAt(market: MarketKind, symbol: string, bars: Bar[]): Quote {
-  const meme = market === 'meme'
+  const thin = thinMarket(market)
   return quoteFromBars(market, symbol, bars, {
     feed: 'replay',
     source: 'replay',
-    safety: meme ? PASSING : undefined,
+    safety: thin ? PASSING : undefined,
     buys: 18, sells: 8, buys5: 16, sells5: 6, buyers5: 10,
-    ...(meme ? { change5: -0.6, change60: 3.4, volume: 48_000 } : {}),
+    ...(thin ? { change5: -0.6, change60: 3.4, volume: 48_000, launchpad: symbol.startsWith('FLAP') ? 'Flap' : 'PONS' } : {}),
     ageMin: 600,
   })
 }

@@ -9,9 +9,9 @@ import {
 
 export function BrokerHub({ proofOk, compact }: { proofOk: boolean; compact?: boolean }) {
   const [state, setState] = useState<BrokerState>(() => loadBrokers())
-  const [kind, setKind] = useState<BrokerKind>('exness')
+  const [kind, setKind] = useState<BrokerKind>('robinhood')
   const def = brokerDef(kind)
-  const [platform, setPlatform] = useState<BrokerPlatform>(defaultPlatform('exness'))
+  const [platform, setPlatform] = useState<BrokerPlatform>(defaultPlatform('robinhood'))
   const [env, setEnv] = useState<BrokerEnv>('demo')
   const servers = useMemo(() => serverChoices(kind, platform, env), [kind, platform, env])
   const [server, setServer] = useState(servers[0] ?? '')
@@ -55,7 +55,7 @@ export function BrokerHub({ proofOk, compact }: { proofOk: boolean; compact?: bo
         <div>
           <p className="mission-kicker">Non-custodial · Demo first</p>
           <h2>Broker connections</h2>
-          <p>Connect Exness, IC Markets, Pepperstone, XM, Deriv, FXCM, OANDA, Interactive Brokers, any MT4/MT5 server, Coinbase, Kraken, Binance, or a Solana wallet. Demo / Practice is the default. Live API keys and MT passwords belong in an encrypted server vault. This page never writes them to localStorage, and SOLSENSE never holds your funds.</p>
+          <p>Connect a Robinhood Chain EVM wallet (chain 4663, Uniswap v4, 0x, KyberSwap, PONS), Coinbase Advanced, Kraken, Binance, Exness, IC Markets, Pepperstone, XM, Deriv, FXCM, OANDA, Interactive Brokers, or any MT4/MT5 server. Demo / Practice is the default. Live API keys and MT passwords belong in an encrypted server vault. This page never writes them to localStorage, and ZAKA never holds your funds.</p>
         </div>
         {!compact && <Link className="link" to="/">Back to the desk</Link>}
         {compact && <Link className="link" to="/brokers">Open the broker hub</Link>}
@@ -65,7 +65,7 @@ export function BrokerHub({ proofOk, compact }: { proofOk: boolean; compact?: bo
         {BROKER_DEFS.map(b => (
           <button key={b.kind} type="button" role="option" aria-selected={kind === b.kind} className={b.featured ? 'featured' : ''} onClick={() => setKind(b.kind)}>
             <b>{b.name}</b>
-            <small>{b.group === 'forex' ? 'Forex' : 'Crypto'} · {b.platforms.map(p => p.toUpperCase()).join(' / ')}</small>
+            <small>{b.group === 'forex' ? 'Forex' : b.group === 'robinhood' ? 'Robinhood Chain' : 'Crypto'} · {b.platforms.map(p => p.toUpperCase()).join(' / ')}</small>
           </button>
         ))}
       </div>
@@ -93,10 +93,10 @@ export function BrokerHub({ proofOk, compact }: { proofOk: boolean; compact?: bo
             )}
           </label>
         )}
-        <label>{kind === 'solana' ? 'Wallet address' : 'Account id or MT login'}
+        <label>{kind === 'robinhood' ? 'Wallet address' : 'Account id or MT login'}
           <input value={accountId} onChange={e => setAccountId(e.target.value)} autoComplete="off" />
         </label>
-        {kind !== 'solana' && (
+        {kind !== 'robinhood' && (
           <label>API token or password
             <input type="password" value={secret} onChange={e => setSecret(e.target.value)} autoComplete="off" />
           </label>

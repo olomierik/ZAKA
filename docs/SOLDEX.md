@@ -7,7 +7,7 @@ SOLSENSE is a live Solana coin screener. The page is in `src/soldex`, the backen
 sign-in and wallets are Privy. It uses no Railway service and no Supabase project.
 
 **ZAKA desk (2026-12-26):** `/` is the Trading Desk. The screener opens only at `/screener`. `/agents` still opens the desk.
-The workbook chrome, 7-agent floor and paper book sit on `/`. Copy vaults stay at `/copy`, brokers at `/brokers`, and custom Solana agents at `/agents/crew`. The desk only links to those pages.
+The workbook chrome, 7-agent floor and paper book sit on `/`. Markets are Robinhood Chain and PONS launchpads, tokenized stock coins, crypto majors, and forex. Copy vaults stay at `/copy`, brokers at `/brokers`, and custom agents at `/agents/crew`. The desk only links to those pages.
 
 | File | What |
 |---|---|
@@ -219,9 +219,7 @@ Set it, with no deploy needed (add `--prod` for the live site; an empty address 
 npx convex run settings:setOfficialToken '{\"mint\":\"TOKEN_ADDRESS\"}'
 ```
 
-SENSE is `F3RpTkMGihMjyXKnjSA1wWExMeHnjSDfS4PBsDXnpump`, launched on Pump.fun on 2026-12-24 (mint and freeze authority
-revoked). The address appears on the landing page, "SENSE" in the menu opens its page, and that page carries an "Official
-SENSE token" badge.
+The old Solana coin had no holders and is removed. ZAKA’s official coin will launch on PONS on Robinhood Chain (chain 4663). Until that `0x` address is set in `src/core/tokenConfig.ts`, the desk shows `$ZAKA · Launching on PONS (Robinhood Chain 4663)` and does not list a contract.
 
 ## Launch
 

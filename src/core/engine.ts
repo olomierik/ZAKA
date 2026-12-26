@@ -10,7 +10,7 @@ import { detect } from './regime'
 import { exitOf, planOf, protections, sizeOf } from './risk'
 import { FIT, propose } from './strategies'
 import type { Arm, Bar, Book, CoordinationEvent, DeskFill, FeedStatus, MarketKind, Position, Quote, Role, Scenario, Shadow, StrategyId } from './types'
-import { ROLES, STRATEGIES } from './types'
+import { MARKETS, ROLES, STRATEGIES, thinMarket } from './types'
 
 export type DeskState = {
   bus: MessageBus
@@ -45,7 +45,8 @@ export function openDesk(cash = 10_000): DeskState {
     bus: new MessageBus(), book: blank(cash), luck: blank(cash), arms: {}, shadows: [], weights: {}, regime: 'RANGING', last: [], events: [],
     equity: [cash], luckEquity: [cash], regimes: [],
     feeds: {
-      meme: { mode: 'replay', source: 'replay', at: 0 },
+      launchpad: { mode: 'replay', source: 'replay', at: 0 },
+      stock: { mode: 'replay', source: 'replay', at: 0 },
       forex: { mode: 'replay', source: 'replay', at: 0 },
       major: { mode: 'replay', source: 'replay', at: 0 },
     },
@@ -195,45 +196,67 @@ function tryOpen(book: Book, q: Quote, strategy: StrategyId, now: number, notion
   pushFill(desk, { at: now, market: q.market, symbol: q.symbol, strategy, side: 'buy', price: fill.price, qty: fill.qty, notional, fee: fill.fee, slipBps: fill.slipBps, action: 'open', share: 1, pnl: 0 })
 }
 
+const STOCK_PX: Record<string, number> = { NVDA: 140, TSLA: 250, AAPL: 220, SPY: 580, MSFT: 420, AMZN: 190, META: 520, QQQ: 500 }
+
+export function symbolsOf(kind: MarketKind): string[] {
+  if (kind === 'launchpad') return ['PONS/ETH', 'FLAP/ETH']
+  if (kind === 'stock') return ['NVDA', 'TSLA', 'AAPL', 'SPY']
+  if (kind === 'forex') return ['EUR/USD', 'GBP/USD', 'USD/JPY', 'XAU/USD']
+  return ['BTC/USD', 'ETH/USD']
+}
+
 /** Synthetic bars for the desk replay. Deterministic from the seed. */
 export function tape(kind: MarketKind, symbol: string, n: number, seed: number, shock = false): Bar[] {
-  let px = kind === 'forex' ? (symbol === 'USD/JPY' ? 150 : symbol === 'XAU/USD' ? 2300 : 1.08) : kind === 'major' ? (symbol.startsWith('BTC') ? 64000 : symbol.startsWith('ETH') ? 3200 : 140) : 0.02
+  let px = kind === 'forex' ? (symbol === 'USD/JPY' ? 150 : symbol === 'XAU/USD' ? 2300 : 1.08)
+    : kind === 'major' ? (symbol.startsWith('BTC') ? 64000 : 3200)
+    : kind === 'stock' ? (STOCK_PX[symbol] ?? 100)
+    : 0.02
   const bars: Bar[] = []
   let s = seed
   const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32 }
   const t0 = Date.UTC(2026, 11, 1, 13)
   for (let i = 0; i < n; i++) {
-    const wave = Math.sin(i / 18) * 0.004 + (rand() - 0.48) * (kind === 'meme' ? 0.03 : 0.004)
-    const lift = i > n - 8 ? (kind === 'meme' ? 0.004 : 0.0035) : 0
+    const wave = Math.sin(i / 18) * 0.004 + (rand() - 0.48) * (thinMarket(kind) ? 0.03 : kind === 'stock' ? 0.006 : 0.004)
+    const lift = i > n - 8 ? (thinMarket(kind) ? 0.004 : 0.0035) : 0
     const o = px
     px = Math.max(px * 0.2, px * (1 + wave + lift))
-    if (shock && i === n - 3) px *= kind === 'meme' ? 0.55 : 0.97
+    if (shock && i === n - 3) px *= thinMarket(kind) ? 0.55 : 0.97
     bars.push({ t: t0 + i * 60_000, o, h: Math.max(o, px) * 1.002, l: Math.min(o, px) * 0.998, c: px, v: 1000 + rand() * 5000 })
   }
   return bars
 }
 
+function replayQuote(k: MarketKind, symbol: string, bars: Bar[], shock: boolean, i: number, buys: number): Quote {
+  const thin = thinMarket(k)
+  const safety = thin ? (shock && i === 0 ? { ...PASSING, lpHow: 'open' as const, lpFixed: 10, taxSell: 25 } : PASSING) : undefined
+  return quoteFromBars(k, symbol, bars, {
+    safety, buys, sells: 7, buys5: 14, sells5: 6, buyers5: 9,
+    change5: thin ? -0.4 : undefined, change60: thin ? 3.2 : undefined, volume: thin ? 40_000 : undefined,
+    liquidity: shock && thin && i === 0 ? 40_000 : undefined,
+    launchpad: thin ? (symbol.startsWith('FLAP') ? 'Flap' : 'PONS') : undefined,
+    feed: 'replay', source: 'replay',
+  })
+}
+
 /** One continuous replay tape per symbol, so paper positions are not re-priced by a new random path each step. */
 export function nextReplay(hist: Map<string, Bar[]>, kind: MarketKind | 'all', stepN: number, shock: boolean, scenario: Scenario = shock ? 'shock' : 'none'): Quote[] {
-  const kinds: MarketKind[] = kind === 'all' ? ['meme', 'forex', 'major'] : [kind]
+  const kinds: MarketKind[] = kind === 'all' ? [...MARKETS] : [kind]
   const out: Quote[] = []
   for (const k of kinds) {
-    const symbols = k === 'meme' ? ['BONK/SOL', 'WIF/SOL'] : k === 'forex' ? ['EUR/USD', 'GBP/USD', 'USD/JPY', 'XAU/USD'] : ['BTC/USD', 'ETH/USD', 'SOL/USD']
-    for (const [i, symbol] of symbols.entries()) {
+    for (const [i, symbol] of symbolsOf(k).entries()) {
       const key = `${k}:${symbol}`
       let bars = hist.get(key)
       if (!bars?.length) bars = tape(k, symbol, 80, 1000 + i * 17, false)
       else {
         const prev = bars[bars.length - 1]
         const seed = 1000 + i * 17 + stepN * 13
-        const wobble = Math.sin(stepN / 9 + i) * (k === 'meme' ? 0.006 : 0.0012)
-        const shockMove = shock && i === 0 ? (k === 'meme' ? -0.4 : -0.05) : 0
-        const c = Math.max(prev.c * 0.2, prev.c * (1 + wobble + shockMove + ((seed % 7) - 3) * (k === 'meme' ? 0.0015 : 0.00025)))
+        const wobble = Math.sin(stepN / 9 + i) * (thinMarket(k) ? 0.006 : 0.0012)
+        const shockMove = shock && i === 0 ? (thinMarket(k) ? -0.4 : -0.05) : 0
+        const c = Math.max(prev.c * 0.2, prev.c * (1 + wobble + shockMove + ((seed % 7) - 3) * (thinMarket(k) ? 0.0015 : 0.00025)))
         bars = [...bars.slice(-119), { t: prev.t + 60_000, o: prev.c, h: Math.max(prev.c, c) * 1.001, l: Math.min(prev.c, c) * 0.999, c, v: 1200 + (seed % 4000) }]
       }
       hist.set(key, bars)
-      const safety = k === 'meme' ? (shock && i === 0 ? { ...PASSING, freeze: 'person' as const } : PASSING) : undefined
-      const q = quoteFromBars(k, symbol, bars, { safety, buys: 16, sells: 7, buys5: 14, sells5: 6, buyers5: 9, change5: k === 'meme' ? -0.4 : undefined, change60: k === 'meme' ? 3.2 : undefined, volume: k === 'meme' ? 40_000 : undefined, feed: 'replay', source: 'replay' })
+      const q = replayQuote(k, symbol, bars, shock, i, 16)
       out.push(scenario === 'none' ? q : scenarioQuote(q, i === 0 ? scenario : 'none'))
     }
   }
@@ -241,14 +264,12 @@ export function nextReplay(hist: Map<string, Bar[]>, kind: MarketKind | 'all', s
 }
 
 export function quotesFor(kind: MarketKind | 'all', stepN: number, shock: boolean, scenario: Scenario = shock ? 'shock' : 'none'): Quote[] {
-  const kinds: MarketKind[] = kind === 'all' ? ['meme', 'forex', 'major'] : [kind]
+  const kinds: MarketKind[] = kind === 'all' ? [...MARKETS] : [kind]
   const out: Quote[] = []
   for (const k of kinds) {
-    const symbols = k === 'meme' ? ['BONK/SOL', 'WIF/SOL'] : k === 'forex' ? ['EUR/USD', 'GBP/USD', 'USD/JPY', 'XAU/USD'] : ['BTC/USD', 'ETH/USD', 'SOL/USD']
-    for (const [i, symbol] of symbols.entries()) {
+    for (const [i, symbol] of symbolsOf(k).entries()) {
       const bars = tape(k, symbol, 80 + (stepN % 20), 1000 + i * 17 + stepN, shock && i === 0)
-      const safety = k === 'meme' ? (shock && i === 0 ? { ...PASSING, freeze: 'person' as const } : PASSING) : undefined
-      const q = quoteFromBars(k, symbol, bars, { safety, buys: 10 + (stepN % 7), sells: 8, buys5: 14, sells5: 6, buyers5: 9, change5: k === 'meme' ? -0.4 : undefined, change60: k === 'meme' ? 3.2 : undefined, volume: k === 'meme' ? 40_000 : undefined, liquidity: shock && k === 'meme' && i === 0 ? 40_000 : undefined, feed: 'replay', source: 'replay' })
+      const q = replayQuote(k, symbol, bars, shock, i, 10 + (stepN % 7))
       out.push(scenario === 'none' ? q : scenarioQuote(q, i === 0 ? scenario : 'none'))
     }
   }

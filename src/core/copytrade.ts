@@ -8,7 +8,7 @@ export const COPY_STORE = 'solsense:copytrade:v1'
 export const ALLOC = { min: 500, max: 100_000, default: 5_000 } as const
 export const DESK_CASH = 10_000
 
-export const VAULT_IDS = ['conservative', 'balanced', 'solana'] as const
+export const VAULT_IDS = ['conservative', 'balanced', 'pons'] as const
 export type VaultId = (typeof VAULT_IDS)[number]
 
 export type VaultDef = {
@@ -26,36 +26,36 @@ export type VaultDef = {
 export const VAULTS: VaultDef[] = [
   {
     id: 'conservative',
-    name: 'Majors + Forex Conservative',
-    markets: ['forex', 'major'],
-    marketLabel: 'Forex and crypto majors',
+    name: 'Majors + Forex + Stock Coins Conservative',
+    markets: ['forex', 'major', 'stock'],
+    marketLabel: 'Forex, crypto majors and stock coins',
     strategies: 'Session, reversion and trend, sized down',
     risk: 0.6,
     feeRate: 0.10,
     maxDrawdown: 8,
-    blurb: 'Lower risk on EUR, GBP, yen, gold, BTC, ETH and SOL. No Solana memecoins.',
+    blurb: 'Lower risk on EUR, GBP, yen, gold, BTC, ETH and tokenized stock coins. No PONS launchpad coins.',
   },
   {
     id: 'balanced',
-    name: 'Multi-Market Balanced',
-    markets: ['meme', 'forex', 'major'],
+    name: 'Multi-Market + Stock Coins Balanced',
+    markets: ['launchpad', 'stock', 'forex', 'major'],
     marketLabel: 'All desk markets',
     strategies: 'The full seven-agent mix at 1.0× risk',
     risk: 1,
     feeRate: 0.15,
     maxDrawdown: 12,
-    blurb: 'Copies every paper fill the desk takes, across memecoins, forex and majors.',
+    blurb: 'Copies every paper fill the desk takes, across PONS coins, stock coins, forex and majors.',
   },
   {
-    id: 'solana',
-    name: 'Solana High-Beta',
-    markets: ['meme'],
-    marketLabel: 'Solana memecoins',
+    id: 'pons',
+    name: 'Robinhood Chain & PONS High-Beta',
+    markets: ['launchpad'],
+    marketLabel: 'Robinhood Chain and PONS coins',
     strategies: 'Order-flow and momentum, higher volatility',
     risk: 1.4,
     feeRate: 0.20,
     maxDrawdown: 15,
-    blurb: 'Only Solana meme fills. Wider swings, and a higher performance fee.',
+    blurb: 'Only Robinhood Chain launchpad fills. Wider swings, and a higher performance fee.',
   },
 ]
 
@@ -402,7 +402,11 @@ export function loadCopy(mem: Store | null = store()): CopyState {
     if (!raw) return emptyCopy()
     const parsed = JSON.parse(raw) as CopyState
     if (parsed?.v !== 1 || !Array.isArray(parsed.accounts)) return emptyCopy()
-    return parsed
+    return {
+      ...parsed,
+      accounts: parsed.accounts.map(a => ({ ...a, vault: (a.vault as string) === 'solana' ? 'pons' : a.vault })),
+      ledger: (parsed.ledger ?? []).map(e => ({ ...e, vault: (e.vault as string) === 'solana' ? 'pons' : e.vault })),
+    }
   } catch { return emptyCopy() }
 }
 

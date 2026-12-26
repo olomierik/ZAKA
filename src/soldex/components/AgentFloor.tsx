@@ -51,7 +51,7 @@ export function AgentFloor({
   useEffect(() => {
     if (shock === 'none' || shock === shockSeen.current) { shockSeen.current = shock; return }
     shockSeen.current = shock
-    const symbol = shock === 'rug' ? 'WIF/SOL' : shock === 'spread' ? 'EUR/USD' : 'BTC/USD'
+    const symbol = shock === 'rug' ? 'PONS/ETH' : shock === 'spread' ? 'EUR/USD' : 'BTC/USD'
     jobs.current.push({
       id: `shock-${shock}-${performance.now()}`,
       symbol, label: coinLabel(symbol), blocked: true, regime: 'HIGH_VOL_SHOCK',

@@ -2,7 +2,7 @@
 import { CandlestickSeries, ColorType, createChart, createSeriesMarkers, LineSeries, type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type Time, type UTCTimestamp } from 'lightweight-charts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  CRYPTO_PAIRS, FOREX_PAIRS, MEME_PAIRS, deskChart, marketOf, runAgentReplay,
+  CRYPTO_PAIRS, FOREX_PAIRS, LAUNCH_PAIRS, STOCK_PAIRS, deskChart, marketOf, runAgentReplay,
   type ReplayResult, type ReplayTrade, type TradeStep,
 } from '../../core'
 import type { CoordinationEvent, DeskFill, Position, Quote } from '../../core/types'
@@ -32,9 +32,13 @@ export function AgentChart({
   onSymbol?: (symbol: string) => void
   testNonce?: number
 }) {
-  const memes = useMemo(() => {
-    const live = quotes.filter(q => q.market === 'meme').map(q => q.symbol)
-    return [...new Set([...live, ...MEME_PAIRS])]
+  const launches = useMemo(() => {
+    const live = quotes.filter(q => q.market === 'launchpad').map(q => q.symbol)
+    return [...new Set([...live, ...LAUNCH_PAIRS])]
+  }, [quotes])
+  const stocks = useMemo(() => {
+    const live = quotes.filter(q => q.market === 'stock').map(q => q.symbol)
+    return [...new Set([...live, ...STOCK_PAIRS])]
   }, [quotes])
   const [inner, setInner] = useState(inspect || 'EUR/USD')
   const symbol = given ?? inner
@@ -75,7 +79,8 @@ export function AgentChart({
           <select aria-label="Chart pair" value={symbol} onChange={e => { setSymbol(e.target.value); setReplay(null); setPicked(null) }}>
             <optgroup label="Forex and gold">{FOREX_PAIRS.map(p => <option key={p}>{p}</option>)}</optgroup>
             <optgroup label="Crypto">{CRYPTO_PAIRS.map(p => <option key={p}>{p}</option>)}</optgroup>
-            <optgroup label="Solana memecoins">{memes.map(p => <option key={p}>{p}</option>)}</optgroup>
+            <optgroup label="Stock coins">{stocks.map(p => <option key={p}>{p}</option>)}</optgroup>
+            <optgroup label="PONS and launchpads">{launches.map(p => <option key={p}>{p}</option>)}</optgroup>
           </select>
         </label>
         <div className="agent-pills" role="group" aria-label="Indicator overlays">

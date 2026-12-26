@@ -1,20 +1,18 @@
 // Mission control: the seven local agents, live or replay feeds, and the proof gate.
-import { useQuery } from 'convex/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { api } from '../../../convex/_generated/api'
-import type { Facts } from '../../../convex/lib/standard'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
   expectancy, kelly, maxDrawdown, metricsOf, nextReplay, openDesk, profitFactor, proofGate, runWalkForward, sharpe, step,
   STRATEGY_LABEL, regimeWord, type ClosedTrade, type CoordinationEvent, type MarketKind, type Position, type Role, type Scenario, type StrategyId,
   loadCopy, mirrorDesk, saveCopy, type CopyState,
 } from '../../core'
 import { scenarioQuote } from '../../core/feeds'
+import { TOKEN, TOKEN_UTILITY } from '../../core/tokenConfig'
 import { AgentChart } from '../components/AgentChart'
 import { AgentFloor } from '../components/AgentFloor'
 import { CopyVaults } from '../components/CopyVaults'
-import { useLaunches, useTitle } from '../lib/hooks'
-import { loadForex, loadMajors, loadMemes, replaySlice } from '../lib/deskFeeds'
+import { useTitle } from '../lib/hooks'
+import { loadForex, loadLaunchpads, loadMajors, loadStocks, replaySlice } from '../lib/deskFeeds'
 import { DESK_FORMULA, setDeskHud } from '../lib/deskHud'
 import type { Bar, Quote } from '../../core/types'
 
@@ -32,6 +30,7 @@ type Filter = 'all' | MarketKind
 
 export function Mission() {
   const { pathname } = useLocation()
+  const [params] = useSearchParams()
   const copyRoute = pathname === '/copy' || pathname === '/agents/copy'
   useTitle(copyRoute ? 'Copy vaults | ZAKA' : 'ZAKA · agentic trading desk')
   const hist = useRef(new Map<string, Bar[]>())
@@ -43,7 +42,6 @@ export function Mission() {
     for (let i = 0; i < 4; i++) step(desk.current, nextReplay(replayHist.current, 'all', i, false), 40 + i)
   }
   const [bookTab, setBookTab] = useState<'all' | 'open' | 'closed'>('all')
-  const launches = useLaunches()
   const [tick, setTick] = useState(0)
   const [run, setRun] = useState(true)
   const [speed, setSpeed] = useState(1)
@@ -59,13 +57,13 @@ export function Mission() {
   const copyRef = useRef(copy)
   copyRef.current = copy
   const [, bump] = useState(0)
-  const [symbol, setSymbol] = useState('EUR/USD')
+  const [symbol, setSymbol] = useState(() => params.get('pair') || 'EUR/USD')
   const [testNonce, setTestNonce] = useState(0)
 
-  const mints = useMemo(() => (liveQuotes ?? []).filter(q => q.mint).map(q => q.mint!).slice(0, 3), [liveQuotes])
-  const c0 = useQuery(api.check.report, mints[0] ? { chain: 'solana', address: mints[0] } : 'skip')
-  const c1 = useQuery(api.check.report, mints[1] ? { chain: 'solana', address: mints[1] } : 'skip')
-  const c2 = useQuery(api.check.report, mints[2] ? { chain: 'solana', address: mints[2] } : 'skip')
+  useEffect(() => {
+    const pair = params.get('pair')
+    if (pair) setSymbol(pair)
+  }, [params])
 
   useEffect(() => {
     if (!run) return
@@ -76,32 +74,29 @@ export function Mission() {
   useEffect(() => {
     let gone = false
     const pull = async () => {
-      const checks: Record<string, Facts | null | undefined> = {}
-      for (const [i, mint] of mints.entries()) {
-        const r = [c0, c1, c2][i]
-        if (r && 'facts' in r) checks[mint] = r.facts
-      }
-      const [maj, fx, meme] = await Promise.all([
+      const [maj, fx, stock, launch] = await Promise.all([
         loadMajors(hist.current),
         loadForex(hist.current),
-        loadMemes(hist.current, launches?.rows, checks),
+        loadStocks(hist.current),
+        loadLaunchpads(hist.current),
       ])
       if (gone) return
       const replay = nextReplay(replayHist.current, 'all', tick, false)
-      const live = [...maj.quotes, ...fx.quotes, ...meme.quotes]
+      const live = [...maj.quotes, ...fx.quotes, ...stock.quotes, ...launch.quotes]
       const merged: Quote[] = []
-      for (const kind of ['meme', 'forex', 'major'] as MarketKind[]) {
+      for (const kind of ['launchpad', 'stock', 'forex', 'major'] as MarketKind[]) {
         const got = live.filter(q => q.market === kind)
         merged.push(...(got.length ? got : replaySlice(replay, kind)))
       }
       desk.current.feeds.major = maj.status
       desk.current.feeds.forex = fx.status
-      desk.current.feeds.meme = meme.status
+      desk.current.feeds.stock = stock.status
+      desk.current.feeds.launchpad = launch.status
       setLiveQuotes(merged)
     }
     pull().catch(() => { if (!gone) setLiveQuotes(null) })
     return () => { gone = true }
-  }, [tick, market, scenario, launches?.updatedAt, c0, c1, c2])
+  }, [tick, market, scenario])
 
   useEffect(() => {
     const quotes = liveQuotes?.length ? liveQuotes : nextReplay(replayHist.current, 'all', tick, false)
@@ -116,7 +111,7 @@ export function Mission() {
     const bookQuotes = carried.length ? [...mergedQuotes, ...carried] : mergedQuotes
     const shock = pendingShock.current
     const shocked = shock === 'none' ? bookQuotes : bookQuotes.map(q => {
-      if (shock === 'rug') return q.market === 'meme' ? scenarioQuote(q, 'rug') : q
+      if (shock === 'rug') return q.market === 'launchpad' ? scenarioQuote(q, 'rug') : q
       if (shock === 'spread') return q.market === 'forex' || q.market === 'major' ? scenarioQuote(q, 'spread') : q
       return scenarioQuote(q, 'shock')
     })
@@ -124,7 +119,7 @@ export function Mission() {
     if (shock !== 'none') {
       pendingShock.current = 'none'
       setShockLog(desk.current.events.filter(e => e.role === 'guard' && e.status === 'blocked').slice(-8))
-      setScenarioNote(shock === 'rug' ? 'Rug-pull drain applied: meme pools thinned and freeze authority marked live.' : shock === 'spread' ? 'Spread spike applied: Guard should refuse the widened forex and major quotes.' : 'Volatility shock applied: Guard and Regime should treat the last bar as a shock.')
+      setScenarioNote(shock === 'rug' ? 'Rug-pull drain applied: launchpad pools thinned and sell tax marked live.' : shock === 'spread' ? 'Spread spike applied: Guard should refuse the widened forex and major quotes.' : 'Volatility shock applied: Guard and Regime should treat the last bar as a shock.')
       setScenario(shock)
       window.setTimeout(() => setScenario('none'), 1200)
     }
@@ -199,7 +194,9 @@ export function Mission() {
         <section className="win" id="overview">
           <div className="win-title"><strong>ZAKA</strong><span>Desk overview</span><small>paper</small></div>
           <div className="win-body">
-            <p>Seven local agents scan forex, gold, crypto majors and Solana coins, refuse what fails a check, then size a paper trade.</p>
+            <p className="wb-pill ghost">{TOKEN.badge}</p>
+            <p>Seven local agents scan Robinhood Chain and PONS coins, tokenized stock coins, crypto majors, and forex, refuse what fails a check, then size a paper trade.</p>
+            <p className="note">{TOKEN_UTILITY}</p>
             <table className="wb-stats">
               <tbody>
                 <tr><th>Paper Equity</th><td>${d.book.equity.toFixed(0)}</td></tr>
@@ -220,7 +217,7 @@ export function Mission() {
           <div className="win-title"><strong>Sheet1</strong><span>Live Markets</span><small>{markets.length}</small></div>
           <div className="win-body">
             <div className="seg" role="group" aria-label="Market">
-              {([['all', 'All'], ['forex', 'Forex'], ['major', 'Majors'], ['meme', 'Solana']] as const).map(([id, label]) => (
+              {([['all', 'All'], ['launchpad', 'PONS & Launchpads'], ['stock', 'Stock Coins'], ['major', 'Crypto'], ['forex', 'Forex']] as const).map(([id, label]) => (
                 <button key={id} type="button" aria-pressed={market === id} onClick={() => setMarket(id)}>{label}</button>
               ))}
             </div>
@@ -231,7 +228,7 @@ export function Mission() {
                   {markets.map((q, i) => (
                     <tr key={q.symbol} className={`clickable${q.symbol === symbol ? ' on' : ''}`} onClick={() => setSymbol(q.symbol)}>
                       <td>{i + 1}</td>
-                      <td>{q.symbol}</td>
+                      <td>{q.symbol}{q.feed === 'replay' ? ' · Replay' : q.launchpad ? ` · ${q.launchpad}` : ''}</td>
                       <td>{fmtPx(q.price)}</td>
                       <td className={(q.change60 ?? 0) >= 0 ? 'up' : 'down'}>{(q.change60 ?? 0) >= 0 ? '+' : ''}{(q.change60 ?? 0).toFixed(2)}%</td>
                       <td>{regimeWord((() => { const rs = d.regimes.filter(r => r.symbol === q.symbol); return rs[rs.length - 1]?.regime ?? d.regime })())}</td>
@@ -357,7 +354,7 @@ export function Mission() {
   )
 }
 
-const MARKET_NAME: Record<MarketKind, string> = { major: 'Majors', forex: 'Forex', meme: 'Solana' }
+const MARKET_NAME: Record<MarketKind, string> = { major: 'Crypto', forex: 'Forex', stock: 'Stock coins', launchpad: 'PONS & launchpads' }
 
 function money(n: number) {
   const sign = n > 0 ? '+' : ''

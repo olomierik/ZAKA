@@ -1,14 +1,15 @@
 // Same-origin FX candles. Yahoo refuses many browser calls; this function asks with a normal User-Agent.
 const PAIRS = new Set(['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'])
+const STOCKS = new Set(['NVDA', 'TSLA', 'AAPL', 'SPY', 'MSFT', 'AMZN', 'META', 'QQQ', 'COIN', 'PYPL'])
 
 export default async (req: Request) => {
   const url = new URL(req.url)
   const pair = (url.searchParams.get('pair') ?? 'EURUSD').toUpperCase().replace('/', '')
-  if (!PAIRS.has(pair)) return new Response(JSON.stringify({ error: 'unknown pair' }), { status: 400, headers: { 'content-type': 'application/json' } })
-  const yahoo = pair === 'XAUUSD' ? 'XAUUSD=X' : `${pair}=X`
+  if (!PAIRS.has(pair) && !STOCKS.has(pair)) return new Response(JSON.stringify({ error: 'unknown pair' }), { status: 400, headers: { 'content-type': 'application/json' } })
+  const yahoo = STOCKS.has(pair) ? pair : pair === 'XAUUSD' ? 'XAUUSD=X' : `${pair}=X`
   try {
     const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${yahoo}?interval=1m&range=1d`, {
-      headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 SOLSENSE desk' },
+      headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 ZAKA desk' },
       signal: AbortSignal.timeout(8_000),
     })
     const body = await res.text()

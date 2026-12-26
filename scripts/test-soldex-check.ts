@@ -56,7 +56,7 @@ ok(!/\bsafe\b/i.test(RULES.map(r => [r.asks, r.warns, r.fails].join(' ')).join('
 
 // ── What was pasted, and the market lists ────────────────────────────
 console.log('finding coins')
-const SENSE = 'F3RpTkMGihMjyXKnjSA1wWExMeHnjSDfS4PBsDXnpump', PEPE = '0x6982508145454ce325ddbe47a25d4ec3d2311933'
+const SENSE = '4sMGdLsfdESJeS7ejKRZAKFR4XjSnGdgUKfjwfiupump', PEPE = '0x6982508145454ce325ddbe47a25d4ec3d2311933'
 ok([SENSE, ` ${SENSE} `, `https://dexscreener.com/solana/${SENSE}`, `https://pump.fun/coin/${SENSE}?x=1`, `https://solscan.io/token/${SENSE}#holders`].every(s => addressIn(s) === SENSE), 'a Solana address is found in links')
 ok([PEPE, PEPE.toUpperCase().replace('0X', '0x'), `https://etherscan.io/token/${PEPE}`, `https://dexscreener.com/ethereum/${PEPE}`].every(s => addressIn(s) === PEPE), 'and an Ethereum one, in lower case')
 ok(addressIn('pepe') === null && addressIn('0x' + 'a'.repeat(64)) === null, 'a name or a transaction isn’t an address')

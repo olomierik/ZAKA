@@ -35,8 +35,8 @@ export function Agents() {
     <main className="agents">
       <header className="agents-head">
         <div>
-          <h1>Custom Solana agents</h1>
-          <p>Make an agent, set its rules, and manage the ones you already run. The live seven-agent desk stays on the desk page.</p>
+          <h1>Robinhood Chain and stock coin agents</h1>
+          <p>Make an agent for PONS and other launchpad coins, or for tokenized stock coins. Set its rules and manage the ones you already run. The live seven-agent desk stays on the desk page.</p>
         </div>
       </header>
       <Make ready />

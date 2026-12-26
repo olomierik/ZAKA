@@ -6,12 +6,13 @@ export { weigh, judge, observe, freshArm, walkForward } from './allocator'
 export { proofGate } from './proof'
 export { ADAPTERS, BROKERS } from './adapters'
 export { sharpe, sortino, profitFactor, expectancy, kelly, maxDrawdown } from './math'
-export { coinbaseTicker, coinbaseBars, coinbaseFx, frankfurterFx, goldSpot, dexPairs, jupiterSafety, factsSafety, scenarioQuote, applyTick, quoteFromBars } from './feeds'
+export { coinbaseTicker, coinbaseBars, coinbaseFx, frankfurterFx, goldSpot, dexPairs, geckoPairs, jupiterSafety, factsSafety, scenarioQuote, applyTick, quoteFromBars, launchpadOf, pairSafety, isStockSymbol } from './feeds'
+export { TOKEN, TOKEN_UTILITY, explorerToken } from './tokenConfig'
 export { runWalkForward, metricsOf, curveOf } from './walkforward'
 export { STRATEGY_LABEL, FIT, propose } from './strategies'
 export { ema, emaSeries, atr, vwap, bollinger, donchian, sessionRange } from './indicators'
 export {
-  REPLAY_BARS, FOREX_PAIRS, CRYPTO_PAIRS, MEME_PAIRS,
+  REPLAY_BARS, FOREX_PAIRS, CRYPTO_PAIRS, STOCK_PAIRS, LAUNCH_PAIRS, MEME_PAIRS,
   marketOf, regimeWord, replayBars, indicatorSeries, runAgentReplay, explainFill, deskChart,
 } from './replay'
 export type { IndicatorSeries, ReplayResult, ReplayTrade, ReplaySummary, TradeStep, ReplayOpen } from './replay'

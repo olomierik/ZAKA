@@ -15,10 +15,12 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (p) => {
           const pair = new URL(p, 'http://desk.local').searchParams.get('pair') ?? 'EURUSD'
-          const yahoo = pair.toUpperCase() === 'XAUUSD' ? 'XAUUSD=X' : `${pair.toUpperCase()}=X`
+          const key = pair.toUpperCase()
+          const fx = key === 'XAUUSD' || key === 'EURUSD' || key === 'GBPUSD' || key === 'USDJPY'
+          const yahoo = fx ? `${key}=X` : key
           return `/v8/finance/chart/${yahoo}?interval=1m&range=1d`
         },
-        headers: { 'User-Agent': 'Mozilla/5.0 SOLSENSE desk' },
+        headers: { 'User-Agent': 'Mozilla/5.0 ZAKA desk' },
       },
     },
   },

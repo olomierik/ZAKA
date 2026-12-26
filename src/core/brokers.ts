@@ -6,7 +6,7 @@ export const BROKER_STORE = 'solsense:brokers:v1'
 export const BROKER_KINDS = [
   'exness', 'icmarkets', 'pepperstone', 'xm', 'deriv', 'fxcm',
   'oanda', 'ibkr', 'mt4', 'mt5',
-  'coinbase', 'kraken', 'binance', 'solana',
+  'robinhood', 'coinbase', 'kraken', 'binance',
 ] as const
 export type BrokerKind = (typeof BROKER_KINDS)[number]
 export type BrokerEnv = 'demo' | 'live'
@@ -15,7 +15,7 @@ export type BrokerPlatform = 'mt4' | 'mt5' | 'ctrader' | 'rest' | 'api' | 'walle
 export type BrokerDef = {
   kind: BrokerKind
   name: string
-  group: 'forex' | 'crypto'
+  group: 'forex' | 'crypto' | 'robinhood'
   demoLabel: string
   liveLabel: string
   platforms: BrokerPlatform[]
@@ -24,6 +24,7 @@ export type BrokerDef = {
 }
 
 export const BROKER_DEFS: BrokerDef[] = [
+  { kind: 'robinhood', name: 'Robinhood Chain EVM Wallet', group: 'robinhood', demoLabel: 'Paper', liveLabel: 'Live', platforms: ['wallet'], needs: 'A connected EVM wallet on chain 4663. Uniswap v4, 0x, KyberSwap and PONS. No API secret.', featured: true },
   { kind: 'exness', name: 'Exness', group: 'forex', demoLabel: 'Practice', liveLabel: 'Live', platforms: ['mt5', 'mt4'], needs: 'MetaApi token, MT login and server', featured: true },
   { kind: 'icmarkets', name: 'IC Markets', group: 'forex', demoLabel: 'Demo', liveLabel: 'Live', platforms: ['mt5', 'mt4', 'ctrader'], needs: 'MetaApi or cTrader credentials', featured: true },
   { kind: 'pepperstone', name: 'Pepperstone', group: 'forex', demoLabel: 'Demo', liveLabel: 'Live', platforms: ['mt5', 'mt4', 'ctrader'], needs: 'MetaApi or cTrader credentials', featured: true },
@@ -37,7 +38,6 @@ export const BROKER_DEFS: BrokerDef[] = [
   { kind: 'coinbase', name: 'Coinbase Advanced', group: 'crypto', demoLabel: 'Sandbox', liveLabel: 'Live', platforms: ['api'], needs: 'API key name' },
   { kind: 'kraken', name: 'Kraken', group: 'crypto', demoLabel: 'Demo', liveLabel: 'Live', platforms: ['api'], needs: 'API key' },
   { kind: 'binance', name: 'Binance', group: 'crypto', demoLabel: 'Testnet', liveLabel: 'Live', platforms: ['api'], needs: 'API key' },
-  { kind: 'solana', name: 'Solana wallet', group: 'crypto', demoLabel: 'Paper', liveLabel: 'Live', platforms: ['wallet'], needs: 'A connected Solana wallet. No API secret.' },
 ]
 
 /** Demo / Practice and Live server hints. Users can still type another server their broker gave them. */
@@ -140,10 +140,10 @@ export function validateBroker(draft: BrokerDraft): { ok: boolean; why: string }
   const account = draft.accountId.trim()
   const secret = draft.secret.trim()
   const server = (draft.server ?? '').trim()
-  if (draft.kind === 'solana') {
-    if (account && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(account)) return { ok: false, why: 'That is not a Solana wallet address.' }
-    if (secret) return { ok: false, why: 'A Solana wallet connection does not take a private key.' }
-    return { ok: true, why: 'Solana wallet format is fine. The wallet itself signs; SOLSENSE never holds the key.' }
+  if (draft.kind === 'robinhood') {
+    if (account && !/^0x[a-fA-F0-9]{40}$/.test(account)) return { ok: false, why: 'That is not a Robinhood Chain wallet address.' }
+    if (secret) return { ok: false, why: 'A Robinhood Chain wallet connection does not take a private key.' }
+    return { ok: true, why: 'Robinhood Chain wallet format is fine. The wallet itself signs; ZAKA never holds the key.' }
   }
   if (needsServer(platform) && server.length < 3) return { ok: false, why: 'Enter the broker server name. Presets are listed for this broker.' }
   if ((draft.kind === 'mt4' || draft.kind === 'mt5') && server.length < 3) return { ok: false, why: 'A generic MT4/MT5 broker needs its own server name.' }
@@ -202,7 +202,7 @@ export function routeDecision(conn: BrokerConnection, want: BrokerEnv, proofOk: 
   if (!proofOk) return { ok: false, why: 'Live order routing is locked until the proof gate passes.' }
   if (conn.env !== 'live') return { ok: false, why: 'This connection is still on Demo / Practice.' }
   if (!conn.liveRouting) return { ok: false, why: 'Live routing is off for this connection.' }
-  return { ok: true, why: 'Proof passed. Live routing is enabled for this connection. SOLSENSE still does not hold the keys.' }
+  return { ok: true, why: 'Proof passed. Live routing is enabled for this connection. ZAKA still does not hold the keys.' }
 }
 
 export function saveConnection(state: BrokerState, draft: BrokerDraft, test: BrokerConnection['lastTest'] = null): { state: BrokerState; connection: BrokerConnection | null; why: string } {

@@ -1,7 +1,7 @@
 /** Strategy desk. Each agent fires only in a compatible regime, with an invalidation. */
 import { atr, bollinger, donchian, sessionRange, vwap } from './indicators'
 import { efficiency, rng } from './math'
-import type { Quote, Regime, Signal, StrategyId } from './types'
+import { thinMarket, type Quote, type Regime, type Signal, type StrategyId } from './types'
 
 export const FIT: Record<StrategyId, Regime[]> = {
   breakout: ['TRENDING'],
@@ -31,7 +31,7 @@ export function propose(id: StrategyId, q: Quote, regime: Regime, seed: number):
 }
 
 function sessionBreak(q: Quote): Signal | null {
-  if (q.market === 'meme') return null
+  if (thinMarket(q.market)) return null
   if (q.session !== 'london' && q.session !== 'overlap' && q.session !== 'newyork') return null
   if (q.spreadBps > (q.market === 'forex' ? 8 : 12)) return null
   const range = sessionRange(q.bars, 24)
@@ -52,7 +52,7 @@ function sessionBreak(q: Quote): Signal | null {
 }
 
 function meanRevert(q: Quote): Signal | null {
-  if (q.market === 'meme') return null
+  if (thinMarket(q.market)) return null
   if (q.market === 'forex' && q.session !== 'asia' && q.session !== 'london') return null
   const closes = q.bars.map(b => b.c)
   if (closes.length < 20) return null
@@ -72,7 +72,7 @@ function meanRevert(q: Quote): Signal | null {
 }
 
 function microPullback(q: Quote): Signal | null {
-  if (q.market !== 'meme') return null
+  if (!thinMarket(q.market)) return null
   const buys = q.buys5 ?? q.buys, sells = q.sells5 ?? q.sells
   const n = buys + sells
   if (n < 8 || buys < sells * 1.25) return null
@@ -93,7 +93,7 @@ function microPullback(q: Quote): Signal | null {
 }
 
 function trendFollow(q: Quote): Signal | null {
-  if (q.market === 'meme') return null
+  if (thinMarket(q.market)) return null
   const closes = q.bars.map(b => b.c)
   const er = efficiency(closes.slice(-30))
   if (er < 0.35) return null

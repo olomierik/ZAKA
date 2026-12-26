@@ -1,48 +1,33 @@
 /** Browser live feeds for the multi-market desk. Falls back to replay when an upstream is down. */
 import { PASSING } from '../../core/adapters'
 import {
-  applyTick, coinbaseBars, coinbaseFx, coinbaseTicker, dexPairs, factsSafety, frankfurterFx, goldSpot,
-  jupiterSafety, krakenBars, krakenTicker, memeQuote, quoteFromBars, yahooBars,
+  applyTick, coinbaseBars, coinbaseFx, coinbaseTicker, dexPairs, frankfurterFx, geckoPairs, goldSpot,
+  isStockSymbol, krakenBars, krakenTicker, launchQuote, pairSafety, quoteFromBars, yahooBars,
 } from '../../core/feeds'
-import type { Bar, FeedStatus, MarketKind, Quote, Safety } from '../../core/types'
-import type { LaunchRow } from '../../../convex/lib/launch'
-import type { Facts } from '../../../convex/lib/standard'
+import type { Bar, FeedStatus, MarketKind, Quote } from '../../core/types'
+import type { DexPair } from '../../core/feeds'
 
 const MAJORS = [
   { symbol: 'BTC/USD', coinbase: 'BTC-USD', kraken: 'XXBTZUSD' },
   { symbol: 'ETH/USD', coinbase: 'ETH-USD', kraken: 'XETHZUSD' },
-  { symbol: 'SOL/USD', coinbase: 'SOL-USD', kraken: 'SOLUSD' },
 ] as const
 
 const FX = ['EUR/USD', 'GBP/USD', 'USD/JPY', 'XAU/USD'] as const
+const STOCKS = ['NVDA', 'TSLA', 'AAPL', 'SPY', 'MSFT', 'AMZN', 'META', 'QQQ'] as const
 
 export type DeskLive = {
   quotes: Quote[]
   feeds: Record<MarketKind, FeedStatus>
 }
 
-type Hist = Map<string, Bar[]>
+export type ScreenRow = DexPair & { feed: 'live' | 'replay' }
 
-const jupCache = new Map<string, { at: number; raw: unknown }>()
-let jupQuietUntil = 0
+type Hist = Map<string, Bar[]>
 
 async function getJson(url: string, ms = 6_000): Promise<unknown> {
   const res = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(ms) })
-  if (res.status === 429) {
-    if (url.includes('jup.ag')) jupQuietUntil = Date.now() + 30_000
-    throw new Error('429')
-  }
   if (!res.ok) throw new Error(`${res.status}`)
   return await res.json()
-}
-
-async function jupiterToken(mint: string): Promise<unknown> {
-  const hit = jupCache.get(mint)
-  if (hit && Date.now() - hit.at < 60_000) return hit.raw
-  if (Date.now() < jupQuietUntil) return hit?.raw ?? null
-  const raw = await getJson(`https://lite-api.jup.ag/tokens/v2/search?query=${mint}`)
-  jupCache.set(mint, { at: Date.now(), raw })
-  return raw
 }
 
 async function first<T>(tries: (() => Promise<T | null>)[]): Promise<T | null> {
@@ -113,42 +98,87 @@ export async function loadForex(hist: Hist, now = Date.now()): Promise<{ quotes:
   return { quotes, status: { mode: 'live', source: mids?.source ?? 'gold-api', at: now } }
 }
 
-export async function loadMemes(
-  hist: Hist,
-  launches: LaunchRow[] | undefined,
-  checks: Record<string, Facts | null | undefined>,
-  now = Date.now(),
-): Promise<{ quotes: Quote[]; status: FeedStatus; mints: string[] }> {
-  const graduated = (launches ?? []).filter(r => r.stage === 'graduated' && (r.launchpad === 'Pump.fun' || r.dex === 'pumpswap')).slice(0, 6)
-  let pairs = graduated.map(r => ({
-    mint: r.mint, symbol: r.symbol, dex: r.dex || 'pumpswap', price: r.price, liquidity: r.liquidity, volume: r.volume.h1,
-    buys: r.buys.h1, sells: r.sells.h1, buys5: r.buys.m5, sells5: r.sells.m5, buyers5: r.buys.m5,
-    change5: r.change.m5, change60: r.change.h1, ageMin: r.createdAt ? Math.max(0, (now - r.createdAt) / 60_000) : 600,
-  }))
-  let source = pairs.length ? 'Convex launches' : ''
-  if (pairs.length < 2) {
-    try {
-      const found = dexPairs(await getJson('https://api.dexscreener.com/latest/dex/search?q=pumpswap')).filter(p => p.dex === 'pumpswap' || p.mint.endsWith('pump')).slice(0, 6)
-      if (found.length) { pairs = found; source = 'DexScreener' }
-    } catch { /* replay below */ }
-  }
-  if (!pairs.length) return { quotes: [], status: { mode: 'replay', source: 'replay', at: now, why: 'No graduated Solana coins arrived.' }, mints: [] }
+export async function loadStocks(hist: Hist, now = Date.now()): Promise<{ quotes: Quote[]; status: FeedStatus }> {
   const quotes: Quote[] = []
-  let jupLeft = 2
-  for (const pair of pairs) {
-    let safety: Safety | undefined = factsSafety(checks[pair.mint])
-    if (!safety && jupLeft > 0) {
-      jupLeft--
-      try { safety = jupiterSafety(await jupiterToken(pair.mint)) } catch { /* Guard fails closed */ }
-    }
+  let source = ''
+  for (const symbol of STOCKS) {
+    const pulled = await first([
+      async () => {
+        const y = yahooBars(await getJson(`/desk/fx?pair=${symbol}`))
+        return y ? { ...y, source: 'Yahoo' } : null
+      },
+      async () => {
+        const pairs = dexPairs(await getJson(`https://api.dexscreener.com/latest/dex/search?q=${symbol}`), 'robinhood').filter(p => p.symbol.toUpperCase() === symbol)
+        const best = pairs.sort((a, b) => b.liquidity - a.liquidity)[0]
+        return best ? { price: best.price, bars: [] as Bar[], source: 'DexScreener stock' } : null
+      },
+    ])
+    if (!pulled) continue
+    source = pulled.source
+    let bars = pulled.bars.length ? pulled.bars.slice(-120) : (hist.get(symbol) ?? [])
+    bars = applyTick(bars, pulled.price, now, 1)
+    hist.set(symbol, bars)
+    quotes.push(quoteFromBars('stock', symbol, bars, { feed: 'live', source: pulled.source, liquidity: 6_000_000, spreadBps: 6, buys: 18, sells: 16 }))
+  }
+  if (!quotes.length) return { quotes: [], status: { mode: 'replay', source: 'replay', at: now, why: 'Stock quotes did not answer.' } }
+  return { quotes, status: { mode: 'live', source, at: now } }
+}
+
+function pickLaunch(pairs: DexPair[]) {
+  const seen = new Set<string>()
+  return pairs
+    .filter(p => p.chain === 'robinhood' || p.mint.startsWith('0x'))
+    .filter(p => !isStockSymbol(p.symbol))
+    .sort((a, b) => b.volume - a.volume || b.liquidity - a.liquidity)
+    .filter(p => { const k = p.mint.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true })
+    .slice(0, 8)
+}
+
+export async function loadLaunchpads(hist: Hist, now = Date.now()): Promise<{ quotes: Quote[]; status: FeedStatus; rows: ScreenRow[] }> {
+  const found = await first([
+    async () => {
+      const [hood, pons, flap] = await Promise.all([
+        getJson('https://api.dexscreener.com/latest/dex/search?q=robinhood').catch(() => null),
+        getJson('https://api.dexscreener.com/latest/dex/search?q=pons').catch(() => null),
+        getJson('https://api.dexscreener.com/latest/dex/search?q=flap').catch(() => null),
+      ])
+      const rows = [...dexPairs(hood, 'robinhood'), ...dexPairs(pons, 'robinhood'), ...dexPairs(flap, 'robinhood')]
+      return rows.length ? { rows, source: 'DexScreener' } : null
+    },
+    async () => {
+      const rows = geckoPairs(await getJson('https://api.geckoterminal.com/api/v2/networks/robinhood/trending_pools?page=1'))
+      return rows.length ? { rows, source: 'GeckoTerminal' } : null
+    },
+    async () => {
+      const rows = geckoPairs(await getJson('https://api.geckoterminal.com/api/v2/networks/robinhood/pools?page=1'))
+      return rows.length ? { rows, source: 'GeckoTerminal' } : null
+    },
+  ])
+  if (!found) return { quotes: [], status: { mode: 'replay', source: 'replay', at: now, why: 'Robinhood Chain pairs did not answer.' }, rows: [] }
+  const picked = pickLaunch(found.rows)
+  const quotes: Quote[] = []
+  for (const pair of picked) {
     let bars = hist.get(pair.mint) ?? []
     bars = applyTick(bars, pair.price, now, pair.volume)
     hist.set(pair.mint, bars)
-    quotes.push(memeQuote(pair, bars, safety, 'live', source))
+    quotes.push(launchQuote(pair, bars, pairSafety(pair), 'live', found.source))
   }
-  return { quotes, status: { mode: 'live', source, at: now }, mints: pairs.map(p => p.mint) }
+  const stockRows = found.rows.filter(p => isStockSymbol(p.symbol)).map(p => ({ ...p, feed: 'live' as const }))
+  return {
+    quotes,
+    status: quotes.length ? { mode: 'live', source: found.source, at: now } : { mode: 'replay', source: 'replay', at: now, why: 'No Robinhood Chain launchpad coin arrived.' },
+    rows: [...picked, ...stockRows].map(p => ({ ...p, feed: 'live' as const })),
+  }
 }
 
 export function replaySlice(all: Quote[], kind: MarketKind): Quote[] {
-  return all.filter(q => q.market === kind).map(q => ({ ...q, feed: 'replay', source: 'replay', safety: q.market === 'meme' ? (q.safety ?? PASSING) : q.safety }))
+  return all.filter(q => q.market === kind).map(q => ({ ...q, feed: 'replay', source: 'replay', safety: q.market === 'launchpad' ? (q.safety ?? PASSING) : q.safety }))
+}
+
+export function replayScreen(): ScreenRow[] {
+  return [
+    { mint: '0xponsreplay000000000000000000000000000001', symbol: 'PONS', dex: 'pons', chain: 'robinhood', launchpad: 'PONS', price: 0.024, liquidity: 180_000, volume: 42_000, buys: 40, sells: 18, buys5: 12, sells5: 4, buyers5: 9, change5: 1.2, change60: 6.4, ageMin: 180, stage: 'bonding', explorer: '', feed: 'replay' },
+    { mint: '0xflapreplay000000000000000000000000000002', symbol: 'FLAP', dex: 'flap', chain: 'robinhood', launchpad: 'Flap', price: 0.011, liquidity: 96_000, volume: 21_000, buys: 22, sells: 11, buys5: 8, sells5: 3, buyers5: 6, change5: -0.4, change60: 2.1, ageMin: 420, stage: 'graduated', explorer: '', feed: 'replay' },
+    { mint: '0xnvda000000000000000000000000000000000003', symbol: 'NVDA', dex: 'uniswap', chain: 'robinhood', launchpad: 'Uniswap v4', price: 140, liquidity: 2_400_000, volume: 800_000, buys: 90, sells: 70, buys5: 10, sells5: 8, buyers5: 8, change5: 0.2, change60: 1.1, ageMin: 8_000, stage: 'pool', explorer: '', feed: 'replay' },
+  ]
 }

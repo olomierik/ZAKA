@@ -15,7 +15,7 @@ const SHEETS = [
   ['Eq2 Allocator', '#eq2'],
 ] as const
 
-export function WorkbookChrome({ official }: { official?: string | null }) {
+export function WorkbookChrome({ official: _official }: { official?: string | null }) {
   const { pathname } = useLocation()
   const [hud, setHud] = useState(getDeskHud)
   useEffect(() => subscribeDeskHud(() => setHud({ ...getDeskHud() })), [])
@@ -45,8 +45,6 @@ export function WorkbookChrome({ official }: { official?: string | null }) {
           <Link to="/launchpads">Launchpads</Link>
           <Link to="/check">Check</Link>
           <Link to="/portfolio">Wallet</Link>
-          <Link to="/claim">SOL Finder</Link>
-          {official && <Link to={`/token/${official}`}>SENSE</Link>}
         </span>
       </nav>
       <div className="wb-fx">
