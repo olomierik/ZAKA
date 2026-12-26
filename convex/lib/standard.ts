@@ -165,8 +165,8 @@ export const RULES: Rule[] = [
     id: 'grab', area: 'launch', asks: 'Its creator took little of it at launch.', warns: `they took over ${L.grab[0]}% in the first block`, fails: `over ${L.grab[1]}%`,
     judge: f => {
       if (!f.launch || f.launch.creatorShare < 0.05) return null
-      const now = f.launch.creatorNow ?? f.holders?.creator ?? null, sold = now !== null && now < f.launch.creatorShare / 4
-      return { state: over(f.launch.creatorShare, L.grab[0], L.grab[1]), text: `Its creator took ${pc(f.launch.creatorShare)} of all coins at launch${f.launch.creatorShare > 1 && sold ? `, and has sold ${now < 0.05 ? 'all' : 'most'} of them` : ''}` }
+      const now = f.launch.creatorNow ?? f.holders?.creator ?? null, gone = now !== null && now < f.launch.creatorShare / 4
+      return { state: over(f.launch.creatorShare, L.grab[0], L.grab[1]), text: `Its creator took ${pc(f.launch.creatorShare)} of all coins at launch${f.launch.creatorShare > 1 && gone ? `, and has ${now < 0.05 ? 'none' : 'few'} of them left` : ''}` }
     },
   },
   {
@@ -179,7 +179,7 @@ export const RULES: Rule[] = [
     id: 'filled', area: 'launch', asks: 'Many people bought it before it graduated.', fails: `${L.fewBuyers} wallets or fewer did`, warns: `it took under a minute`,
     judge: f => {
       if (!f.launch || f.launch.seconds === null) return null
-      if (f.launch.buyers !== null && f.launch.buyers <= L.fewBuyers) return { state: 'bad', text: `Only ${many(f.launch.buyers, 'wallet')} bought it to graduation` }
+      if (f.launch.buyers !== null && f.launch.buyers <= L.fewBuyers) return { state: 'bad', text: f.launch.buyers ? `Only ${many(f.launch.buyers, 'wallet')} bought it before it graduated` : 'Nobody but its creator bought it before it graduated' }
       return f.launch.seconds < L.quick ? { state: 'warn', text: `It graduated in ${many(Math.max(1, Math.round(f.launch.seconds)), 'second')}` } : { state: 'ok', text: `It took ${f.launch.seconds < 5400 ? many(Math.round(f.launch.seconds / 60), 'minute') : many(Math.round(f.launch.seconds / 3600), 'hour')} to graduate` }
     },
   },

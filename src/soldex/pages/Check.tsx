@@ -181,7 +181,7 @@ function Report({ f, at, now, reading, late, again }: { f: Facts; at: number; no
         <Address value={f.address} />
         <dl className="facts">
           <div><dt>Chain</dt><dd>{CHAIN_NAMES[f.chain]}</dd></div>
-          {(f.launchpad || f.dex) && <div><dt>{f.launchpad ? 'Launched on' : 'Trades on'}</dt><dd>{f.launchpad || dexName(f.dex)}</dd></div>}
+          {(f.launchpad || f.dex) && <div><dt>{f.launchpad ? 'Launchpad' : 'Trades on'}</dt><dd>{f.launchpad || dexName(f.dex)}</dd></div>}
           <div><dt>Price</dt><dd>{price(f.price)}</dd></div>
           <div><dt>Market cap</dt><dd>{usd(f.marketCap)}</dd></div>
           <div><dt>In its pool</dt><dd>{f.liquidity === null ? 'Not known' : usd(f.liquidity)}</dd></div>

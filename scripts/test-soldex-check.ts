@@ -49,7 +49,9 @@ ok(judge(good({ sale: null })).verdict === 'open' && judge(good({ holders: null 
 ok(judge(good({ launch: null })).verdict === 'open' && judge(good({ launch: null, createdAt: 0 })).verdict === 'open' && judge(good({ launch: null, createdAt: NOW - 31 * DAY })).verdict === 'meets', 'nor can a new coin whose launch we couldn’t read; an old one can')
 ok(judge(good({ sale: null, liquidity: 5_000 })).verdict === 'warns' && judge(good({ sale: null, liquidity: 0 })).verdict === 'fails', 'the worst thing found decides')
 ok(MUST.every(id => RULES.some(r => r.id === id)) && RULES.every(r => r.asks && (r.warns || r.fails)), 'every rule says what it asks and when it’s broken')
-ok(/took 78% of all coins at launch, and has sold all of them/.test(judge(good(born({ creatorShare: 77.8, creatorNow: 0 }))).checks.find(c => c.id === 'grab')!.text), 'a creator who grabbed it and sold is named')
+const words = (id: string, more: Partial<Facts>) => judge(good(more)).checks.find(c => c.id === id)!.text
+ok(/took 78% of all coins at launch, and has none of them left/.test(words('grab', born({ creatorShare: 77.8, creatorNow: 0 }))) && /few of them left/.test(words('grab', born({ creatorShare: 80, creatorNow: 1.9 }))) && !/left/.test(words('grab', born({ creatorShare: 80, creatorNow: 79 }))), 'a creator who grabbed it and no longer has it is named, without saying they sold: coins can be moved')
+ok(/^Nobody but its creator/.test(words('filled', born({ buyers: 0, seconds: 1 }))) && /^Only 1 wallet bought/.test(words('filled', born({ buyers: 1, seconds: 1 }))), 'a launch nobody else joined says so')
 ok(!/\bsafe\b/i.test(RULES.map(r => [r.asks, r.warns, r.fails].join(' ')).join(' ')), 'no rule calls a coin safe')
 
 // ── What was pasted, and the market lists ────────────────────────────
