@@ -32,8 +32,8 @@ export async function getJson(url: string, extra: Record<string, string> = {}): 
   return await res.json()
 }
 
-export async function getGecko(path: string): Promise<unknown> {
-  const res = await gecko.fetch(`/networks/solana${path}`, { signal: AbortSignal.timeout(12_000) })
+export async function getGecko(path: string, network = 'solana'): Promise<unknown> {
+  const res = await gecko.fetch(`/networks/${network}${path}`, { signal: AbortSignal.timeout(12_000) })
   if (!res.ok) throw new Error(`GeckoTerminal answered ${res.status}`)
   return await res.json()
 }

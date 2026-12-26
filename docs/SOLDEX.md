@@ -314,6 +314,30 @@ languages. Their code is still in the repository (`src/arcdex`, `engine`, `api`)
 - **Tests:** `scripts/test-soldex-stats.ts`, part of `bun run test:soldex`.
 - The privacy page describes this. Change them together.
 
+## The coin checker (/check)
+
+Free: anyone pastes a coin from Solana, Ethereum, Base, BNB Chain, Arbitrum or Robinhood Chain and gets a report. It's the first step of SENSE Certified (a $10 certificate, not built yet).
+
+- **The standard: `convex/lib/standard.ts`.** Every rule, its lines (`LINES`), its published words and how it's judged, in one list. The report, `/check/standard` and the tests all read it. Change a number or a rule: raise `VERSION`, so the record of the old one stays apart, and change the date on the page.
+  - Verdicts: any broken rule = "Doesn't meet our standard"; any warning = "Has warning signs"; one of `MUST` without an answer, or the launch of a coin under 30 days old, = "Not enough to judge"; else "Meets our standard". Never the word "safe".
+- **Solana: `checkSol.ts`.**
+  - The mint's powers; the biggest wallets (people are told from pools and programs by the ed25519 curve).
+  - The launch: back through the curve's or first pool's history to the transaction that first filled it. Who bought in that block, what the creator took (inside the launch transaction too), and which early wallets one hidden wallet paid for. Busy payers (1,000 transactions in 3 days) are exchanges and link nobody.
+  - Three recent buyers' sales: Jupiter builds each, `simulateTransaction` runs it, nobody signs.
+  - Older than 12,000 transactions on its curve, or part of the first block missing: "couldn't read back to its launch".
+- **Ethereum-type chains: `checkEvm.ts`.**
+  - The contract's code (`engine/src/intel/bytecode.ts`), its owner, upgrade slots.
+  - Up to 5 holders each sell half of what they have, in one `eth_simulateV1`: through the chain's main v2 exchange when the pool is one of its, else an approval and the move into the pool as Permit2 makes it.
+  - Trades from transfer logs, contracts (bots) left out; GeckoTerminal's list when there are under 40.
+  - Young coins' holders are counted from every transfer, and only believed when they add up to the supply. Older ones' come from GoPlus, as do some locks.
+  - The time a block takes is measured on every check: Base's had changed.
+  - Not read here: linked wallets, and on BNB Chain the launch of a coin older than about 35 minutes: no free node there gives older transfers. Young BNB coins therefore mostly end at "Not enough to judge" at best.
+- **Other checkers** (GoPlus, honeypot.is) are shown as opinions. GoPlus saying "can't be sold" counts only when our own test couldn't run. honeypot.is never counts: on 26 December 2026 it called KEYCAT, AIOT and others traps while thousands of people sold them.
+- **`convex/check.ts`:** `find`, `start` (20 a minute for everyone; a report under 3 minutes old is reused), `run` (70 seconds at most), `report`. Solana checks use `HELIUS_API_KEY` for at most 150 checks a day, about 30 calls each, then public nodes, which are slow and refuse a lot. The test copy has no key, so launches often aren't read there.
+- **The record:** a coin's first check under each version goes in `checkRecords` with its price after 1, 6 and 24 hours (`follow`, every 10 minutes); `checkTotals` adds them up, and the page shows a verdict's results from 30 coins on. "Crashed" is 80% down in a day, or a pool emptied.
+- **Checking coins by ourselves** (`sample`, every 30 minutes: one new Solana graduate, one new coin from another chain) builds the record without waiting for visitors. Off until `npx convex run check:setSampling '{"on":true}' --prod`.
+- **Tests:** `bun scripts/test-soldex-check.ts` (nothing is asked of any network; two coins recorded by `scripts/capture-soldex-check.ts`). 16 planted bugs were all caught.
+
 ## Trading agents (/agents)
 
 Five agents work a shared line once a minute (`convex/crons.ts` → `agents.run`): Scout (Jupiter's busiest graduated pump.fun

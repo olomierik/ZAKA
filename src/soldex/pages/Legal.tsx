@@ -41,6 +41,9 @@ export function Privacy() {
       <p>When you press Claim, we also add one to a daily count of how claims went, such as “claimed” or “turned down”, and in which wallet app. That count isn’t linked to your browser’s number or your wallet.</p>
       <p>The totals are on our <Link to="/analytics">analytics page</Link>, along with claims made through SOL Finder, which we read from Solana’s public record and keep a copy of, including the wallet that claimed and the wallet whose share link it used. You won’t be counted if your browser sends “Do Not Track” or a Global Privacy Control signal.</p>
 
+      <h2>Checking a coin</h2>
+      <p>When you check a coin, what you typed goes to our server, which asks blockchain nodes and coin lists about the coin. We keep the coin’s report and what its price did afterwards. We don’t keep who asked. The wallets in a report are ones already public on that blockchain.</p>
+
       <h2>Quantum-safe keys</h2>
       <p>Your browser makes the key and its backup, and neither is sent to us. Linking a key puts a code computed from it on Solana, next to your wallet’s address, publicly and for good. We keep a copy of that public record so links can be looked up. Messages you sign or check are handled in your browser; to check one, we look up the wallet it names.</p>
 
@@ -65,6 +68,7 @@ export function Privacy() {
         <li><b>Helius</b> looks up what a wallet holds, for your portfolio and SOL Finder. It gets the wallet address from our server, not from you.</li>
         <li><b>DexScreener</b> gives a coin’s price when you open its page.</li>
         <li><b>GeckoTerminal</b> gives charts and trades when our server can’t, or is slow to.</li>
+        <li><b>GoPlus</b> and <b>honeypot.is</b> are asked about a coin when it’s checked. Our server asks them, so they see the coin and not you.</li>
         <li><b>Image hosts</b> chosen by each coin’s creator supply the coin’s picture.</li>
       </ul>
       <p>These companies follow their own privacy policies and may handle data in other countries, including the United States.</p>

@@ -10,6 +10,7 @@
 
 import type * as agents from "../agents.js";
 import type * as bridge from "../bridge.js";
+import type * as check from "../check.js";
 import type * as connector from "../connector.js";
 import type * as copies from "../copies.js";
 import type * as crons from "../crons.js";
@@ -19,6 +20,9 @@ import type * as lib_agents from "../lib/agents.js";
 import type * as lib_agentsFeed from "../lib/agentsFeed.js";
 import type * as lib_agentsReport from "../lib/agentsReport.js";
 import type * as lib_agentsSettings from "../lib/agentsSettings.js";
+import type * as lib_checkEvm from "../lib/checkEvm.js";
+import type * as lib_checkMarket from "../lib/checkMarket.js";
+import type * as lib_checkSol from "../lib/checkSol.js";
 import type * as lib_claim from "../lib/claim.js";
 import type * as lib_connector from "../lib/connector.js";
 import type * as lib_launch from "../lib/launch.js";
@@ -26,6 +30,7 @@ import type * as lib_live from "../lib/live.js";
 import type * as lib_market from "../lib/market.js";
 import type * as lib_mcp from "../lib/mcp.js";
 import type * as lib_quantum from "../lib/quantum.js";
+import type * as lib_standard from "../lib/standard.js";
 import type * as lib_stats from "../lib/stats.js";
 import type * as lib_tournament from "../lib/tournament.js";
 import type * as live from "../live.js";
@@ -47,6 +52,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   agents: typeof agents;
   bridge: typeof bridge;
+  check: typeof check;
   connector: typeof connector;
   copies: typeof copies;
   crons: typeof crons;
@@ -56,6 +62,9 @@ declare const fullApi: ApiFromModules<{
   "lib/agentsFeed": typeof lib_agentsFeed;
   "lib/agentsReport": typeof lib_agentsReport;
   "lib/agentsSettings": typeof lib_agentsSettings;
+  "lib/checkEvm": typeof lib_checkEvm;
+  "lib/checkMarket": typeof lib_checkMarket;
+  "lib/checkSol": typeof lib_checkSol;
   "lib/claim": typeof lib_claim;
   "lib/connector": typeof lib_connector;
   "lib/launch": typeof lib_launch;
@@ -63,6 +72,7 @@ declare const fullApi: ApiFromModules<{
   "lib/market": typeof lib_market;
   "lib/mcp": typeof lib_mcp;
   "lib/quantum": typeof lib_quantum;
+  "lib/standard": typeof lib_standard;
   "lib/stats": typeof lib_stats;
   "lib/tournament": typeof lib_tournament;
   live: typeof live;

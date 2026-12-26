@@ -32,6 +32,9 @@ const Bridge = lazy(() => import('./pages/Bridge').then(m => ({ default: m.Bridg
 const Agents = lazy(() => import('./pages/Agents').then(m => ({ default: m.Agents })))
 const Tournament = lazy(() => import('./pages/Tournament').then(m => ({ default: m.Tournament })))
 const Connect = lazy(() => import('./pages/Connect').then(m => ({ default: m.Connect })))
+const Check = lazy(() => import('./pages/Check').then(m => ({ default: m.Check })))
+const CheckReport = lazy(() => import('./pages/Check').then(m => ({ default: m.CheckReport })))
+const Standard = lazy(() => import('./pages/Check').then(m => ({ default: m.Standard })))
 const Agent = lazy(() => import('./pages/Agent').then(m => ({ default: m.Agent })))
 const TokenWait = () => <main className="coin coin-wait" role="status" aria-label="Loading coin"><span /><span /></main>
 
@@ -62,10 +65,11 @@ function Shell() {
         <nav aria-label="Main">
           <NavLink to="/screener">Screener</NavLink>
           <NavLink to="/launchpads">Launchpads</NavLink>
+          <NavLink to="/check"><span className="nav-wide">Coin </span>Check</NavLink>
           <NavLink to="/portfolio" className={inWallet(pathname) ? 'active' : ''}>Wallet</NavLink>
           <NavLink to="/watchlist">Watchlist</NavLink>
           <NavLink to="/agents">Agents</NavLink>
-          <NavLink to="/claim">SOL Finder</NavLink>
+          <NavLink to="/claim"><span className="nav-most">SOL </span>Finder</NavLink>
           {official && <Link className="nav-token" to={`/token/${official}`}>SENSE</Link>}
         </nav>
         {pathname !== '/' && <Search />}
@@ -91,6 +95,9 @@ function Shell() {
         <Route path="/agents/tournament" element={<Suspense fallback={<TokenWait />}><Tournament /></Suspense>} />
         <Route path="/agents/connect" element={<Suspense fallback={<TokenWait />}><Connect /></Suspense>} />
         <Route path="/agents/:id" element={<Suspense fallback={<TokenWait />}><Agent /></Suspense>} />
+        <Route path="/check" element={<Suspense fallback={<TokenWait />}><Check /></Suspense>} />
+        <Route path="/check/standard" element={<Suspense fallback={<TokenWait />}><Standard /></Suspense>} />
+        <Route path="/check/:chain/:address" element={<Suspense fallback={<TokenWait />}><CheckReport /></Suspense>} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="*" element={<main className="empty"><h1>There’s no page here</h1><Link className="btn primary" to="/screener">Open the screener</Link></main>} />

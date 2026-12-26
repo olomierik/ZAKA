@@ -4,6 +4,7 @@ import { Check, TriangleAlert } from 'lucide-react'
 import { readCurves } from '../../../api/_solCore'
 import type { Detail } from '../../../convex/lib/market'
 import { curveName } from '../../../convex/lib/launch'
+import { Link } from 'react-router-dom'
 import type { Mint } from '../lib/chain'
 import { compact } from '../lib/format'
 import { usePoll } from '../lib/hooks'
@@ -50,6 +51,7 @@ export function Safety({ t, mint, mintError }: { t: Detail; mint: Mint | undefin
       {checks.length > 0 && <ul className="checks">{checks.map(c => <li key={c.text} className={c.ok ? '' : 'bad'}>{c.ok ? <Check size={15} className="up" aria-label="Passed" /> : <TriangleAlert size={15} aria-label="Warning" />}{c.text}</li>)}</ul>}
       {!checks.length && <p className="fine">{mintError && audit.error ? 'The checks didn’t load, so treat this coin as unchecked.' : 'Checking this coin…'}</p>}
       {!!audit.data?.holders && <dl className="facts"><div><dt>Holders</dt><dd>{compact(audit.data.holders)}</dd></div></dl>}
+      <Link className="btn small wide" to={`/check/solana/${t.mint}`}>Run the full coin check</Link>
       <p className="fine">Passing these checks doesn’t make a coin safe. Its price can still go to zero.</p>
     </section>
   )

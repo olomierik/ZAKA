@@ -60,6 +60,14 @@ export function Landing() {
 
       <section className="finder-call">
         <div>
+          <h2>Check a coin before you buy it</h2>
+          <p>Paste a coin from Solana, Ethereum, Base, BNB Chain, Arbitrum or Robinhood Chain. We try real holders’ sales on a copy of the chain, see who can change the rules, and go back to the launch to see who grabbed it first. It’s free, and every rule we use is <Link className="link" to="/check/standard">published</Link>.</p>
+        </div>
+        <Link className="btn primary" to="/check">Check a coin <ArrowRight size={16} /></Link>
+      </section>
+
+      <section className="finder-call">
+        <div>
           <h2>There may be SOL stuck in your wallet</h2>
           <p>Every coin you’ve bought left a small deposit behind, and Solana now asks for less than it used to. SOL Finder shows what you can claim back, on any wallet, without connecting it.</p>
           <p>Checking is free. If you claim, the fee is {FEE_PERCENT}%. <Link className="link" to="/claim#share">Share your link</Link> and half of that fee is yours on every claim it brings. {BUYBACK_PERCENT}% of what SOLSENSE keeps goes to buying SENSE and burning it.</p>

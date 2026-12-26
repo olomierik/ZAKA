@@ -67,6 +67,20 @@ export default defineSchema({
     .index('by_user', ['userId'])
     .index('by_user_mint', ['userId', 'mint']),
   settings: defineTable({ key: v.string(), value: v.string() }).index('by_key', ['key']),
+  // The coin checker (check.ts): each coin's newest report. `facts` is lib/standard.ts's Facts, as JSON.
+  checks: defineTable({
+    chain: v.string(), address: v.string(), state: v.union(v.literal('reading'), v.literal('done'), v.literal('none'), v.literal('failed')),
+    step: v.string(), at: v.number(), doneAt: v.optional(v.number()), facts: v.optional(v.string()), verdict: v.optional(v.string()), version: v.optional(v.number()),
+    name: v.optional(v.string()), symbol: v.optional(v.string()), icon: v.optional(v.string()), marketCap: v.optional(v.number()),
+  }).index('by_coin', ['chain', 'address']).index('by_state_done', ['state', 'doneAt']),
+  // What became of every coin, from its first check under each version of the standard. Kept for good: it's how we know
+  // whether the standard works. `after`: percent since the check, by hours; `pool`: dollars left in its pool, when known.
+  checkRecords: defineTable({
+    chain: v.string(), address: v.string(), symbol: v.string(), version: v.number(), verdict: v.string(), bad: v.array(v.string()), warn: v.array(v.string()), facts: v.string(),
+    at: v.number(), age: v.number(), price: v.number(), marketCap: v.number(), liquidity: v.optional(v.number()), auto: v.boolean(),
+    next: v.optional(v.number()), after: v.array(v.object({ hours: v.number(), percent: v.number(), pool: v.optional(v.number()) })),
+  }).index('by_coin', ['chain', 'address', 'version']).index('by_next', ['next']).index('by_at', ['at']),
+  checkTotals: defineTable({ version: v.number(), verdict: v.string(), coins: v.number(), measured: v.number(), crashed: v.number(), up: v.number() }).index('by_version', ['version', 'verdict']),
   // The analytics page (stats.ts). A visitor is a random number from one browser, with the last day it came.
   visitors: defineTable({ key: v.string(), day: v.string(), checked: v.boolean(), pressed: v.boolean() }).index('by_key', ['key']),
   days: defineTable({ day: v.string(), visitors: v.number(), claims: v.number(), lamports: v.number() }).index('by_day', ['day']),
