@@ -1,19 +1,17 @@
 import { useQuery } from 'convex/react'
 import { Component, lazy, StrictMode, Suspense, useEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom'
 import { X_HANDLE, X_URL } from './lib/social'
 import { api } from '../../convex/_generated/api'
-import { Mark } from './components/Bits'
-import { Search } from './components/Search'
-import { AccountButton, AccountWindow, SignInWindow } from './components/Wallet'
+import { AccountWindow, SignInWindow } from './components/Wallet'
+import { WorkbookChrome } from './components/WorkbookChrome'
 import { setAccount } from './lib/account'
 import { firstData } from './lib/hooks'
 import { Session } from './lib/session'
 import { useVisit } from './lib/visit'
 import { inWallet, WalletTabs } from './components/WalletTabs'
 import { Launchpads } from './pages/Launchpads'
-import { Landing } from './pages/Landing'
 import { Privacy, Terms } from './pages/Legal'
 import { Screener, Watchlist } from './pages/Screener'
 import './soldex.css'
@@ -38,6 +36,7 @@ const Check = lazy(() => import('./pages/Check').then(m => ({ default: m.Check }
 const CheckReport = lazy(() => import('./pages/Check').then(m => ({ default: m.CheckReport })))
 const Standard = lazy(() => import('./pages/Check').then(m => ({ default: m.Standard })))
 const Agent = lazy(() => import('./pages/Agent').then(m => ({ default: m.Agent })))
+const Brokers = lazy(() => import('./pages/Brokers').then(m => ({ default: m.Brokers })))
 const TokenWait = () => <main className="coin coin-wait" role="status" aria-label="Loading coin"><span /><span /></main>
 
 // Privy (sign-in and wallets) is the largest download, so it starts once the page has its first prices. If it can't load,
@@ -62,25 +61,10 @@ function Shell() {
   }, [pathname, hash])
   return (
     <>
-      <header className="nav">
-        <Link to="/" className="brand" aria-label="SOLSENSE home"><Mark /><span>SOLSENSE</span></Link>
-        <nav aria-label="Main">
-          <NavLink to="/screener">Screener</NavLink>
-          <NavLink to="/launchpads">Launchpads</NavLink>
-          <NavLink to="/check"><span className="nav-wide">Coin </span>Check</NavLink>
-          <NavLink to="/portfolio" className={inWallet(pathname) ? 'active' : ''}>Wallet</NavLink>
-          <NavLink to="/watchlist">Watchlist</NavLink>
-          <NavLink to="/agents" end>Desk</NavLink>
-          <NavLink to="/copy" className={pathname === '/agents/copy' ? 'active' : ''}>Copy</NavLink>
-          <NavLink to="/claim"><span className="nav-most">SOL </span>Finder</NavLink>
-          {official && <Link className="nav-token" to={`/token/${official}`}>SENSE</Link>}
-        </nav>
-        {pathname !== '/' && <Search />}
-        <div className="account"><AccountButton /></div>
-      </header>
+      <WorkbookChrome official={official} />
       {inWallet(pathname) && <WalletTabs />}
       <Routes>
-        <Route path="/" element={<Landing />} />
+        <Route path="/" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
         <Route path="/screener" element={<Screener />} />
         <Route path="/launchpads" element={<Launchpads />} />
         <Route path="/portfolio" element={<Suspense fallback={<TokenWait />}><Portfolio /></Suspense>} />
@@ -97,6 +81,7 @@ function Shell() {
         <Route path="/agents" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
         <Route path="/agents/copy" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
         <Route path="/copy" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
+        <Route path="/brokers" element={<Suspense fallback={<TokenWait />}><Brokers /></Suspense>} />
         <Route path="/desk" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
         <Route path="/agents/crew" element={<Suspense fallback={<TokenWait />}><Crew /></Suspense>} />
         <Route path="/agents/tournament" element={<Suspense fallback={<TokenWait />}><Tournament /></Suspense>} />
@@ -108,12 +93,12 @@ function Shell() {
         <Route path="/check/:chain/:address" element={<Suspense fallback={<TokenWait />}><CheckReport /></Suspense>} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
-        <Route path="*" element={<main className="empty"><h1>There’s no page here</h1><Link className="btn primary" to="/screener">Open the screener</Link></main>} />
+        <Route path="*" element={<main className="empty"><h1>There’s no page here</h1><Link className="btn primary" to="/">Open the desk</Link></main>} />
       </Routes>
       <SignInWindow />
       <AccountWindow />
       <footer className="foot">
-        <p>Market data from DexScreener, GeckoTerminal and Jupiter. Trades run through Jupiter and are signed in your own wallet; SOLSENSE never holds your coins. New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
+        <p>Market data from DexScreener, GeckoTerminal, Coinbase, Yahoo and public FX feeds. Paper trades stay on this desk. Live routing waits on the Proof Gate. ZAKA never holds your coins. New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
         <nav aria-label="More"><Link to="/quantum">Quantum key</Link><Link to="/analytics">Analytics</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><a href={X_URL} target="_blank" rel="me noopener noreferrer">@{X_HANDLE} on X</a></nav>
       </footer>
     </>

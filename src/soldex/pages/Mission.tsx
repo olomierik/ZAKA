@@ -1,18 +1,19 @@
 // Mission control: the seven local agents, live or replay feeds, and the proof gate.
-import { useQuery } from 'convex/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { api } from '../../../convex/_generated/api'
-import type { Facts } from '../../../convex/lib/standard'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
-  expectancy, maxDrawdown, metricsOf, nextReplay, openDesk, profitFactor, proofGate, runWalkForward, sharpe, step,
-  STRATEGY_LABEL, type ClosedTrade, type CoordinationEvent, type MarketKind, type Position, type Role, type Scenario, type StrategyId,
+  expectancy, kelly, maxDrawdown, metricsOf, nextReplay, openDesk, profitFactor, proofGate, runWalkForward, sharpe, step,
+  STRATEGY_LABEL, regimeWord, type ClosedTrade, type CoordinationEvent, type MarketKind, type Position, type Role, type Scenario, type StrategyId,
   loadCopy, mirrorDesk, saveCopy, type CopyState,
 } from '../../core'
 import { scenarioQuote } from '../../core/feeds'
+import { TOKEN, TOKEN_UTILITY } from '../../core/tokenConfig'
+import { AgentChart } from '../components/AgentChart'
+import { AgentFloor } from '../components/AgentFloor'
 import { CopyVaults } from '../components/CopyVaults'
-import { useLaunches, useTitle } from '../lib/hooks'
-import { loadForex, loadMajors, loadMemes, replaySlice } from '../lib/deskFeeds'
+import { useTitle } from '../lib/hooks'
+import { loadForex, loadLaunchpads, loadMajors, loadStocks, replaySlice } from '../lib/deskFeeds'
+import { DESK_FORMULA, setDeskHud } from '../lib/deskHud'
 import type { Bar, Quote } from '../../core/types'
 
 const NODES: { role: Role; name: string; job: string }[] = [
@@ -26,13 +27,12 @@ const NODES: { role: Role; name: string; job: string }[] = [
 ]
 
 type Filter = 'all' | MarketKind
-type Verdict = 'all' | 'approved' | 'blocked' | 'adapting'
 
 export function Mission() {
   const { pathname } = useLocation()
+  const [params] = useSearchParams()
   const copyRoute = pathname === '/copy' || pathname === '/agents/copy'
-  useTitle(copyRoute ? 'Copy vaults | SOLSENSE' : 'Mission control | SOLSENSE')
-  useEffect(() => { if (copyRoute) setView('copy') }, [copyRoute])
+  useTitle(copyRoute ? 'Copy vaults | ZAKA' : 'ZAKA · agentic trading desk')
   const hist = useRef(new Map<string, Bar[]>())
   const replayHist = useRef(new Map<string, Bar[]>())
   const desk = useRef(openDesk())
@@ -42,7 +42,6 @@ export function Mission() {
     for (let i = 0; i < 4; i++) step(desk.current, nextReplay(replayHist.current, 'all', i, false), 40 + i)
   }
   const [bookTab, setBookTab] = useState<'all' | 'open' | 'closed'>('all')
-  const launches = useLaunches()
   const [tick, setTick] = useState(0)
   const [run, setRun] = useState(true)
   const [speed, setSpeed] = useState(1)
@@ -51,22 +50,20 @@ export function Mission() {
   const [scenarioNote, setScenarioNote] = useState('')
   const [shockLog, setShockLog] = useState<CoordinationEvent[]>([])
   const pendingShock = useRef<Scenario>('none')
-  const [agent, setAgent] = useState<'all' | Role>('all')
-  const [verdict, setVerdict] = useState<Verdict>('all')
-  const [pick, setPick] = useState<CoordinationEvent | null>(null)
   const [node, setNode] = useState<Role | null>(null)
   const [liveQuotes, setLiveQuotes] = useState<Quote[] | null>(null)
   const [wf, setWf] = useState<ReturnType<typeof runWalkForward> | null>(null)
-  const [view, setView] = useState<'copy' | 'desk'>('copy')
   const [copy, setCopy] = useState<CopyState>(() => loadCopy())
   const copyRef = useRef(copy)
   copyRef.current = copy
   const [, bump] = useState(0)
+  const [symbol, setSymbol] = useState(() => params.get('pair') || 'EUR/USD')
+  const [testNonce, setTestNonce] = useState(0)
 
-  const mints = useMemo(() => (liveQuotes ?? []).filter(q => q.mint).map(q => q.mint!).slice(0, 3), [liveQuotes])
-  const c0 = useQuery(api.check.report, mints[0] ? { chain: 'solana', address: mints[0] } : 'skip')
-  const c1 = useQuery(api.check.report, mints[1] ? { chain: 'solana', address: mints[1] } : 'skip')
-  const c2 = useQuery(api.check.report, mints[2] ? { chain: 'solana', address: mints[2] } : 'skip')
+  useEffect(() => {
+    const pair = params.get('pair')
+    if (pair) setSymbol(pair)
+  }, [params])
 
   useEffect(() => {
     if (!run) return
@@ -77,32 +74,29 @@ export function Mission() {
   useEffect(() => {
     let gone = false
     const pull = async () => {
-      const checks: Record<string, Facts | null | undefined> = {}
-      for (const [i, mint] of mints.entries()) {
-        const r = [c0, c1, c2][i]
-        if (r && 'facts' in r) checks[mint] = r.facts
-      }
-      const [maj, fx, meme] = await Promise.all([
+      const [maj, fx, stock, launch] = await Promise.all([
         loadMajors(hist.current),
         loadForex(hist.current),
-        loadMemes(hist.current, launches?.rows, checks),
+        loadStocks(hist.current),
+        loadLaunchpads(hist.current),
       ])
       if (gone) return
       const replay = nextReplay(replayHist.current, 'all', tick, false)
-      const live = [...maj.quotes, ...fx.quotes, ...meme.quotes]
+      const live = [...maj.quotes, ...fx.quotes, ...stock.quotes, ...launch.quotes]
       const merged: Quote[] = []
-      for (const kind of ['meme', 'forex', 'major'] as MarketKind[]) {
+      for (const kind of ['launchpad', 'stock', 'forex', 'major'] as MarketKind[]) {
         const got = live.filter(q => q.market === kind)
         merged.push(...(got.length ? got : replaySlice(replay, kind)))
       }
       desk.current.feeds.major = maj.status
       desk.current.feeds.forex = fx.status
-      desk.current.feeds.meme = meme.status
+      desk.current.feeds.stock = stock.status
+      desk.current.feeds.launchpad = launch.status
       setLiveQuotes(merged)
     }
     pull().catch(() => { if (!gone) setLiveQuotes(null) })
     return () => { gone = true }
-  }, [tick, market, scenario, launches?.updatedAt, c0, c1, c2])
+  }, [tick, market, scenario])
 
   useEffect(() => {
     const quotes = liveQuotes?.length ? liveQuotes : nextReplay(replayHist.current, 'all', tick, false)
@@ -117,7 +111,7 @@ export function Mission() {
     const bookQuotes = carried.length ? [...mergedQuotes, ...carried] : mergedQuotes
     const shock = pendingShock.current
     const shocked = shock === 'none' ? bookQuotes : bookQuotes.map(q => {
-      if (shock === 'rug') return q.market === 'meme' ? scenarioQuote(q, 'rug') : q
+      if (shock === 'rug') return q.market === 'launchpad' ? scenarioQuote(q, 'rug') : q
       if (shock === 'spread') return q.market === 'forex' || q.market === 'major' ? scenarioQuote(q, 'spread') : q
       return scenarioQuote(q, 'shock')
     })
@@ -125,8 +119,9 @@ export function Mission() {
     if (shock !== 'none') {
       pendingShock.current = 'none'
       setShockLog(desk.current.events.filter(e => e.role === 'guard' && e.status === 'blocked').slice(-8))
-      setScenarioNote(shock === 'rug' ? 'Rug-pull drain applied: meme pools thinned and freeze authority marked live.' : shock === 'spread' ? 'Spread spike applied: Guard should refuse the widened forex and major quotes.' : 'Volatility shock applied: Guard and Regime should treat the last bar as a shock.')
-      setScenario('none')
+      setScenarioNote(shock === 'rug' ? 'Rug-pull drain applied: launchpad pools thinned and sell tax marked live.' : shock === 'spread' ? 'Spread spike applied: Guard should refuse the widened forex and major quotes.' : 'Volatility shock applied: Guard and Regime should treat the last bar as a shock.')
+      setScenario(shock)
+      window.setTimeout(() => setScenario('none'), 1200)
     }
     const nextCopy = mirrorDesk(copyRef.current, desk.current.fills, shocked, tick, desk.current.startCash)
     copyRef.current = nextCopy
@@ -146,44 +141,36 @@ export function Mission() {
   const luck = d.luck.closed.map(t => t.pnl)
   const gate = proofGate(pnls, luck, d.equity)
   const stats = metricsOf(pnls, luck, d.equity)
-  const trace = events.filter(e => {
-    if (market !== 'all' && e.market !== market) return false
-    if (agent !== 'all' && e.role !== agent) return false
-    if (verdict !== 'all' && e.status !== verdict) return false
-    if (pick && (e.symbol !== pick.symbol || Math.abs(e.at - pick.at) > 120_000)) return false
-    return true
-  }).slice(-18)
   const inspect = node ? NODES.find(n => n.role === node) : null
   const inspectEvents = node ? events.filter(e => e.role === node).slice(-6) : []
+  const quote = d.last.find(q => q.symbol === symbol) ?? d.last[0]
+  const unreal = d.book.positions.reduce((s, p) => s + p.qty * (d.marks[p.symbol] ?? p.entry) - p.cost, 0)
+  const realized = d.book.closed.reduce((s, t) => s + t.pnl, 0)
+  const kellyF = kelly(0.52, 1.4)
+  const markets = useMemo(() => {
+    const seen = new Set<string>()
+    const rows = d.last.filter(q => { if (seen.has(q.symbol)) return false; seen.add(q.symbol); return true })
+    if (market !== 'all') return rows.filter(q => q.market === market)
+    return rows
+  }, [d.last, market, tick])
 
-  return (
-    <main className="mission">
-      <header className="mission-head">
-        <div>
-          <p className="mission-kicker">Local desk · no model API</p>
-          <h1>{view === 'copy' ? 'Copy vaults' : 'Mission control'}</h1>
-          <p>{view === 'copy' ? 'Follow a vault on paper while the seven-agent desk keeps ticking. Live copy stays locked until proof beats Sense Luck.' : 'Paper trading is active on this desk as soon as it opens. No agent setup is needed. Seven agents hand the work on: ingest, guard, regime, strategy, risk, fill, then the allocator. Live money stays locked until proof beats Sense Luck.'}</p>
-        </div>
-        <div className="mission-live" role="status"><i className={run ? 'on' : ''} />Paper trading active · {run ? 'running' : 'paused'} · step {tick}</div>
-      </header>
+  useEffect(() => {
+    setDeskHud({
+      symbol: quote?.symbol ?? symbol,
+      price: quote?.price ?? 0,
+      change: Number.isFinite(quote?.change60) ? quote!.change60 : 0,
+      equity: d.book.equity,
+      gatePassed: gate.passed,
+      agents: 7,
+      formula: DESK_FORMULA,
+    })
+  }, [quote, symbol, d.book.equity, gate.passed, tick])
 
-      <ul className="mission-feeds" aria-label="Feed status">
-        {(['major', 'forex', 'meme'] as MarketKind[]).map(k => {
-          const f = d.feeds[k]
-          return <li key={k} className={f.mode}><b>{k === 'major' ? 'Majors' : k === 'forex' ? 'Forex' : 'Solana'}</b><span>{f.mode === 'live' ? 'Live' : 'Replay'}</span><small>{f.source}{f.why ? ` · ${f.why}` : ''}</small></li>
-        })}
-      </ul>
+  const shock = (kind: Scenario) => { pendingShock.current = kind; setTick(n => n + 1) }
 
-      <div className="mission-bar">
-        <div className="seg" role="group" aria-label="Desk view">
-          <button type="button" aria-pressed={view === 'copy'} onClick={() => setView('copy')}>Copy Vaults</button>
-          <button type="button" aria-pressed={view === 'desk'} onClick={() => setView('desk')}>Mission Control</button>
-        </div>
-        <Link className="link" to="/copy">Copy</Link>
-        <Link className="link" to="/agents/crew">Custom Agents (Pro)</Link>
-      </div>
-
-      {view === 'copy' && (
+  if (copyRoute) {
+    return (
+      <main className="mission">
         <CopyVaults
           copy={copy}
           onCopy={next => { copyRef.current = next; setCopy(next); saveCopy(next) }}
@@ -197,142 +184,189 @@ export function Mission() {
           quotes={d.last}
           deskCash={d.startCash}
         />
-      )}
+      </main>
+    )
+  }
 
-      {view === 'desk' && <>
-      <div className="mission-bar">
-        <div className="seg" role="group" aria-label="Market">
-          {([['all', 'All markets'], ['meme', 'Solana memecoins'], ['forex', 'Forex'], ['major', 'Crypto majors']] as const).map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={market === id} onClick={() => setMarket(id)}>{label}</button>
-          ))}
-        </div>
-        <button type="button" className="btn small" onClick={() => setRun(r => !r)}>{run ? 'Pause' : 'Run'}</button>
-        <label className="mission-speed">Speed <input type="range" min={1} max={4} value={speed} onChange={e => setSpeed(Number(e.target.value))} /></label>
-        <Link className="link" to="/agents/crew">Custom Agents (Pro)</Link>
-      </div>
-
-      <PaperBook book={d.book} marks={d.marks} start={d.startCash} tab={bookTab} onTab={setBookTab} />
-
-      <section className="mission-lab" aria-label="Scenario lab">
-        <h2>Scenario lab</h2>
-        <p>Each button shocks the next step so Guard, Regime and Risk have to protect the book.</p>
-        <div className="mission-bar">
-          <button type="button" className="btn small" onClick={() => { pendingShock.current = 'rug'; setScenario('rug'); setTick(n => n + 1) }}>Rug-pull drain</button>
-          <button type="button" className="btn small" onClick={() => { pendingShock.current = 'spread'; setScenario('spread'); setTick(n => n + 1) }}>Spread spike</button>
-          <button type="button" className="btn small" onClick={() => { pendingShock.current = 'shock'; setScenario('shock'); setTick(n => n + 1) }}>Volatility shock</button>
-        </div>
-        {scenarioNote && <p className="mission-lock" role="status">{scenarioNote}</p>}
-        {!!shockLog.length && <ul className="mission-shock">{shockLog.map(e => <li key={e.id}><b>{e.symbol}</b> {e.reason}</li>)}</ul>}
-      </section>
-
-      <section className="mission-graph" aria-label="Agent coordination">
-        <ol>
-          {NODES.map((n, i) => {
-            const e = lastByRole.get(n.role)
-            const c = d.counts[n.role]
-            return (
-              <li key={n.role}>
-                <button type="button" className={`mission-node s-${e?.status ?? 'idle'}${node === n.role ? ' on' : ''}`} onClick={() => { setNode(n.role); if (e) setPick(e) }}>
-                  <b>{n.name}</b>
-                  <span>{e?.status ?? 'idle'}</span>
-                  <small>{n.job}</small>
-                  <em>{c.pass} pass · {c.block} block</em>
-                </button>
-                {i < NODES.length - 1 && <i className={'mission-edge' + (e ? ' lit' : '')} aria-hidden><u /></i>}
-              </li>
-            )
-          })}
-        </ol>
-        {inspect && (
-          <aside className="mission-inspect">
-            <h3>{inspect.name}</h3>
-            <p>{inspect.job}</p>
-            <ul>{inspectEvents.map(e => <li key={e.id}><b>{e.status}</b> {e.symbol} · {e.reason}</li>)}</ul>
-          </aside>
-        )}
-      </section>
-
-      <div className="mission-charts">
-        <section>
-          <h2>Equity vs Sense Luck</h2>
-          <Equity desk={d.equity} luck={d.luckEquity} />
-        </section>
-        <section>
-          <h2>Regime timeline</h2>
-          <ol className="mission-regimes">{d.regimes.slice(-24).map((r, i) => <li key={r.at + r.symbol + i} className={r.regime.toLowerCase()} title={`${r.symbol} ${r.regime}`}>{r.regime.slice(0, 1)}</li>)}</ol>
-        </section>
-      </div>
-
-      <div className="mission-cols">
-        <section>
-          <h2>Coordination trace</h2>
-          <div className="mission-filters">
-            <select aria-label="Filter by agent" value={agent} onChange={e => setAgent(e.target.value as 'all' | Role)}>
-              <option value="all">All agents</option>
-              {NODES.map(n => <option key={n.role} value={n.role}>{n.name}</option>)}
-            </select>
-            <select aria-label="Filter by verdict" value={verdict} onChange={e => setVerdict(e.target.value as Verdict)}>
-              <option value="all">All verdicts</option>
-              <option value="approved">APPROVED</option>
-              <option value="blocked">BLOCKED</option>
-              <option value="adapting">ADAPTED</option>
-            </select>
-            <button type="button" className="btn small" onClick={() => setPick(null)}>Clear pick</button>
+  return (
+    <main className="desk" id="zaka">
+      <div className="desk-col">
+        <section className="win" id="overview">
+          <div className="win-title"><strong>ZAKA</strong><span>Desk overview</span><small>paper</small></div>
+          <div className="win-body">
+            <p className="wb-pill ghost">{TOKEN.badge}</p>
+            <p>Seven local agents scan Robinhood Chain and PONS coins, tokenized stock coins, crypto majors, and forex, refuse what fails a check, then size a paper trade.</p>
+            <p className="note">{TOKEN_UTILITY}</p>
+            <table className="wb-stats">
+              <tbody>
+                <tr><th>Paper Equity</th><td>${d.book.equity.toFixed(0)}</td></tr>
+                <tr><th>Cash</th><td>${d.book.cash.toFixed(0)}</td></tr>
+                <tr><th>Unrealized PnL</th><td className={unreal >= 0 ? 'up' : 'down'}>{money(unreal)}</td></tr>
+                <tr><th>Realized PnL</th><td className={realized >= 0 ? 'up' : 'down'}>{money(realized)}</td></tr>
+                <tr><th>Profit Factor</th><td>{profitFactor(pnls).toFixed(2)}</td></tr>
+                <tr><th>Sharpe</th><td>{sharpe(pnls.map(x => x / 100)).toFixed(2)}</td></tr>
+                <tr><th>Max Drawdown</th><td>{maxDrawdown(d.equity).toFixed(1)}%</td></tr>
+                <tr><th>vs Sense Luck</th><td>{stats.luckDelta.toFixed(2)}</td></tr>
+                <tr><th>Proof Gate</th><td className={gate.passed ? 'up' : 'mission-lock'}>{gate.passed ? 'PASSED' : 'LOCKED'}</td></tr>
+              </tbody>
+            </table>
           </div>
-          <ol className="mission-trace">
-            {trace.map(e => (
-              <li key={e.id}>
-                <button type="button" onClick={() => setPick(e)}>
-                  <b>{e.role}</b> {e.symbol} · {e.action} · {e.status}
-                  <span>{e.reason}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-          {!trace.length && <p className="note">No trace lines match these filters yet.</p>}
         </section>
-        <section>
-          <h2>Proof gate</h2>
-          <p className={gate.passed ? 'up' : 'mission-lock'}>{gate.passed ? 'Proof passed. Live can be considered.' : 'Live capital is locked.'}</p>
-          <ul className="checks">{gate.checks.map(c => <li key={c.what} className={c.ok ? 'ok' : ''}><span>{c.what}</span><b>{c.now}</b></li>)}</ul>
-          <dl className="mission-stats">
-            <div><dt>Desk expectancy</dt><dd>{expectancy(pnls).toFixed(2)}</dd></div>
-            <div><dt>Sense Luck</dt><dd>{expectancy(luck).toFixed(2)}</dd></div>
-            <div><dt>Profit factor</dt><dd>{profitFactor(pnls).toFixed(2)}</dd></div>
-            <div><dt>Sharpe</dt><dd>{sharpe(pnls.map(x => x / 100)).toFixed(2)}</dd></div>
-            <div><dt>Sortino</dt><dd>{stats.sortino.toFixed(2)}</dd></div>
-            <div><dt>Vs luck</dt><dd>{stats.luckDelta.toFixed(2)}</dd></div>
-            <div><dt>Max drawdown</dt><dd>{maxDrawdown(d.equity).toFixed(1)}%</dd></div>
-            <div><dt>Equity</dt><dd>{d.book.equity.toFixed(0)}</dd></div>
-          </dl>
+
+        <section className="win" id="sheet1">
+          <div className="win-title"><strong>Sheet1</strong><span>Live Markets</span><small>{markets.length}</small></div>
+          <div className="win-body">
+            <div className="seg" role="group" aria-label="Market">
+              {([['all', 'All'], ['launchpad', 'PONS & Launchpads'], ['stock', 'Stock Coins'], ['major', 'Crypto'], ['forex', 'Forex']] as const).map(([id, label]) => (
+                <button key={id} type="button" aria-pressed={market === id} onClick={() => setMarket(id)}>{label}</button>
+              ))}
+            </div>
+            <div className="mission-table-wrap">
+              <table className="sheet">
+                <thead><tr><th>#</th><th>Symbol</th><th>Price</th><th>24h</th><th>Regime</th><th></th></tr></thead>
+                <tbody>
+                  {markets.map((q, i) => (
+                    <tr key={q.symbol} className={`clickable${q.symbol === symbol ? ' on' : ''}`} onClick={() => setSymbol(q.symbol)}>
+                      <td>{i + 1}</td>
+                      <td>{q.symbol}{q.feed === 'replay' ? ' · Replay' : q.launchpad ? ` · ${q.launchpad}` : ''}</td>
+                      <td>{fmtPx(q.price)}</td>
+                      <td className={(q.change60 ?? 0) >= 0 ? 'up' : 'down'}>{(q.change60 ?? 0) >= 0 ? '+' : ''}{(q.change60 ?? 0).toFixed(2)}%</td>
+                      <td>{regimeWord((() => { const rs = d.regimes.filter(r => r.symbol === q.symbol); return rs[rs.length - 1]?.regime ?? d.regime })())}</td>
+                      <td><Spark bars={q.bars} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
       </div>
 
-      <section>
-        <h2>Allocator · {d.regime}</h2>
-        <Heat weights={d.weights} arms={d.arms} regime={d.regime} />
-        <h2>Walk-forward learner</h2>
-        <button type="button" className="btn small" onClick={() => setWf(runWalkForward('all', 64, 0.6))}>Run walk-forward</button>
-        {wf && (
-          <dl className="mission-stats">
-            <div><dt>Train expectancy</dt><dd>{wf.train.expectancy.toFixed(2)}</dd></div>
-            <div><dt>Test expectancy</dt><dd>{wf.test.expectancy.toFixed(2)}</dd></div>
-            <div><dt>Test Sharpe</dt><dd>{wf.test.sharpe.toFixed(2)}</dd></div>
-            <div><dt>Test vs luck</dt><dd>{wf.test.luckDelta.toFixed(2)}</dd></div>
-          </dl>
-        )}
-        {d.shadows.length ? <ul className="mission-shadow">{d.shadows.map(s => <li key={s.id}><b>{s.verdict}</b> {s.why}</li>)}</ul> : <p className="note">No candidate has been judged yet. The learner waits for a walk-forward sample.</p>}
-      </section>
-      </>}
+      <div className="desk-col">
+        <section className="win" id="plot1">
+          <div className="win-title"><strong>Plot1</strong><span>Live TradingView Execution Chart</span><small>{symbol}</small></div>
+          <div className="win-body">
+            <AgentChart
+              quotes={d.last}
+              fills={d.fills}
+              positions={d.book.positions}
+              events={events}
+              weights={d.weights}
+              proofLocked={!gate.passed}
+              symbol={symbol}
+              onSymbol={setSymbol}
+              testNonce={testNonce}
+            />
+          </div>
+        </section>
+
+        <section className="win" id="desk1">
+          <div className="win-title">
+            <strong>Desk1</strong><span>Live 7-Agent Trading Floor</span>
+          </div>
+          <div className="win-tools desk-shock">
+            <button type="button" className="win-mini" onClick={() => shock('rug')}>Rug-pull drain</button>
+            <button type="button" className="win-mini" onClick={() => shock('spread')}>Spread spike</button>
+            <button type="button" className="win-mini" onClick={() => shock('shock')}>Volatility shock</button>
+            <button type="button" className="win-mini" onClick={() => setRun(r => !r)}>{run ? 'Pause' : 'Run'}</button>
+            <label className="mission-speed">Speed <input aria-label="Floor speed" type="range" min={1} max={4} value={speed} onChange={e => setSpeed(Number(e.target.value))} /> {speed}x</label>
+          </div>
+          <div className="win-body well">
+            <AgentFloor
+              events={events}
+              fills={d.fills}
+              counts={d.counts}
+              lastStatus={lastByRole}
+              highlight={symbol}
+              shock={scenario}
+              paused={!run}
+              speed={speed}
+              selected={node}
+              onSelect={setNode}
+            />
+          </div>
+          {scenarioNote && <p className="mission-lock" role="status" style={{ padding: '6px 8px' }}>{scenarioNote}</p>}
+          {!!shockLog.length && <ul className="mission-shock" style={{ padding: '0 8px 8px' }}>{shockLog.map(e => <li key={e.id}><b>{e.symbol}</b> {e.reason}</li>)}</ul>}
+          {inspect && (
+            <aside className="mission-inspect">
+              <h3>{inspect.name}</h3>
+              <p>{inspect.job}</p>
+              <p>{d.counts[inspect.role].pass} pass · {d.counts[inspect.role].block} block</p>
+              <ul>{inspectEvents.map(e => <li key={e.id}><b>{e.status}</b> {e.symbol} · {e.reason}</li>)}</ul>
+            </aside>
+          )}
+        </section>
+
+        <section className="win" id="eq1">
+          <div className="win-title"><strong>Eq1</strong><span>Live Desk Equations & Proof Gate</span></div>
+          <div className="win-body">
+            <div className="eq-grid">
+              <article className="eq-card"><header>Position Sizing <span>(1)</span></header><code className="tex">Size = clamp(Equity × Kelly_f, 2%, 5%)</code><p className="live">Kelly_f = {kellyF.toFixed(3)} · equity ${d.book.equity.toFixed(0)}</p></article>
+              <article className="eq-card"><header>Thompson Allocation <span>(2)</span></header><code className="tex">w_i ~ Beta(α_i, β_i) / Σ w</code><p className="live">{Object.entries(d.weights).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(' · ') || 'warming up'}</p></article>
+              <article className="eq-card"><header>Profit Factor <span>(3)</span></header><code className="tex">PF = Σ wins / |Σ losses|</code><p className="live">PF = {profitFactor(pnls).toFixed(2)}</p></article>
+              <article className="eq-card"><header>Expectancy vs Sense Luck <span>(4)</span></header><code className="tex">Δ_luck = E[desk] − E[luck]</code><p className="live">desk {expectancy(pnls).toFixed(2)} · luck {expectancy(luck).toFixed(2)} · Δ {stats.luckDelta.toFixed(2)}</p></article>
+              <article className="eq-card"><header>Max Drawdown <span>(5)</span></header><code className="tex">DD = max (peak − equity) / peak</code><p className="live">DD = {maxDrawdown(d.equity).toFixed(1)}%</p></article>
+              <article className="eq-card"><header>Proof Gate Theorem <span>(6)</span></header><code className="tex">PF ≥ 1.2 ∧ DD &lt; 20% ∧ Δ_luck &gt; 0</code><p className="live">{gate.checks.filter(c => c.ok).length}/{gate.checks.length} checks</p></article>
+            </div>
+          </div>
+        </section>
+
+        <section className="win" id="log1">
+          <div className="win-title"><strong>Log1</strong><span>Paper Positions & Closed Fills</span></div>
+          <div className="win-body">
+            <PaperBook book={d.book} marks={d.marks} start={d.startCash} tab={bookTab} onTab={setBookTab} />
+          </div>
+        </section>
+      </div>
+
+      <div className="desk-col">
+        <section className="win" id="plot4">
+          <div className="win-title"><strong>Plot4</strong><span>Equity vs Sense Luck</span></div>
+          <div className="win-body well"><Equity desk={d.equity} luck={d.luckEquity} /></div>
+        </section>
+
+        <section className="win" id="eq2">
+          <div className="win-title"><strong>Eq2</strong><span>Allocator Weights & Agent Activity</span></div>
+          <div className="win-body">
+            <Heat weights={d.weights} arms={d.arms} regime={d.regime} />
+            <ul className="mission-weights" style={{ marginTop: 10 }}>
+              {NODES.map(n => {
+                const c = d.counts[n.role]
+                const tot = Math.max(1, c.pass + c.block)
+                return (
+                  <li key={n.role}>
+                    <span>{n.name}</span>
+                    <i style={{ width: `${Math.round((c.pass / tot) * 100)}%` }} />
+                    <b>{c.pass}/{tot}</b>
+                  </li>
+                )
+              })}
+            </ul>
+            <button type="button" className="btn small" onClick={() => setWf(runWalkForward('all', 64, 0.6))}>Run walk-forward</button>
+            {wf && <p className="note">Test expectancy {wf.test.expectancy.toFixed(2)} · vs luck {wf.test.luckDelta.toFixed(2)}</p>}
+          </div>
+        </section>
+
+        <p className="desk-link"><Link to="/copy">Copy vaults</Link> — paper follow of this desk, with allocation and a drawdown cap.</p>
+        <p className="desk-link"><Link to="/brokers">Broker hub</Link> — Demo connections for Exness, MT4/MT5 and crypto. Secrets stay off this page.</p>
+      </div>
     </main>
   )
 }
 
-const MARKET_NAME: Record<MarketKind, string> = { major: 'Majors', forex: 'Forex', meme: 'Solana' }
+const MARKET_NAME: Record<MarketKind, string> = { major: 'Crypto', forex: 'Forex', stock: 'Stock coins', launchpad: 'PONS & launchpads' }
 
 function money(n: number) {
   const sign = n > 0 ? '+' : ''
   return `${sign}${n.toFixed(2)}`
+}
+
+function Spark({ bars }: { bars: Bar[] }) {
+  const xs = bars.slice(-16).map(b => b.c)
+  if (xs.length < 2) return null
+  const min = Math.min(...xs), max = Math.max(...xs), span = Math.max(1e-9, max - min)
+  const d = xs.map((v, i) => `${i ? 'L' : 'M'}${(i / (xs.length - 1)) * 54},${14 - ((v - min) / span) * 12}`).join(' ')
+  return <svg className="spark" viewBox="0 0 54 14" aria-hidden><path d={d} fill="none" stroke={xs[xs.length - 1] >= xs[0] ? '#0d9488' : '#dc2626'} strokeWidth="1.2" /></svg>
 }
 
 function PaperBook({ book, marks, start, tab, onTab }: {
@@ -342,18 +376,13 @@ function PaperBook({ book, marks, start, tab, onTab }: {
   tab: 'all' | 'open' | 'closed'
   onTab: (t: 'all' | 'open' | 'closed') => void
 }) {
-  const exposure = book.positions.reduce((s, p) => s + p.qty * (marks[p.symbol] ?? p.entry), 0)
-  const unreal = book.positions.reduce((s, p) => s + p.qty * (marks[p.symbol] ?? p.entry) - p.cost, 0)
-  const realized = book.closed.reduce((s, t) => s + t.pnl, 0)
-  const wins = book.closed.filter(t => t.pnl > 0).length
-  const winRate = book.closed.length ? (wins / book.closed.length) * 100 : 0
   const closed = [...book.closed].reverse().slice(0, 24)
   return (
     <section className="mission-paper" aria-label="Paper portfolio">
       <div className="mission-paper-head">
         <div>
           <h2>Paper portfolio</h2>
-          <p>Pretend money, filled by this desk. Live capital stays locked until the proof gate passes.</p>
+          <p>Pretend money, filled by this desk. Start {start.toFixed(0)}.</p>
         </div>
         <div className="seg" role="group" aria-label="Paper book view">
           {([['all', 'All'], ['open', 'Open'], ['closed', 'Closed']] as const).map(([id, label]) => (
@@ -361,16 +390,6 @@ function PaperBook({ book, marks, start, tab, onTab }: {
           ))}
         </div>
       </div>
-      <dl className="mission-paper-stats">
-        <div><dt>Starting capital</dt><dd>{start.toFixed(0)}</dd></div>
-        <div><dt>Cash available</dt><dd>{book.cash.toFixed(0)}</dd></div>
-        <div><dt>Open exposure</dt><dd>{exposure.toFixed(0)}</dd></div>
-        <div><dt>Total equity</dt><dd>{book.equity.toFixed(0)}</dd></div>
-        <div><dt>Unrealized PnL</dt><dd className={unreal >= 0 ? 'up' : 'down'}>{money(unreal)} · {start ? money((unreal / start) * 100) : '0.00'}%</dd></div>
-        <div><dt>Realized PnL</dt><dd className={realized >= 0 ? 'up' : 'down'}>{money(realized)} · {start ? money((realized / start) * 100) : '0.00'}%</dd></div>
-        <div><dt>Closed trades</dt><dd>{book.closed.length}</dd></div>
-        <div><dt>Win rate</dt><dd>{book.closed.length ? `${winRate.toFixed(0)}%` : '—'}</dd></div>
-      </dl>
       {tab !== 'closed' && (
         <>
           <h3>Open paper positions</h3>

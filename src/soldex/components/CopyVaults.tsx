@@ -28,8 +28,8 @@ export function CopyVaults({
 }) {
   const live = liveCopyReady(proof.pnls, proof.luck, proof.equity)
   const port = portfolioOf(copy)
-  const [alloc, setAlloc] = useState<Record<VaultId, number>>({ conservative: 5_000, balanced: 5_000, solana: 5_000 })
-  const [caps, setCaps] = useState<Record<VaultId, number>>({ conservative: 8, balanced: 12, solana: 15 })
+  const [alloc, setAlloc] = useState<Record<VaultId, number>>({ conservative: 5_000, balanced: 5_000, pons: 5_000 })
+  const [caps, setCaps] = useState<Record<VaultId, number>>({ conservative: 8, balanced: 12, pons: 15 })
   const stats = useMemo(() => Object.fromEntries(VAULTS.map(v => [v.id, vaultStats(v, closed, luck, equity, steps)])), [closed, luck, equity, steps])
 
   const follow = (id: VaultId) => {
@@ -45,7 +45,7 @@ export function CopyVaults({
           <h2>Copy a vault in one click</h2>
           <p>Each vault follows the same seven-agent desk. Paper fills are mirrored in proportion to your allocation, with the desk’s fee and slippage. A performance fee is charged only when your equity makes a new high.</p>
         </div>
-        <p className="copy-pro"><Link className="link" to="/agents/crew">Custom Agents (Pro)</Link> · make your own Solana agent</p>
+        <p className="copy-pro"><Link className="link" to="/">Live chart and floor</Link> · <Link className="link" to="/brokers">Broker hub</Link></p>
       </section>
 
       <ul className="copy-cards">
@@ -56,7 +56,7 @@ export function CopyVaults({
             <li key={v.id} className="copy-card">
               <header>
                 <h3>{v.name}</h3>
-                <span className={live ? 'copy-badge live' : 'copy-badge'}>{live ? 'Paper Copy Active' : 'Live Locked — Proof Gate'}</span>
+                <span className={live ? 'copy-badge live' : 'copy-badge'}>{live ? 'Paper' : 'Paper only'}</span>
               </header>
               <p>{v.blurb}</p>
               <dl>
@@ -70,7 +70,7 @@ export function CopyVaults({
                 <div><dt>Default drawdown stop</dt><dd>{v.maxDrawdown}%</dd></div>
               </dl>
               {mine && mine.status !== 'stopped' ? (
-                <p className="copy-on">Following · {mine.status === 'paused' ? 'paused' : 'paper copy active'} · {money(mine.allocation)}</p>
+                <p className="copy-on">Following · {mine.status === 'paused' ? 'paused' : 'on'} · {money(mine.allocation)}</p>
               ) : (
                 <form className="copy-form" onSubmit={e => { e.preventDefault(); follow(v.id) }}>
                   <label>Allocation ($)
@@ -110,7 +110,7 @@ export function CopyVaults({
               <li key={a.vault}>
                 <header>
                   <b>{v.name}</b>
-                  <span className={`copy-badge ${a.status}`}>{a.status === 'following' ? 'Paper Copy Active' : a.status === 'paused' ? 'Paused' : 'Stopped'}</span>
+                  <span className={`copy-badge ${a.status}`}>{a.status === 'following' ? 'Following' : a.status === 'paused' ? 'Paused' : 'Stopped'}</span>
                 </header>
                 {a.pauseReason && <p className="mission-lock">{a.pauseReason}</p>}
                 <dl>
@@ -177,10 +177,10 @@ export function CopyVaults({
       </section>
 
       <section className="copy-live">
-        <h2>Live copy stays locked</h2>
-        <p>Live copy-trading is non-custodial and API-connected. Funds stay in your own Solana vault or exchange account. SOLSENSE never holds your coins or keys.</p>
-        <p className="mission-lock">{live ? 'The proof gate has passed. Live copy can be considered, and still stays off until you connect your own account.' : 'Live Locked — Proof Gate. Paper copy is open now. Live stays locked until the desk clears every proof check, including a win over Sense Luck.'}</p>
-        <p><Link className="link" to="/agents/crew">Custom Agents (Pro)</Link> is optional, for people who want to build their own Solana agent.</p>
+        <h2>Live copy</h2>
+        <p>Live copy-trading is non-custodial. Funds stay in your own Robinhood Chain wallet or exchange account. ZAKA never holds your coins or keys.</p>
+        <p className="note">$ZAKA launches on PONS. After the Proof Gate, the coin can discount performance fees, open Pro agent slots, and unlock vault access.</p>
+        <p className="note">{live ? 'Live copy can be considered after you connect your own account.' : 'Paper copy is open now. Live copy waits on the desk proof gate.'}</p>
       </section>
     </div>
   )

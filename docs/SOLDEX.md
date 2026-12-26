@@ -6,6 +6,9 @@ Convex project and this file keep the old name, so nobody loses a saved watchlis
 SOLSENSE is a live Solana coin screener. The page is in `src/soldex`, the backend is Convex functions in `convex`, and
 sign-in and wallets are Privy. It uses no Railway service and no Supabase project.
 
+**ZAKA desk (2026-12-26):** `/` is the Trading Desk. The screener opens only at `/screener`. `/agents` still opens the desk.
+The workbook chrome, 7-agent floor and paper book sit on `/`. Markets are Robinhood Chain and PONS launchpads, tokenized stock coins, crypto majors, and forex. Copy vaults stay at `/copy`, brokers at `/brokers`, and custom agents at `/agents/crew`. The desk only links to those pages.
+
 | File | What |
 |---|---|
 | `convex/market.ts` | The board (one shared document, refreshed at most every 45 seconds while someone has SOLSENSE open), coin pages, search, candles and trades |
@@ -216,9 +219,7 @@ Set it, with no deploy needed (add `--prod` for the live site; an empty address 
 npx convex run settings:setOfficialToken '{\"mint\":\"TOKEN_ADDRESS\"}'
 ```
 
-SENSE is `F3RpTkMGihMjyXKnjSA1wWExMeHnjSDfS4PBsDXnpump`, launched on Pump.fun on 2026-12-24 (mint and freeze authority
-revoked). The address appears on the landing page, "SENSE" in the menu opens its page, and that page carries an "Official
-SENSE token" badge.
+The old Solana coin had no holders and is removed. ZAKA’s official coin will launch on PONS on Robinhood Chain (chain 4663). Until that `0x` address is set in `src/core/tokenConfig.ts`, the desk shows `$ZAKA · Launching on PONS (Robinhood Chain 4663)` and does not list a contract.
 
 ## Launch
 
@@ -345,7 +346,11 @@ Free: anyone pastes a coin from Solana, Ethereum, Base, BNB Chain, Arbitrum or R
 
 `/agents` is the local multi-market desk. Seven roles run in the browser, with no model API: Ingest, Safety Guard, Regime, Strategy desk, Risk, Execution, and Allocator. Markets are Solana memecoins, forex (EUR/USD, GBP/USD, USD/JPY, XAU/USD) and crypto majors (BTC, ETH, SOL). Live public feeds (Coinbase/Kraken, Coinbase FX and gold-api, Convex launches / DexScreener / Jupiter / check reports) fall back to the deterministic replay when an upstream is down; each market shows a Live or Replay badge. Strategies are regime-gated: session breakout, VWAP/Bollinger reversion, orderflow micro-pullback, and cross-market trend following, with Sense Luck on the same feed and costs. Walk-forward is in the page and `bun scripts/walkforward-desk.ts`. Live capital stays locked until `proof()` passes, including a win over Sense Luck. The Solana paper crew is still at `/agents/crew`.
 
-Copy vaults (`/agents`, `/agents/copy`, `/copy`; `src/core/copytrade.ts`) follow that same desk on paper. Three vaults: Majors + Forex Conservative (10% performance fee, 8% default drawdown stop), Multi-Market Balanced (15%, 12%), and Solana High-Beta (20%, 15%). A follower picks an allocation from $500 to $100,000 and a max-drawdown cap. Desk fills that match the vault are mirrored in proportion, with the same fee and slippage model. The performance fee is charged only when realized equity makes a new high-water mark; a drawdown and a recovery back to the old high are not charged again. Breaching the cap pauses copying, with Reset / resume. State stays in this browser (`solsense:copytrade:v1`). Live copy is non-custodial and stays locked until the proof gate passes. Tests: `bun scripts/test-core.ts`.
+The desk chart (`src/soldex/components/AgentChart.tsx`) draws those bars with TradingView `lightweight-charts`: EMA 9/21, VWAP, Bollinger bands and the session high/low, plus a marker on each paper fill. Clicking a marker shows the seven steps (ingest, guard, regime, strategy readings, risk, fill, allocator). **Test Agent (200-Bar Replay)** runs 200 bars for the chosen forex or crypto pair at once (`src/core/replay.ts`) and reports trades, win rate, profit factor, drawdown and the result against Sense Luck. A visitor does not need to open a session or start a paper account to run that test. Paper copy is optional. Live broker orders stay locked until the proof gate passes.
+
+Broker connections (`/brokers`; `src/core/brokers.ts`) are non-custodial. First-class choices are Exness (MT4/MT5, servers such as `Exness-MT5Trial` and `Exness-MT5Real`), IC Markets, Pepperstone, XM, Deriv, FXCM, OANDA, Interactive Brokers, a generic MT4/MT5 broker with a custom server, Coinbase, Kraken, Binance, and a Solana wallet. Each connection defaults to Demo / Practice. **Test connection** checks the format and, with no server key vault configured, runs a simulated handshake labeled as simulated. Only non-secret metadata is kept in the browser (`solsense:brokers:v1`): broker, platform, server, environment, masked account, and risk caps. Raw tokens and passwords are not saved. Live order routing stays locked behind `proof()`.
+
+Copy vaults (`/copy` and `/agents/copy`; `src/core/copytrade.ts`) follow that same desk on paper. Three vaults: Majors + Forex Conservative (10% performance fee, 8% default drawdown stop), Multi-Market Balanced (15%, 12%), and Solana High-Beta (20%, 15%). A follower picks an allocation from $500 to $100,000 and a max-drawdown cap. Desk fills that match the vault are mirrored in proportion, with the same fee and slippage model. The performance fee is charged only when realized equity makes a new high-water mark; a drawdown and a recovery back to the old high are not charged again. Breaching the cap pauses copying, with Reset / resume. State stays in this browser (`solsense:copytrade:v1`). Live copy is non-custodial and stays locked until the proof gate passes. Tests: `bun scripts/test-core.ts`.
 
 ## Trading agents (/agents/crew)
 

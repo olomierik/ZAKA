@@ -1,7 +1,10 @@
 /** Shared types for the multi-market desk. No network and no AI APIs. */
 
-export const MARKETS = ['meme', 'forex', 'major'] as const
+export const MARKETS = ['launchpad', 'stock', 'forex', 'major'] as const
 export type MarketKind = (typeof MARKETS)[number]
+
+/** Launchpad coins are the thin, high-beta book. Stocks, majors and forex are the deeper books. */
+export const thinMarket = (market: MarketKind) => market === 'launchpad'
 
 export const REGIMES = ['TRENDING', 'RANGING', 'HIGH_VOL_SHOCK', 'ILLIQUID'] as const
 export type Regime = (typeof REGIMES)[number]
@@ -53,6 +56,9 @@ export type Quote = {
   buys5?: number
   sells5?: number
   buyers5?: number
+  launchpad?: string
+  explorer?: string
+  stage?: 'bonding' | 'graduated' | 'pool'
 }
 
 export type Signal = {

@@ -1,5 +1,5 @@
 /* Mission control. Imported by the page bundle through soldex.css. */
-.mission { width: min(1280px, 100%); max-width: 100%; margin: 0 auto; padding: 28px var(--pad) 64px; display: grid; gap: 22px; overflow-x: clip; }
+.mission { width: min(1280px, 100%); max-width: 100%; margin: 0 auto; padding: 12px var(--pad) 48px; display: grid; gap: 12px; overflow-x: clip; }
 .mission > * { min-width: 0; max-width: 100%; }
 .mission-head { display: flex; justify-content: space-between; gap: 20px; align-items: end; flex-wrap: wrap; }
 .mission-kicker { color: var(--sun); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
@@ -104,6 +104,44 @@
 .copy-dd i { display: block; height: 100%; background: var(--sun); }
 .copy-dd span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; }
 .copy-live { background: var(--raise); }
+.agent-chart, .broker-hub { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); display: grid; gap: 12px; min-width: 0; }
+.agent-chart-head { display: flex; justify-content: space-between; gap: 12px; align-items: end; flex-wrap: wrap; }
+.agent-chart h2, .broker-hub h2, .agent-explain h3 { margin: 0; }
+.agent-chart p, .broker-hub p, .agent-explain p { color: var(--soft); }
+.agent-chart-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.agent-chart-bar label, .broker-form label { display: grid; gap: 4px; color: var(--mute); font-size: 12px; }
+.agent-chart-bar select, .broker-form select, .broker-form input, .broker-saved input { min-height: 36px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--raise); color: var(--text); }
+.agent-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-pills button { min-height: 32px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 99px; background: var(--raise); color: var(--soft); }
+.agent-pills button[aria-pressed=true] { border-color: var(--sun); color: var(--text); }
+.agent-chart-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(240px, .8fr); gap: 12px; min-width: 0; }
+.agent-chart-box { position: relative; min-width: 0; }
+.agent-chart-canvas { height: 380px; width: 100%; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.agent-explain { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); display: grid; gap: 8px; align-content: start; }
+.agent-explain ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.agent-explain li { display: grid; gap: 2px; }
+.agent-explain span { color: var(--soft); font-size: 13px; }
+.agent-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.agent-summary dt { color: var(--mute); font-size: 12px; }
+.agent-summary dd { font-weight: 700; }
+.broker-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.broker-pick button { text-align: left; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); display: grid; gap: 2px; }
+.broker-pick button[aria-selected=true] { outline: 2px solid var(--sun); }
+.broker-pick button.featured { border-color: color-mix(in oklab, var(--sun) 45%, var(--line)); }
+.broker-pick small { color: var(--mute); }
+.broker-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.broker-form .mission-bar, .broker-check { grid-column: 1 / -1; }
+.broker-check { display: flex; gap: 8px; align-items: center; color: var(--soft); }
+.broker-form label.broker-check { display: flex; }
+.broker-check input { width: 16px; height: 16px; min-height: 16px; padding: 0; }
+.agent-fills { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-fills button { min-height: 28px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 99px; background: var(--panel); color: var(--soft); font-size: 12px; }
+.agent-fills button[aria-selected=true] { border-color: var(--sun); color: var(--text); }
+.broker-saved { display: grid; gap: 10px; }
+.broker-saved li { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); display: grid; gap: 8px; }
+.broker-saved label { display: grid; gap: 4px; color: var(--mute); font-size: 12px; max-width: 180px; }
+.broker-saved header { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.broker-hub.compact .broker-pick { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 @media (max-width: 800px) {
   .copy-cards, .copy-card dl, .copy-follows dl { grid-template-columns: 1fr; }
   .copy-intro, .copy-card header, .copy-follows header { min-width: 0; }
@@ -115,4 +153,7 @@
   .mission-weights li { grid-template-columns: 1fr 42px; }
   .mission-weights i { grid-column: 1 / -1; }
   .mission-paper-stats { grid-template-columns: 1fr 1fr; }
+  .agent-chart-grid, .broker-form { grid-template-columns: 1fr; }
+  .agent-chart-canvas { height: 300px; }
+  .agent-chart-head { align-items: start; }
 }

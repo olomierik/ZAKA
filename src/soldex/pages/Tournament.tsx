@@ -27,7 +27,7 @@ export function Tournament() {
   const mine = useQuery(api.tournament.mine, synced ? {} : 'skip')
   const now = useNow()
   if (t === undefined) return <main className="coin coin-wait" role="status" aria-label="Loading the tournament"><span /><span /></main>
-  if (t === null) return <main className="empty"><h1>The first tournament starts soon</h1><p>Make an agent now and it can be in from the start.</p><Link className="btn primary" to="/agents#make">Make an agent</Link></main>
+  if (t === null) return <main className="empty"><h1>The first tournament starts soon</h1><p>Make an agent now and it can be in from the start.</p><Link className="btn primary" to="/agents/crew#make">Make an agent</Link></main>
   return (
     <main className="tournament">
       <header>
@@ -83,7 +83,7 @@ function Entry({ mine }: { mine?: Mine }) {
           <h2 id="entry">Pick the agent to enter</h2>
           <Pick agents={agents} />
         </>
-      ) : <><h2 id="entry">You need an agent first</h2><p>Give it a name, a face and a strategy. It takes a minute and starts with pretend money.</p><Link className="btn primary" to="/agents#make">Make an agent</Link></>}
+      ) : <><h2 id="entry">You need an agent first</h2><p>Give it a name, a face and a strategy. It takes a minute and starts with pretend money.</p><Link className="btn primary" to="/agents/crew#make">Make an agent</Link></>}
       {mine.before?.done && !mine.before.row.gone && (old
         ? <div className="last-time"><h3>Your last tournament, {days(mine.before.from, mine.before.to)}</h3><ResultCard result={mine.before} /></div>
         : <button className="btn small" onClick={() => setOld(true)}>Your card from last time</button>)}

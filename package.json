@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "convex": "convex dev",
-    "test:soldex": "bun scripts/test-soldex.ts && bun scripts/test-soldex-trade.ts && bun scripts/test-soldex-claim.ts && bun scripts/test-soldex-stats.ts && bun scripts/test-soldex-quantum.ts && bun scripts/test-soldex-bridge.ts && bun scripts/test-soldex-agents.ts && bun scripts/test-soldex-crew.ts && bun scripts/test-soldex-tournament.ts && bun scripts/test-soldex-connector.ts && bun scripts/test-soldex-bots.ts && bun scripts/test-soldex-signin.ts && bun scripts/test-soldex-live.ts && bun scripts/test-soldex-check.ts && bun scripts/test-core.ts",
+    "test:soldex": "bun scripts/test-soldex.ts && bun scripts/test-soldex-trade.ts && bun scripts/test-soldex-claim.ts && bun scripts/test-soldex-stats.ts && bun scripts/test-soldex-quantum.ts && bun scripts/test-soldex-bridge.ts && bun scripts/test-soldex-agents.ts && bun scripts/test-soldex-crew.ts && bun scripts/test-soldex-tournament.ts && bun scripts/test-soldex-connector.ts && bun scripts/test-soldex-bots.ts && bun scripts/test-soldex-signin.ts && bun scripts/test-soldex-live.ts && bun scripts/test-soldex-check.ts && bun scripts/test-core.ts && bun scripts/test-agent-floor.ts",
     "walkforward:desk": "bun scripts/walkforward-desk.ts",
     "build": "vite build",
     "server": "bun run server/index.ts",
@@ -51,7 +51,7 @@
     "clsx": "^2.1.1",
     "convex": "^1.52.0",
     "framer-motion": "^11.15.0",
-    "lightweight-charts": "^5.2.1",
+    "lightweight-charts": "^5.4.0",
     "lucide-react": "^0.468.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",

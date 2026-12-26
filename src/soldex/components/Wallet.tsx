@@ -93,7 +93,7 @@ export function AccountWindow() {
                 <p>{wallet.made ? 'To start trading, send SOL to your wallet’s address on the Solana network:' : `Trading with ${wallet.name}:`}</p>
                 <Address value={wallet.address} full />
                 <Link className="btn primary wide" to="/withdraw" onClick={() => openAccount(false)}><ArrowUpRight size={16} /> Send</Link>
-                {wallets.some(w => w.trading) && <Link className="btn wide" to="/agents?live" onClick={() => openAccount(false)}><Bot size={15} /> Agents’ trading wallet</Link>}
+                {wallets.some(w => w.trading) && <Link className="btn wide" to="/agents/crew" onClick={() => openAccount(false)}><Bot size={15} /> Agents’ trading wallet</Link>}
                 {wallets.some(w => w.made) && <Link className="btn wide" to="/wallet/backup" onClick={() => openAccount(false)}><KeyRound size={15} /> Back up or export key</Link>}
               </>
             ) : (

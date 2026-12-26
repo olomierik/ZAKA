@@ -91,7 +91,7 @@ export function signInBy(chosen: Way) { way = chosen; setAccount({ signing: 'wai
 export const stopSigning = () => setAccount({ signing: '' })
 
 // Sign-in opens by itself once per visit: for someone who arrived on the landing page and wasn't signed in last time.
-let greeted = typeof location !== 'undefined' && location.pathname !== '/'
+let greeted = true
 export function greet() {
   if (greeted) return
   greeted = true

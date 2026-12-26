@@ -1,4 +1,4 @@
-/** Execution Router: one fill path for paper. Live Solana stays on the existing Privy checks. */
+/** Execution Router: one fill path for paper. Live Robinhood Chain stays behind the proof gate. */
 import { ADAPTERS } from './adapters'
 import type { Fill, Quote } from './types'
 

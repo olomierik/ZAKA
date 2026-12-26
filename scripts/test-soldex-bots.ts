@@ -9,7 +9,7 @@ import { answer } from '../convex/lib/mcp'
 
 let fails = 0
 const check = (ok: boolean, msg: string) => { if (!ok) fails++; console.log(ok ? '  ✓' : '  ✗', msg) }
-const COIN = 'F3RpTkMGihMjyXKnjSA1wWExMeHnjSDfS4PBsDXnpump', MIN = 60_000
+const COIN = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263', MIN = 60_000
 
 console.log('what a bot may ask for')
 {

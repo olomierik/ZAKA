@@ -30,36 +30,16 @@ const PLANS: Record<Plan, string> = {
 }
 
 export function Agents() {
-  useTitle('Trading agents | SOLSENSE')
-  const room = useQuery(api.agents.room, {})
-  const board = useQuery(api.agents.board, {})
-  const now = useNow(1_000)
-  const late = room ? now - room.at > 180_000 : false
-  const [params, setParams] = useSearchParams(), live = params.has('live')
+  useTitle('Custom agents | ZAKA')
   return (
     <main className="agents">
       <header className="agents-head">
         <div>
-          <h1>Five agents. One control room.</h1>
-          <p>{live ? <>Follow an agent with <b>real SOL</b>, from a trading wallet that’s yours. Each time it buys or sells, so do you.</> : <>They hunt Solana coins day and night, and trade them with <b>pretend SOL</b> at real prices, so you can see how they do before you risk real money.</>}</p>
-          <MoneySwitch value={live ? 'live' : 'sim'} onChange={m => setParams(m === 'live' ? { live: '' } : {}, { replace: true })} />
+          <h1>Robinhood Chain and stock coin agents</h1>
+          <p>Make an agent for PONS and other launchpad coins, or for tokenized stock coins. Set its rules and manage the ones you already run. The live seven-agent desk stays on the desk page.</p>
         </div>
-        <p className={'agents-pulse' + (late ? ' late' : '')} role="status">
-          <i />{!room ? 'Starting up' : late ? `Paused. Last looked ${age(room.at, now)} ago` : `Working. Last looked ${age(room.at, now)} ago`}
-        </p>
       </header>
-      {!live && <Invite />}
-      {!live && <Link className="invite" to="/agents/bots"><Plug size={20} aria-hidden /><span><b>Have your own bot?</b> Let it trade pretend money here and see if it beats luck.</span><em>Bring your bot<ArrowRight size={15} /></em></Link>}
-      {live && <LiveRoom />}
-      <Floor room={room ?? undefined} />
-      <div className="agents-mid">
-        <Wallets board={board} now={now} />
-        <Feed log={room?.log} now={now} />
-      </div>
-      <Proof board={board} />
-      <Risks />
-      <Ranking board={board} live={live} now={now} />
-      <Make ready={!!room && !!board} />
+      <Make ready />
     </main>
   )
 }
