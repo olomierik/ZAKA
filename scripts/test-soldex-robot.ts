@@ -391,7 +391,10 @@ console.log('More markets, for practice accounts')
   await newer.s.db.patch(newer.s.row()._id, { asked: 2 }); await pass(3 * MIN, newer.t); check(newer.s.row().asked === 3, 'a robot that has been updated is asked for its broker’s list again')
   const wrong = await foreign(3, x => { x.tick.JP225m = 1 / 16_180 }); check(!wrong.t.log.some(l => /JP225/.test(l)) && wrong.t.log.some(l => /DE30/.test(l)) && /can’t be told in dollars/.test(wrong.s.orders('JP225')[0].why), 'a broker that says a yen is worth a hundredth of what it is isn’t believed', wrong.s.orders().map((o: Row) => [o.symbol, o.why]))
   const given = await foreign(3, x => { x.tick.JP225m = 1 }); check(given.t.log.some(l => /JP225/.test(l)) && given.t.positions.every(p => given.t.worth(p) <= 10_000), 'one that prices the Nikkei in dollars is')
-  const gone = await foreign(3, x => { x.dead.add('DE30m') }); check(!gone.t.log.some(l => /DE30/.test(l)) && /doesn’t let anyone buy/.test(gone.s.orders('DE30')[0].why), 'a market the broker lists but won’t sell is dropped at once')
+  const gone = await foreign(3, x => { x.dead.add('DE30m') }); check(gone.s.orders('DE30')[0].state === 'ready', 'a market the broker won’t sell just now is waited for'); await pass(55 * HOUR, gone.t)
+  check(!gone.t.log.some(l => /DE30/.test(l)) && /doesn’t let anyone buy/.test(gone.s.orders('DE30')[0].why), 'and dropped after a weekend of that')
+  const slow = await foreign(3, x => { x.tick.JP225m = 0 }), early = slow.s.orders('JP225')[0].state; slow.t.tick = {}; await pass(3 * MIN, slow.t)
+  check(early === 'ready' && slow.t.log.some(l => /JP225/.test(l)), 'a market whose dollar value isn’t known yet is bought once it is', slow.s.orders('JP225'))
 
   // Everybody else.
   const plain = await working(); Object.assign(plain.t.price, { AAVEUSDm: 95 }); await take(plain.s, [feed('AAVE/USD', [], 95, 50, 0.15)]); await pass(3 * MIN, plain.t)
@@ -483,6 +486,7 @@ console.log('The robot’s own file')
   const file = (f: string) => readFileSync(new URL('../public/robot/' + f, import.meta.url)), sha = (x: string | Buffer) => createHash('sha256').update(x).digest('hex'), built = file('built.txt').toString()
   check(built.includes('mq5 ' + sha(code.replace(/\r/g, ''))) && built.includes('ex5 ' + sha(file('SOLSENSE.ex5'))), 'the file people download was built from this very code')
   check(/if\(Private\(\)\)\s+return r;/.test(code) && /return !Private\(\) &&/.test(code) && (code.match(/^input /gm) ?? []).length === 2 && /input double RealMoney = 0;/.test(code), 'on a real account it’s silent and still until an amount is typed')
+  check(code.indexOf('SYMBOL_CURRENCY_PROFIT) == "USD"') < code.indexOf('SYMBOL_CURRENCY_BASE) == "USD"') && /BASE\) == "USD" && \(mode == SYMBOL_CALC_MODE_FOREX/.test(code), 'a share or an index is worth its price in the robot’s own check, even at a broker that calls its base currency USD')
   check(/worth \/ step \* price/.test(code) && /held \+ lots \* each > money/.test(code) && /money = MathMin\(money, RealMoney\)/.test(code) && /trade\.Buy\(lots, symbol, 0, stop, 0,/.test(code), 'the ceiling and the far stop are in the robot itself')
 }
 

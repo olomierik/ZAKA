@@ -316,10 +316,13 @@ export const hello = internalMutation({
       if (!name || !ours[o.symbol]) { await miss('your broker doesn’t offer it'); continue }
       if (!may || o.sentAt && now - o.sentAt < 2 * MIN) continue
       if (!p) { waiting = true; continue }
-      if (p.dead) { await miss('your broker lists this market but doesn’t let anyone buy it'); continue }
+      // Some brokers only stop buying for the weekend, so a once-a-day trade waits for that too.
+      if (p.dead && (!daily || now - o._creationTime > WEEKEND - 5 * MIN)) { await miss('your broker lists this market but doesn’t let anyone buy it'); continue }
       if (!p.open && daily && p.ask > 0 && !nearly(ours[o.symbol], p.ask, FROZEN)) { await miss('your broker has stopped trading this market: its price is an old one'); continue }
       if (!p.open || !(p.ask > 0)) { if (now - o._creationTime > (daily ? WEEKEND : KEEP_TRYING)) await miss('the market was closed at your broker'); else if (daily && !o.why) await change(o, { why: 'waiting for your broker to open this market' }); continue }
       if (!near(o.symbol, ours[o.symbol], p.ask)) { await miss('your broker’s price was too far from ours'); continue }
+      // MT5 takes a few minutes to work out what a market it has just started watching is worth in dollars.
+      if (!(unitAt(o.symbol, p) > 0) && now - o._creationTime < KEEP_TRYING) { waiting = true; continue }
       if (!believable(o.symbol, p, ours)) { await miss('your broker’s size for this market can’t be told in dollars'); continue }
       const usd = o.share * money, small = least(o.symbol, p), lots = lotsFor(usd, o.symbol, p) || (daily && small <= ROUND_UP * money ? p.min : 0), cost = lots * p.lot * unitAt(o.symbol, p)
       if (!lots) { await miss(`the smallest trade your broker takes is $${Math.ceil(least(o.symbol, p)).toLocaleString('en-US')}, and the agents wanted $${Math.round(usd).toLocaleString('en-US')}`); continue }

@@ -123,10 +123,13 @@ bool IsReal() { return AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_M
 //--- What one lot is worth in dollars. Zero when it can't be told: then nothing is bought.
 double LotUsd(string symbol, double price)
   {
-   if(SymbolInfoString(symbol, SYMBOL_CURRENCY_BASE) == "USD")
-      return SymbolInfoDouble(symbol, SYMBOL_TRADE_CONTRACT_SIZE);
+   // Priced in dollars: shares, US indexes, coins, gold, EURUSD. Brokers often give those a "base" of USD too, so this comes first.
    if(SymbolInfoString(symbol, SYMBOL_CURRENCY_PROFIT) == "USD")
       return SymbolInfoDouble(symbol, SYMBOL_TRADE_CONTRACT_SIZE) * price;
+   // A currency pair that starts with the dollar, like USDJPY: a lot is that many dollars.
+   long mode = SymbolInfoInteger(symbol, SYMBOL_TRADE_CALC_MODE);
+   if(SymbolInfoString(symbol, SYMBOL_CURRENCY_BASE) == "USD" && (mode == SYMBOL_CALC_MODE_FOREX || mode == SYMBOL_CALC_MODE_FOREX_NO_LEVERAGE))
+      return SymbolInfoDouble(symbol, SYMBOL_TRADE_CONTRACT_SIZE);
    // Priced in euros, yen and so on: what the broker says one step in price is worth in this account's dollars.
    double step = SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_SIZE), worth = SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_VALUE);
    if(AccountInfoString(ACCOUNT_CURRENCY) == "USD" && step > 0 && worth > 0)
