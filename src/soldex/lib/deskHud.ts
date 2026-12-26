@@ -10,13 +10,13 @@ export type DeskHud = {
 }
 
 const empty: DeskHud = {
-  symbol: 'EUR/USD',
+  symbol: 'BTC/USD',
   price: 0,
   change: 0,
   equity: 10_000,
   gatePassed: false,
   agents: 7,
-  formula: 'Size = clamp(Equity × Kelly_f, 2%, 5%) · ProofGate = [PF ≥ 1.2 ∧ DD < 20% ∧ Δ_luck > 0]',
+  formula: 'Size = Equity × min(25%, 0.5% / daily range) · ProofGate = [PF ≥ 1.2 ∧ DD < 20% ∧ Δ_luck > 0]',
 }
 
 let hud: DeskHud = empty

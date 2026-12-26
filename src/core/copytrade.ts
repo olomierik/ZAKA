@@ -4,7 +4,7 @@ import { expectancy, maxDrawdown, sharpe } from './math'
 import { proofGate } from './proof'
 import type { DeskFill, MarketKind, Quote, StrategyId } from './types'
 
-export const COPY_STORE = 'solsense:copytrade:v1'
+export const COPY_STORE = 'solsense:copytrade:v2'
 export const ALLOC = { min: 500, max: 100_000, default: 5_000 } as const
 export const DESK_CASH = 10_000
 
@@ -29,7 +29,7 @@ export const VAULTS: VaultDef[] = [
     name: 'Majors + Forex + Stock Coins Conservative',
     markets: ['forex', 'major', 'stock'],
     marketLabel: 'Forex, crypto majors and stock coins',
-    strategies: 'Session, reversion and trend, sized down',
+    strategies: 'Trends in crypto and dips elsewhere, sized down',
     risk: 0.6,
     feeRate: 0.10,
     maxDrawdown: 8,
@@ -40,22 +40,22 @@ export const VAULTS: VaultDef[] = [
     name: 'Multi-Market + Stock Coins Balanced',
     markets: ['launchpad', 'stock', 'forex', 'major'],
     marketLabel: 'All desk markets',
-    strategies: 'The full seven-agent mix at 1.0× risk',
+    strategies: 'Everything the seven agents do, at full size',
     risk: 1,
     feeRate: 0.15,
     maxDrawdown: 12,
-    blurb: 'Copies every paper fill the desk takes, across PONS coins, stock coins, forex and majors.',
+    blurb: 'Copies every paper trade the desk makes.',
   },
   {
     id: 'pons',
     name: 'Robinhood Chain & PONS High-Beta',
     markets: ['launchpad'],
     marketLabel: 'Robinhood Chain and PONS coins',
-    strategies: 'Order-flow and momentum, higher volatility',
+    strategies: 'None yet',
     risk: 1.4,
     feeRate: 0.20,
     maxDrawdown: 15,
-    blurb: 'Only Robinhood Chain launchpad fills. Wider swings, and a higher performance fee.',
+    blurb: 'Not open yet. The agents only watch these coins, because there are no past prices to test a strategy on.',
   },
 ]
 

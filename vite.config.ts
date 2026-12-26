@@ -14,13 +14,14 @@ export default defineConfig({
         target: 'https://query1.finance.yahoo.com',
         changeOrigin: true,
         rewrite: (p) => {
-          const pair = new URL(p, 'http://desk.local').searchParams.get('pair') ?? 'EURUSD'
+          const asked = new URL(p, 'http://desk.local').searchParams
+          const pair = asked.get('pair') ?? 'EURUSD'
           const key = pair.toUpperCase()
           const fx = key === 'XAUUSD' || key === 'EURUSD' || key === 'GBPUSD' || key === 'USDJPY'
           const yahoo = key === 'XAUUSD' ? 'GC=F' : fx ? `${key}=X` : key
-          return `/v8/finance/chart/${yahoo}?interval=1m&range=1d`
+          return `/v8/finance/chart/${yahoo}?${asked.get('days') === '1' ? 'interval=1d&range=2y' : 'interval=1m&range=1d'}`
         },
-        headers: { 'User-Agent': 'Mozilla/5.0 ArcSense desk' },
+        headers: { 'User-Agent': 'Mozilla/5.0 SOLSENSE desk' },
       },
     },
   },

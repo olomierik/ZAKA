@@ -49,7 +49,7 @@ export function Markets({ solana }: { solana: Row[] | undefined }) {
     { name: 'Crypto majors', what: 'On the desk, paper', to: '/desk', cells: desk.major },
     { name: 'Forex and gold', what: 'On the desk, paper', to: '/desk', cells: desk.forex },
     { name: 'Stock coins', what: 'On the desk, paper', to: '/screener/robinhood', cells: desk.stock },
-    { name: 'Robinhood Chain', what: 'On the desk, paper', to: '/screener/robinhood', cells: desk.launchpad },
+    { name: 'Robinhood Chain', what: 'Watched, not traded yet', to: '/screener/robinhood', cells: desk.launchpad },
     { name: 'Solana', what: 'Browse and trade', to: '/screener', cells: solana?.slice(0, 3).map(r => ({ name: r.symbol, price: price(r.price), to: `/token/${r.mint}`, change: r.change.h24 })) },
   ]
   return (

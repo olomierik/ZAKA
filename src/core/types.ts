@@ -51,6 +51,8 @@ export type Quote = {
   bars: Bar[]
   safety?: Safety
   feed?: FeedMode
+  /** When it last traded, if the service says. */
+  at?: number
   source?: string
   mint?: string
   buys5?: number

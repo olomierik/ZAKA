@@ -1,9 +1,7 @@
-/** Browser live feeds for the multi-market desk. Falls back to replay when an upstream is down. */
+/** Real prices for the desk: days for crypto, forex and stocks, and what Robinhood Chain coins are doing now. */
 import { PASSING } from '../../core/adapters'
-import {
-  applyTick, coinbaseBars, coinbaseFx, coinbaseTicker, dexPairs, frankfurterFx, geckoPairs, goldSpot,
-  isStockSymbol, krakenBars, krakenTicker, launchQuote, pairSafety, quoteFromBars, yahooBars,
-} from '../../core/feeds'
+import { DAY, oneADay, quoteDay } from '../../core/daily'
+import { applyTick, coinbaseBars, coinbaseTicker, dexPairs, geckoPairs, isStockSymbol, krakenBars, launchQuote, pairSafety, yahooBars } from '../../core/feeds'
 import type { Bar, FeedStatus, MarketKind, Quote } from '../../core/types'
 import type { DexPair } from '../../core/feeds'
 
@@ -37,74 +35,45 @@ async function first<T>(tries: (() => Promise<T | null>)[]): Promise<T | null> {
   return null
 }
 
-export async function loadMajors(hist: Hist, now = Date.now()): Promise<{ quotes: Quote[]; status: FeedStatus }> {
-  const quotes: Quote[] = []
-  let source = ''
-  for (const m of MAJORS) {
-    const tick = await first([
-      async () => { const t = coinbaseTicker(await getJson(`https://api.exchange.coinbase.com/products/${m.coinbase}/ticker`)); return t ? { ...t, source: 'Coinbase' } : null },
-      async () => { const t = krakenTicker(await getJson(`https://api.kraken.com/0/public/Ticker?pair=${m.kraken}`), m.kraken); return t ? { ...t, source: 'Kraken' } : null },
-    ])
-    if (!tick) continue
-    source = tick.source
-    let bars = hist.get(m.symbol) ?? []
-    if (bars.length < 200) {
-      const pulled = await first([
-        async () => { const b = coinbaseBars(await getJson(`https://api.exchange.coinbase.com/products/${m.coinbase}/candles?granularity=60`)); return b.length ? b : null },
-        async () => { const b = krakenBars(await getJson(`https://api.kraken.com/0/public/OHLC?pair=${m.kraken}&interval=1`), m.kraken); return b.length ? b : null },
-      ])
-      if (pulled) bars = pulled.slice(-300)
-    }
-    bars = applyTick(bars, tick.price, now, tick.volume)
-    hist.set(m.symbol, bars)
-    const spreadBps = tick.price > 0 ? ((tick.ask - tick.bid) / tick.price) * 10_000 : 2
-    quotes.push(quoteFromBars('major', m.symbol, bars, { feed: 'live', source: tick.source, spreadBps: Math.max(0.4, spreadBps), liquidity: 12_000_000, buys: 20, sells: 18 }))
-  }
-  if (!quotes.length) return { quotes: [], status: { mode: 'replay', source: 'replay', at: now, why: 'Coinbase and Kraken did not answer.' } }
-  return { quotes, status: { mode: 'live', source, at: now } }
+const slash = (s: string) => s.replace('/', '')
+type Loaded = { quotes: Quote[]; status: FeedStatus }
+const loaded = (quotes: Quote[], source: string, now: number, why: string): Loaded => (quotes.length ? { quotes, status: { mode: 'live', source, at: now } } : { quotes, status: { mode: 'replay', source: 'none', at: now, why } })
+
+/** 600 days of prices, today's included. The older half is asked for once. */
+async function cryptoDays(hist: Hist, m: (typeof MAJORS)[number], now: number): Promise<Bar[] | null> {
+  const page = async (to: number) => coinbaseBars(await getJson(`https://api.exchange.coinbase.com/products/${m.coinbase}/candles?granularity=86400&start=${new Date(to - 299 * DAY).toISOString()}&end=${new Date(to).toISOString()}`))
+  const old = hist.get(m.symbol + ' old') ?? (await page(now - 300 * DAY).catch(() => []))
+  if (old.length) hist.set(m.symbol + ' old', old)
+  const fresh = await page(now).catch(() => [])
+  if (fresh.length && old.length) return oneADay([...old, ...fresh].sort((x, y) => x.t - y.t))
+  const kraken = krakenBars(await getJson(`https://api.kraken.com/0/public/OHLC?pair=${m.kraken}&interval=1440`).catch(() => null), m.kraken)
+  return kraken.length ? oneADay(kraken) : null
 }
 
-/** A market whose newest real minute is this old is shut, or its feed is stuck. Either way the agents leave it alone. */
+export async function loadMajors(hist: Hist, now = Date.now()): Promise<Loaded> {
+  const quotes = await Promise.all(MAJORS.map(async m => {
+    const [bars, tick] = await Promise.all([cryptoDays(hist, m, now), getJson(`https://api.exchange.coinbase.com/products/${m.coinbase}/ticker`).then(coinbaseTicker).catch(() => null)])
+    if (!bars) return []
+    const last = bars[bars.length - 1]
+    if (tick) { last.c = tick.price; last.h = Math.max(last.h, tick.price); last.l = Math.min(last.l, tick.price) }
+    return [quoteDay({ market: 'major', symbol: m.symbol }, bars, { source: 'Coinbase', at: now })]
+  }))
+  return loaded(quotes.flat(), 'Coinbase', now, 'Coinbase and Kraken did not answer.')
+}
+
+/** A market that hasn't traded for this long is shut, or its feed is stuck. */
 const SHUT_MS = 20 * 60_000
 export function isClosed(q: Quote, now = Date.now()): boolean {
-  return (q.market === 'forex' || q.market === 'stock') && now - (q.bars[q.bars.length - 1]?.t ?? 0) > SHUT_MS
+  return (q.market === 'forex' || q.market === 'stock') && now - (q.at ?? q.bars[q.bars.length - 1]?.t ?? 0) > SHUT_MS
 }
 
-/** Today's real minutes from Yahoo. Nothing is added to them, so a closed market stays visibly closed. */
-const minutes = (symbol: string) => getJson(`/desk/fx?pair=${symbol.replace('/', '')}`).then(yahooBars).then(y => (y && y.bars.length > 1 ? y.bars.slice(-300) : null)).catch(() => null)
+const yahooDays = (market: MarketKind, symbols: readonly string[]) => Promise.all(symbols.map(async symbol => {
+  const got = yahooBars(await getJson(`/desk/fx?pair=${slash(symbol)}&days=1`).catch(() => null)), bars = oneADay(got?.bars ?? [])
+  return bars.length > 1 ? [quoteDay({ market, symbol }, bars, { source: 'Yahoo', at: got!.at })] : []
+})).then(x => x.flat())
 
-export async function loadForex(hist: Hist, now = Date.now()): Promise<{ quotes: Quote[]; status: FeedStatus }> {
-  const all = await Promise.all(FX.map(minutes))
-  const missing = FX.filter((s, i) => !all[i] && s !== 'XAU/USD')
-  const mids = missing.length ? await first([
-    async () => { const fx = coinbaseFx(await getJson('https://api.coinbase.com/v2/exchange-rates?currency=USD')); return Object.keys(fx).length ? { fx, source: 'Coinbase FX' } : null },
-    async () => { const fx = frankfurterFx(await getJson('https://api.frankfurter.dev/v2/rates?base=USD&quotes=EUR,GBP,JPY')); return Object.keys(fx).length ? { fx, source: 'Frankfurter' } : null },
-  ]) : null
-  const gold = all[FX.indexOf('XAU/USD')] ? 0 : (await first([async () => { const p = goldSpot(await getJson('https://api.gold-api.com/price/XAU')); return p > 0 ? p : null }])) ?? 0
-  const quotes: Quote[] = []
-  for (const [i, symbol] of FX.entries()) {
-    const price = symbol === 'XAU/USD' ? gold : (mids?.fx[symbol] ?? 0)
-    const bars = all[i] ?? (price > 0 ? applyTick(hist.get(symbol) ?? [], price, now, 1) : null)
-    if (!bars) continue
-    hist.set(symbol, bars)
-    quotes.push(quoteFromBars('forex', symbol, bars, { feed: 'live', source: all[i] ? 'Yahoo' : symbol === 'XAU/USD' ? 'gold-api' : (mids?.source ?? 'fx') }))
-  }
-  if (!quotes.length) return { quotes: [], status: { mode: 'replay', source: 'none', at: now, why: 'FX and gold feeds did not answer.' } }
-  return { quotes, status: { mode: 'live', source: quotes[0].source ?? 'Yahoo', at: now } }
-}
-
-export async function loadStocks(hist: Hist, now = Date.now()): Promise<{ quotes: Quote[]; status: FeedStatus }> {
-  const quotes: Quote[] = []
-  const all = await Promise.all(STOCKS.map(minutes))
-  for (const [i, symbol] of STOCKS.entries()) {
-    const bars = all[i]
-    if (!bars) continue
-    hist.set(symbol, bars)
-    quotes.push(quoteFromBars('stock', symbol, bars, { feed: 'live', source: 'Yahoo', liquidity: 6_000_000, spreadBps: 6, buys: 18, sells: 16 }))
-  }
-  if (!quotes.length) return { quotes: [], status: { mode: 'replay', source: 'none', at: now, why: 'Stock quotes did not answer.' } }
-  return { quotes, status: { mode: 'live', source: 'Yahoo', at: now } }
-}
+export const loadForex = async (_: Hist, now = Date.now()): Promise<Loaded> => loaded(await yahooDays('forex', FX), 'Yahoo', now, 'Forex and gold prices did not answer.')
+export const loadStocks = async (_: Hist, now = Date.now()): Promise<Loaded> => loaded(await yahooDays('stock', STOCKS), 'Yahoo', now, 'Stock prices did not answer.')
 
 function pickLaunch(pairs: DexPair[]) {
   const seen = new Set<string>()

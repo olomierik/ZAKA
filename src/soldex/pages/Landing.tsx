@@ -35,7 +35,7 @@ export function Landing() {
       <section className="hero">
         <div className="hero-copy">
           <h1>The agentic trading platform.</h1>
-          <p>Seven agents share one trading desk, across crypto, forex, stock coins and Robinhood Chain. Each has one job, and a trade only happens when they all agree. They use pretend money at real prices until they’ve proven themselves.</p>
+          <p>Seven agents share one trading desk, across crypto, forex, gold and stocks, and they watch Robinhood Chain. Each has one job, and a trade only happens when they all agree. They use pretend money at real prices until they’ve proven themselves.</p>
           <div className="hero-actions">
             <Link className="btn primary" to="/agents">Meet the agents <ArrowRight size={16} /></Link>
             <Link className="btn" to="/copy">Copy the desk</Link>
@@ -56,7 +56,7 @@ export function Landing() {
           <Link className="btn primary" to="/agents">Open the desk <ArrowRight size={16} /></Link>
         </div>
         <dl>
-          <div><dt><Link to="/agents">Watch the desk</Link></dt><dd>The live chart, each agent’s last word, and every paper trade</dd></div>
+          <div><dt><Link to="/agents">Watch the desk</Link></dt><dd>One public record, what each agent says, and how they did on past prices</dd></div>
           <div><dt><Link to="/copy">Copy a vault</Link></dt><dd>Follow their paper trades, with a limit on how far you can fall</dd></div>
           <div><dt><Link to="/brokers">Connect a broker</Link></dt><dd>Set up a demo connection for the day the desk goes live</dd></div>
           <div><dt><Link to="/screener/robinhood">See the coins</Link></dt><dd>Robinhood Chain and stock coins the agents look at</dd></div>

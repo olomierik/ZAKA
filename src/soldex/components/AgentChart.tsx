@@ -1,91 +1,48 @@
 // TradingView lightweight-charts view of the seven-agent desk: candles, the desk indicators, and each fill.
 import { CandlestickSeries, ColorType, createChart, createSeriesMarkers, LineSeries, type IChartApi, type IPriceLine, type ISeriesApi, type ISeriesMarkersPluginApi, type Time, type UTCTimestamp } from 'lightweight-charts'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  CRYPTO_PAIRS, FOREX_PAIRS, LAUNCH_PAIRS, STOCK_PAIRS, deskChart, marketOf, REPLAY_BARS, runAgentReplay,
-  type ReplayResult, type ReplayTrade, type TradeStep,
-} from '../../core'
-import type { CoordinationEvent, DeskFill, Position, Quote } from '../../core/types'
+import { CRYPTO_PAIRS, dayChart, FOREX_PAIRS, LAUNCH_PAIRS, RULE_NAME, ruleOf, SHOWN, STOCK_PAIRS, testDays, type ChartModel, type ChartTrade, type DayDesk, type Step as TradeStep } from '../../core'
+import type { Quote } from '../../core/types'
 
 const UP = '#2fd08a', DOWN = '#ff5a6a'
-const PILLS = [
-  ['ema', 'EMA 9 / 21'],
-  ['vwap', 'VWAP'],
-  ['bb', 'Bollinger'],
-  ['session', 'Session high / low'],
-] as const
+const PILLS = [['a30', '30-day average', '#ffc53d'], ['a100', '100-day average', '#5bb8ff'], ['a200', '200-day average', '#edf0f7']] as const
 type Pill = (typeof PILLS)[number][0]
 
 const sec = (t: number) => Math.floor(t / 1000) as UTCTimestamp
 
-export function AgentChart({
-  quotes, fills, positions, events, weights, proofLocked, inspect, symbol: given, onSymbol, testNonce,
-}: {
-  quotes: Quote[]
-  fills: DeskFill[]
-  positions: Position[]
-  events: CoordinationEvent[]
-  weights: Record<string, number>
-  proofLocked: boolean
-  inspect?: string
-  symbol?: string
-  onSymbol?: (symbol: string) => void
-  testNonce?: number
-}) {
-  const launches = useMemo(() => {
-    const live = quotes.filter(q => q.market === 'launchpad').map(q => q.symbol)
-    return [...new Set([...live, ...LAUNCH_PAIRS])]
-  }, [quotes])
-  const stocks = useMemo(() => {
-    const live = quotes.filter(q => q.market === 'stock').map(q => q.symbol)
-    return [...new Set([...live, ...STOCK_PAIRS])]
-  }, [quotes])
-  const [inner, setInner] = useState(inspect || 'BTC/USD')
-  const symbol = given ?? inner
-  const setSymbol = (next: string) => { setInner(next); onSymbol?.(next) }
-  const [on, setOn] = useState<Record<Pill, boolean>>({ ema: true, vwap: true, bb: true, session: true })
-  const [replay, setReplay] = useState<ReplayResult | null>(null)
+export function AgentChart({ quotes, desk, symbol, onSymbol }: { quotes: Quote[]; desk: DayDesk; symbol: string; onSymbol: (symbol: string) => void }) {
+  const names = (kind: Quote['market'], known: readonly string[]) => [...new Set([...quotes.filter(q => q.market === kind).map(q => q.symbol), ...known])]
+  const [on, setOn] = useState<Record<Pill, boolean>>({ a30: true, a100: false, a200: true })
+  const [test, setTest] = useState<ChartModel | null>(null)
+  const [short, setShort] = useState(false)
   const [picked, setPicked] = useState<string | null>(null)
   const quote = quotes.find(q => q.symbol === symbol)
-  const live = useMemo(() => {
-    if (!quote) return null
-    return deskChart(quote, fills, positions.find(p => p.symbol === symbol), events, proofLocked, weights)
-  }, [quote, fills, positions, symbol, events, proofLocked, weights])
-  const model = replay && replay.symbol === symbol ? replay : live
-  const trade = model?.trades.find((t: ReplayTrade) => t.id === picked) ?? model?.trades[model.trades.length - 1] ?? null
-
-  const [short, setShort] = useState(false)
-  const test = () => {
-    // With fewer than 200 real minutes the engine would make up the rest.
-    const few = (quote?.bars.length ?? 0) < REPLAY_BARS
-    setShort(few)
-    if (few) return
-    const market = marketOf(symbol)
-    const seeded = quote?.bars ?? []
-    const result = runAgentReplay(market, symbol, seeded, proofLocked)
-    setReplay(result)
-    setPicked(result.trades[result.trades.length - 1]?.id ?? null)
+  const live = useMemo(() => (quote ? dayChart(quote, desk) : null), [quote, desk])
+  const tested = test?.symbol === symbol ? test : null, model = tested ?? live
+  const trade = model?.trades.find(t => t.id === picked) ?? model?.trades[model.trades.length - 1] ?? null
+  const run = () => {
+    const r = quote ? testDays(quote) : null
+    setShort(!r); setTest(r); setPicked(null)
   }
-  useEffect(() => { if (testNonce) test() }, [testNonce])
 
   return (
     <section className="agent-chart" aria-label="Agent execution chart">
       <div className="agent-chart-head">
         <div>
-          <p className="mission-kicker">Plot1 · TradingView execution chart</p>
+          <p className="mission-kicker">{tested ? 'Test on past prices, not the desk’s record' : 'The desk’s record'}</p>
           <h2>How the agents took the trade</h2>
-          <p>Candles, the desk indicators, and a marker where it bought or sold. Test 200 Bars runs the agents over this market’s last 200 real minutes.</p>
+          <p>Each candle is a day. A marker shows where they bought or sold. The test runs the same agents over this market’s last {SHOWN} real days, with $10,000 of its own.</p>
         </div>
-        <button type="button" className="btn primary" onClick={test}>Test 200 Bars</button>
+        {tested ? <button type="button" className="btn" onClick={() => setTest(null)}>Back to the record</button> : <button type="button" className="btn primary" onClick={run}>Test the last {SHOWN} days</button>}
       </div>
 
       <div className="agent-chart-bar">
         <label>Pair
-          <select aria-label="Chart pair" value={symbol} onChange={e => { setSymbol(e.target.value); setShort(false); setReplay(null); setPicked(null) }}>
+          <select aria-label="Chart pair" value={symbol} onChange={e => { onSymbol(e.target.value); setShort(false); setTest(null); setPicked(null) }}>
             <optgroup label="Forex and gold">{FOREX_PAIRS.map(p => <option key={p}>{p}</option>)}</optgroup>
             <optgroup label="Crypto">{CRYPTO_PAIRS.map(p => <option key={p}>{p}</option>)}</optgroup>
-            <optgroup label="Stock coins">{stocks.map(p => <option key={p}>{p}</option>)}</optgroup>
-            <optgroup label="PONS and launchpads">{launches.map(p => <option key={p}>{p}</option>)}</optgroup>
+            <optgroup label="Stock coins">{names('stock', STOCK_PAIRS).map(p => <option key={p}>{p}</option>)}</optgroup>
+            <optgroup label="PONS and launchpads">{names('launchpad', LAUNCH_PAIRS).map(p => <option key={p}>{p}</option>)}</optgroup>
           </select>
         </label>
         <div className="agent-pills" role="group" aria-label="Indicator overlays">
@@ -95,23 +52,23 @@ export function AgentChart({
         </div>
       </div>
 
-      {short && <p className="note" role="status">There aren’t 200 real minutes for {symbol} yet, so there’s nothing honest to test on.</p>}
+      {short && <p className="note" role="status">There aren’t enough past days for {symbol}, so there’s nothing honest to test on.</p>}
       <div className="agent-chart-grid">
         <ChartCanvas model={model} on={on} onPick={setPicked} />
-        <Explainer trade={trade} replay={replay && replay.symbol === symbol ? replay : null} modelTrades={model?.trades ?? []} open={model?.open ?? null} levels={model?.levels ?? null} onPick={setPicked} />
+        <Explainer trade={trade} model={model} onPick={setPicked} />
       </div>
     </section>
   )
 }
 
-function ChartCanvas({ model, on, onPick }: { model: ReplayResult | null; on: Record<Pill, boolean>; onPick: (id: string) => void }) {
+function ChartCanvas({ model, on, onPick }: { model: ChartModel | null; on: Record<Pill, boolean>; onPick: (id: string) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const chart = useRef<IChartApi | null>(null)
   const candles = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const lines = useRef<ISeriesApi<'Line'>[]>([])
   const marks = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
   const priceLines = useRef<IPriceLine[]>([])
-  const trades = useRef<ReplayTrade[]>([])
+  const trades = useRef<ChartTrade[]>([])
   const pick = useRef(onPick)
   trades.current = model?.trades ?? []
   pick.current = onPick
@@ -122,7 +79,7 @@ function ChartCanvas({ model, on, onPick }: { model: ReplayResult | null; on: Re
       layout: { background: { type: ColorType.Solid, color: '#0b0d14' }, textColor: '#b3bacb', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11 },
       grid: { vertLines: { color: '#222838' }, horzLines: { color: '#222838' } },
       rightPriceScale: { borderColor: '#343c52' },
-      timeScale: { borderColor: '#343c52', timeVisible: true, secondsVisible: false },
+      timeScale: { borderColor: '#343c52', timeVisible: false },
       crosshair: { vertLine: { color: '#8b93a7', labelBackgroundColor: '#191d29' }, horzLine: { color: '#8b93a7', labelBackgroundColor: '#191d29' } },
     })
     const series = c.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN })
@@ -132,7 +89,7 @@ function ChartCanvas({ model, on, onPick }: { model: ReplayResult | null; on: Re
     const click = (ev: { time?: unknown }) => {
       if (ev.time == null) return
       const t = Number(ev.time) * 1000
-      const hit = [...trades.current].reverse().find(x => Math.abs(x.at - t) < 90_000)
+      const hit = [...trades.current].reverse().find(x => Math.abs(x.at - t) < 43_200_000)
       if (hit) pick.current(hit.id)
     }
     c.subscribeClick(click)
@@ -151,29 +108,19 @@ function ChartCanvas({ model, on, onPick }: { model: ReplayResult | null; on: Re
       s.setData(pts.map(p => ({ time: sec(p.t), value: p.value })))
       lines.current.push(s)
     }
-    if (on.ema) { add(model.indicators.emaFast, '#ffc53d'); add(model.indicators.emaSlow, '#2fd08a') }
-    if (on.vwap) add(model.indicators.vwap, '#edf0f7')
-    if (on.bb) { add(model.indicators.bbUpper, '#2fd08a'); add(model.indicators.bbLower, '#2fd08a') }
-    if (on.session) { add(model.indicators.sessionHigh, '#ffc53d'); add(model.indicators.sessionLow, '#ffc53d') }
+    for (const [id, , color] of PILLS) if (on[id]) add(model.averages[id], color)
     marks.current?.setMarkers(model.trades.map(t => ({
       time: sec(t.at),
       position: t.side === 'buy' ? 'belowBar' : 'aboveBar',
-      color: t.side === 'buy' ? UP : t.action === 'partial' ? '#ffc53d' : DOWN,
+      color: t.side === 'buy' ? UP : t.pnl > 0 ? '#ffc53d' : DOWN,
       shape: t.side === 'buy' ? 'arrowUp' : 'arrowDown',
       text: t.side === 'buy' ? 'BUY' : 'SELL',
     })))
     for (const line of priceLines.current) series.removePriceLine(line)
     priceLines.current = []
-    const linesAt = model.open ?? model.levels
-    if (linesAt) {
-      const tag = model.open ? '' : 'Last '
+    if (model.open) {
       const mk = (price: number, title: string, color: string) => series.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true })
-      priceLines.current = [
-        mk(linesAt.entry, `${tag}Entry`, '#ffc53d'),
-        mk(linesAt.stop, `${tag}Stop`, DOWN),
-        mk(linesAt.takeProfit, `${tag}Take profit`, UP),
-        mk(linesAt.trail, `${tag}Trail`, '#2fd08a'),
-      ]
+      priceLines.current = [mk(model.open.entry, 'Bought', UP), mk(model.open.line.price, model.open.line.what, '#ffc53d')]
     }
     c.timeScale().fitContent()
   }, [model, on])
@@ -186,41 +133,40 @@ function ChartCanvas({ model, on, onPick }: { model: ReplayResult | null; on: Re
   )
 }
 
-function Explainer({ trade, replay, modelTrades, open, levels, onPick }: { trade: ReplayTrade | null; replay: ReplayResult | null; modelTrades: ReplayTrade[]; open: ReplayResult['open']; levels: ReplayResult['levels']; onPick: (id: string) => void }) {
+function Explainer({ trade, model, onPick }: { trade: ChartTrade | null; model: ChartModel | null; onPick: (id: string) => void }) {
+  const s = model?.summary
   return (
     <aside className="agent-explain" aria-label="How the agents took this trade">
-      <h3>How the agents took this trade</h3>
-      {(open ?? levels) && <p className="agent-open">{open ? 'Open position lines' : 'Last trade lines'}: Entry {(open ?? levels)!.entry.toPrecision(6)}, Stop {(open ?? levels)!.stop.toPrecision(6)}, Take profit {(open ?? levels)!.takeProfit.toPrecision(6)}, Trail {(open ?? levels)!.trail.toPrecision(6)}.</p>}
-      {replay && (
+      <h3>{s ? `The last ${SHOWN} days, tested` : 'How the agents took this trade'}</h3>
+      {model?.open && <p className="agent-open">Holding since {model.open.entry.toPrecision(6)}. {model.open.line.what} {model.open.line.price.toPrecision(6)}.</p>}
+      {s && (
         <dl className="agent-summary">
-          <div><dt>Trades</dt><dd>{replay.summary.trades}</dd></div>
-          <div><dt>Win rate</dt><dd>{replay.summary.trades ? `${replay.summary.winRate.toFixed(0)}%` : '—'}</dd></div>
-          <div><dt>Profit factor</dt><dd>{replay.summary.factor.toFixed(2)}</dd></div>
-          <div><dt>Max drawdown</dt><dd>{replay.summary.drawdown.toFixed(1)}%</dd></div>
-          <div><dt>Net PnL</dt><dd>{replay.summary.netPnl.toFixed(2)}</dd></div>
-          <div><dt>Vs Sense Luck</dt><dd>{replay.summary.vsLuck.toFixed(2)}</dd></div>
+          <div><dt>Finished trades</dt><dd>{s.trades}</dd></div>
+          <div><dt>Won</dt><dd>{s.trades ? `${s.winRate.toFixed(0)}%` : '—'}</dd></div>
+          <div><dt>Result</dt><dd>{cash(s.netPnl)}</dd></div>
+          <div><dt>Luck’s result</dt><dd>{cash(s.luckPnl)}</dd></div>
+          <div><dt>Profit factor</dt><dd>{s.factor.toFixed(2)}</dd></div>
+          <div><dt>Worst fall</dt><dd>{s.drawdown.toFixed(1)}%</dd></div>
         </dl>
       )}
-      {!trade && <p>No fill on this pair yet. Run the 200-bar test, or wait for the desk to take a paper trade. Click a marker to read its seven steps.</p>}
-      {!!modelTrades.length && (
-        <div className="agent-fills" role="listbox" aria-label="Desk fills on this chart">
-          {modelTrades.map(t => (
-            <button key={t.id} type="button" role="option" aria-selected={trade?.id === t.id} onClick={() => onPick(t.id)}>
-              {t.side === 'buy' ? 'BUY' : 'SELL'} {t.action}
-            </button>
-          ))}
+      {!trade && <p>{s ? 'The agents found nothing to buy here in that time.' : 'The desk hasn’t traded this market yet.'}</p>}
+      {!!model?.trades.length && (
+        <div className="agent-fills" role="listbox" aria-label="Trades on this chart">
+          {model.trades.slice(-16).map(t => <button key={t.id} type="button" role="option" aria-selected={trade?.id === t.id} onClick={() => onPick(t.id)}>{t.side === 'buy' ? 'Buy' : 'Sell'} {date(t.at)}</button>)}
         </div>
       )}
       {trade && (
         <>
-          <p className="agent-explain-fill"><b>{trade.side === 'buy' ? 'BUY / LONG' : 'SELL / EXIT'}</b> {trade.symbol} · {trade.strategy} · {trade.price.toPrecision(6)}</p>
+          <p className="agent-explain-fill"><b>{trade.side === 'buy' ? 'Bought' : 'Sold'}</b> {trade.symbol} at {trade.price.toPrecision(6)} on {date(trade.at)}, {RULE_NAME[ruleOf({ strategy: trade.strategy, market: trade.market })].toLowerCase()} rule{trade.side === 'sell' && `, ${trade.pnl > 0 ? 'made' : 'lost'} $${Math.abs(trade.pnl).toFixed(2)}`}</p>
           <ol>{trade.steps.map(s => <Step key={s.n} step={s} />)}</ol>
         </>
       )}
     </aside>
   )
 }
+const date = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 function Step({ step }: { step: TradeStep }) {
   return <li><b>{step.n}. {step.title}</b><span>{step.detail}</span></li>
 }
+const cash = (n: number) => `${n < 0 ? '−' : '+'}$${Math.abs(n).toFixed(2)}`

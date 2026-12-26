@@ -43,7 +43,7 @@ export function CopyVaults({
         <div>
           <p className="mission-kicker">Paper copy · high-water mark</p>
           <h2>Copy a vault in one click</h2>
-          <p>Each vault follows the same seven-agent desk. Paper fills are mirrored in proportion to your allocation, with the desk’s fee and slippage. A performance fee is charged only when your equity makes a new high. A few trades prove nothing: the desk has to finish 300 and beat luck before live copying opens.</p>
+          <p>Each vault follows the same seven-agent desk. It trades about twice a week. Your copy buys and sells in proportion the next time you open this page, at the price it is then, with the same costs. A performance fee is charged only when your equity makes a new high. A few trades prove nothing: the desk has to finish 300 and beat luck before live copying opens.</p>
         </div>
         <p className="copy-pro"><Link className="link" to="/desk">Live chart and floor</Link> · <Link className="link" to="/brokers">Broker hub</Link></p>
       </section>
@@ -69,7 +69,7 @@ export function CopyVaults({
                 <div><dt>Performance fee</dt><dd>{Math.round(v.feeRate * 100)}%</dd></div>
                 <div><dt>Default drawdown stop</dt><dd>{v.maxDrawdown}%</dd></div>
               </dl>
-              {mine && mine.status !== 'stopped' ? (
+              {v.id === 'pons' ? <p className="note">Opens once a strategy for these coins has been tested.</p> : mine && mine.status !== 'stopped' ? (
                 <p className="copy-on">Following · {mine.status === 'paused' ? 'paused' : 'on'} · {money(mine.allocation)}</p>
               ) : (
                 <form className="copy-form" onSubmit={e => { e.preventDefault(); follow(v.id) }}>

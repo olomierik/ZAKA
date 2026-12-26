@@ -71,3 +71,6 @@
 .desk-head p { max-width: 68ch; color: var(--soft); font-size: 16px; }
 .desk-links { display: flex; flex-wrap: wrap; gap: 10px; }
 .mission .copy-intro h2 { font-size: 28px; }
+.tested small { display: block; color: var(--mute); font-size: 11px; font-weight: 400; }
+.tested thead td, .tested thead th { font-size: 12px; }
+.eq-card .tex { white-space: normal; overflow-wrap: anywhere; }

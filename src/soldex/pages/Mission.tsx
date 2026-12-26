@@ -1,11 +1,12 @@
-// Mission control: the seven local agents, live or replay feeds, and the proof gate.
+// The seven-agent desk: one book worked out from real daily prices, the same for every visitor.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import {
-  expectancy, guard, kelly, maxDrawdown, metricsOf, openDesk, profitFactor, proofGate, sharpe, step,
-  STRATEGY_LABEL, regimeWord, type ClosedTrade, type CoordinationEvent, type MarketKind, type Position, type Role, type Scenario, type StrategyId,
+  expectancy, guard, lineOf, look, metricsOf, openDesk, profitFactor, proofGate, regimeWord, ruleOf, runDays, RULE_NAME, scoreOf, sharpe, SINCE, STRATEGY_LABEL, TESTED, maxDrawdown,
+  type ClosedTrade, type CoordinationEvent, type DayDesk, type MarketKind, type Position, type Role, type Scenario,
   loadCopy, mirrorDesk, saveCopy, type CopyState,
 } from '../../core'
+import { MessageBus } from '../../core/bus'
 import { scenarioQuote } from '../../core/feeds'
 import { TOKEN, TOKEN_UTILITY } from '../../core/tokenConfig'
 import { AgentChart } from '../components/AgentChart'
@@ -17,14 +18,15 @@ import { DESK_FORMULA, setDeskHud } from '../lib/deskHud'
 import type { Bar, Quote } from '../../core/types'
 
 const NODES: { role: Role; name: string; job: string }[] = [
-  { role: 'ingest', name: 'Ingest', job: 'Normalizes snapshots, spreads and order flow.' },
-  { role: 'guard', name: 'Safety Guard', job: 'Fails closed when a check is missing or bad.' },
-  { role: 'regime', name: 'Regime', job: 'Trend, range, shock or illiquid.' },
-  { role: 'strategy', name: 'Strategy desk', job: 'Session, reversion, orderflow, trend, Sense Luck.' },
-  { role: 'risk', name: 'Risk', job: 'Protections, 2–5% size, staged exits.' },
-  { role: 'execution', name: 'Execution', job: 'Paper fills with fee, slip and latency.' },
-  { role: 'allocator', name: 'Allocator', job: 'Thompson weights and shadow promotion.' },
+  { role: 'ingest', name: 'Ingest', job: 'Brings in each market’s real prices.' },
+  { role: 'guard', name: 'Safety Guard', job: 'Refuses a price it can’t believe, or a coin that fails a check.' },
+  { role: 'regime', name: 'Regime', job: 'Says whether the market is going up over the long run.' },
+  { role: 'strategy', name: 'Strategy desk', job: 'Follows trends in crypto, and buys dips in markets that are going up.' },
+  { role: 'risk', name: 'Risk', job: 'Puts less into wilder markets, and stops buying if the book falls 20%.' },
+  { role: 'execution', name: 'Execution', job: 'Buys and sells at the day’s opening price, costs included.' },
+  { role: 'allocator', name: 'Allocator', job: 'Keeps score of each rule and where the money is.' },
 ]
+const MARKETS_NEEDED = 14
 
 type Filter = 'all' | MarketKind
 
@@ -34,7 +36,7 @@ export function Mission() {
   const copyRoute = pathname === '/copy' || pathname === '/agents/copy'
   useTitle(copyRoute ? 'Copy vaults | SOLSENSE' : 'SOLSENSE · agentic trading desk')
   const hist = useRef(new Map<string, Bar[]>())
-  const desk = useRef(openDesk())
+  const floor = useRef({ bus: new MessageBus(), counts: openDesk().counts })
   const [bookTab, setBookTab] = useState<'all' | 'open' | 'closed'>('all')
   const [tick, setTick] = useState(0)
   const [run, setRun] = useState(true)
@@ -49,8 +51,8 @@ export function Mission() {
   const copyRef = useRef(copy)
   copyRef.current = copy
   const [, bump] = useState(0)
+  const wholeRef = useRef(false)
   const [symbol, setSymbol] = useState(() => params.get('pair') || 'BTC/USD')
-  const [testNonce, setTestNonce] = useState(0)
 
   useEffect(() => {
     const pair = params.get('pair')
@@ -59,11 +61,11 @@ export function Mission() {
 
   useEffect(() => {
     if (!run) return
-    const id = window.setInterval(() => setTick(n => n + 1), Math.max(280, 1100 / speed))
+    const id = window.setInterval(() => setTick(n => n + 1), Math.max(1_200, 4_000 / speed))
     return () => clearInterval(id)
   }, [run, speed])
 
-  // Real prices only. A market that stops answering keeps its last ones for two minutes, then drops out.
+  // Real prices only. A market that stops answering keeps its last ones for ten minutes, then drops out.
   useEffect(() => {
     let gone = false
     const got = new Map<MarketKind, { at: number; quotes: Quote[] }>()
@@ -71,31 +73,43 @@ export function Mission() {
     const pull = () => (Object.keys(LOAD) as MarketKind[]).forEach(kind => {
       LOAD[kind](hist.current).catch(() => null).then(r => {
         if (gone) return
-        if (r) desk.current.feeds[kind] = r.status
         const real = r?.quotes.filter(q => q.market === kind && q.feed === 'live') ?? []
-        if (real.length) got.set(kind, { at: Date.now(), quotes: real })
-        else if (Date.now() - (got.get(kind)?.at ?? 0) > 120_000) got.delete(kind)
-        setLiveQuotes([...got.values()].flatMap(g => g.quotes))
+        if (real.length) got.set(kind, { at: Date.now(), quotes: [...real, ...(got.get(kind)?.quotes ?? []).filter(q => kind !== 'launchpad' && !real.some(x => x.symbol === q.symbol))] })
+        else if (Date.now() - (got.get(kind)?.at ?? 0) > 600_000) got.delete(kind)
+        setLiveQuotes((['major', 'stock', 'forex', 'launchpad'] as const).flatMap(k => got.get(k)?.quotes ?? []))
       })
     })
     pull()
-    const id = window.setInterval(pull, 20_000)
+    // Every 45 seconds, or every 9 while a market is still missing.
+    let n = 0
+    const id = window.setInterval(() => { n++; if (!document.hidden && (n % 5 === 0 || !wholeRef.current)) pull() }, 9_000)
     return () => { gone = true; clearInterval(id) }
   }, [])
 
-  useEffect(() => {
-    const open = liveQuotes.filter(q => !isClosed(q))
-    if (!open.length) return
-    step(desk.current, open, 40 + tick)
-    const nextCopy = mirrorDesk(copyRef.current, desk.current.fills, open, tick, desk.current.startCash)
-    copyRef.current = nextCopy
-    setCopy(nextCopy)
-    saveCopy(nextCopy)
-    bump(n => n + 1)
-  }, [liveQuotes, tick])
+  // The book is the same sum for everyone: every day since the record began, at real opening prices.
+  const days = useMemo(() => liveQuotes.filter(q => q.market !== 'launchpad'), [liveQuotes])
+  const whole = wholeRef.current = days.length >= MARKETS_NEEDED
+  const d: DayDesk = useMemo(() => runDays(whole ? days.map(q => ({ market: q.market, symbol: q.symbol, bars: q.bars })) : [], SINCE), [days, whole])
 
-  const d = desk.current
-  const events = d.events
+  // Copied vaults take the desk's new trades, at the price when this page sees them.
+  useEffect(() => {
+    if (!whole) return
+    const next = mirrorDesk(copyRef.current, d.fills, days, d.days.length, d.startCash)
+    copyRef.current = next
+    setCopy(next)
+    saveCopy(next)
+  }, [d, days, whole])
+
+  // The floor walks past one market at a time. It only looks: trades are made once a day.
+  useEffect(() => {
+    const q = liveQuotes[tick % Math.max(1, liveQuotes.length)]
+    if (!q || !run) return
+    look(floor.current.bus, floor.current.counts, q, Date.now(), isClosed(q), d)
+    bump(n => n + 1)
+  }, [tick])
+
+  const counts = floor.current.counts
+  const events = floor.current.bus.recent()
   const lastByRole = useMemo(() => {
     const m = new Map<string, CoordinationEvent>()
     for (const e of events) m.set(e.role, e)
@@ -110,7 +124,7 @@ export function Mission() {
   const quote = liveQuotes.find(q => q.symbol === symbol) ?? liveQuotes[0]
   const unreal = d.book.positions.reduce((s, p) => s + p.qty * (d.marks[p.symbol] ?? p.entry) - p.cost, 0)
   const realized = d.book.closed.reduce((s, t) => s + t.pnl, 0)
-  const kellyF = kelly(0.52, 1.4)
+  const score = scoreOf(d)
   const markets = useMemo(() => {
     const seen = new Set<string>()
     const rows = liveQuotes.filter(q => { if (seen.has(q.symbol)) return false; seen.add(q.symbol); return true })
@@ -128,14 +142,14 @@ export function Mission() {
       agents: 7,
       formula: DESK_FORMULA,
     })
-  }, [quote, symbol, d.book.equity, gate.passed, tick])
+  }, [quote, symbol, d.book.equity, gate.passed])
 
   // A drill: shows what the Guard would say if this happened now. It never touches the paper book.
   const shock = (kind: Scenario) => {
-    const hit = liveQuotes.filter(q => (kind === 'rug' ? q.market === 'launchpad' : kind === 'spread' ? q.market === 'forex' || q.market === 'major' : true))
+    const hit = liveQuotes.filter(q => (kind === 'rug' ? q.market === 'launchpad' : kind === 'spread' ? q.market === 'forex' || q.market === 'major' : q.market === 'launchpad'))
     const now = Date.now()
     setShockLog(hit.flatMap((q, i) => { const why = guard(scenarioQuote(q, kind)); return why ? [{ id: `drill-${now}-${i}`, at: now, market: q.market, symbol: q.symbol, role: 'guard' as const, action: 'refuse', status: 'blocked' as const, metrics: {}, reason: why, handoff: 'done' as const }] : [] }).slice(0, 8))
-    setScenarioNote(`Drill: ${kind === 'rug' ? 'if launchpad pools were drained' : kind === 'spread' ? 'if spreads jumped' : 'if prices jumped'} right now, the Guard would refuse these. The paper book isn’t touched.`)
+    setScenarioNote(`Drill: ${kind === 'rug' ? 'if launchpad pools were drained' : kind === 'spread' ? 'if spreads jumped' : 'if coin prices crashed'} right now, the Guard would refuse these. The paper book isn’t touched.`)
     setScenario(kind)
     window.setTimeout(() => setScenario('none'), 1200)
   }
@@ -150,7 +164,7 @@ export function Mission() {
           closed={d.book.closed}
           luck={d.luck.closed}
           equity={d.equity}
-          steps={Math.max(1, tick)}
+          steps={Math.max(1, d.days.length)}
           proof={{ pnls, luck, equity: d.equity }}
           positions={d.book.positions}
           quotes={liveQuotes}
@@ -164,7 +178,7 @@ export function Mission() {
     <main className="desk-page">
       <header className="desk-head">
         <h1>Seven agents. One trading desk.</h1>
-        <p>They share one book of $10,000 in pretend money, and trade crypto, forex, stock coins and Robinhood Chain at real prices. A trade needs all of them to agree. The desk runs while this page is open, and starts fresh each time.</p>
+        <p>They share one book of $10,000 in pretend money. They decide once a day, from finished days of real prices, and trade crypto, forex, gold and stocks at the next opening price. Robinhood Chain coins are watched but not traded yet, because there are no past prices to test on.</p>
         <p className="desk-links"><Link className="btn" to="/copy">Copy the desk</Link><Link className="btn" to="/brokers">Connect a broker</Link></p>
       </header>
       <div className="desk">
@@ -173,7 +187,7 @@ export function Mission() {
           <div className="win-title"><strong>Book</strong><span>Desk overview</span><small>paper</small></div>
           <div className="win-body">
             <p className="wb-pill ghost">{TOKEN.badge}</p>
-            <p>Seven local agents scan Robinhood Chain and PONS coins, tokenized stock coins, crypto majors, and forex, refuse what fails a check, then size a paper trade.</p>
+            <p>{whole ? `The record began on ${day(SINCE)} and everyone sees the same one. Most days nothing happens: in testing they made about two trades a week.` : 'Reading two years of prices for 14 markets. The book shows once they’re all in.'}</p>
             <p className="note">{TOKEN_UTILITY}</p>
             <table className="wb-stats">
               <tbody>
@@ -181,10 +195,11 @@ export function Mission() {
                 <tr><th>Cash</th><td>${d.book.cash.toFixed(0)}</td></tr>
                 <tr><th>Unrealized PnL</th><td className={unreal >= 0 ? 'up' : 'down'}>{money(unreal)}</td></tr>
                 <tr><th>Realized PnL</th><td className={realized >= 0 ? 'up' : 'down'}>{money(realized)}</td></tr>
+                <tr><th>Finished trades</th><td>{score.trades}{score.trades > 0 && `, ${score.wins} won`}</td></tr>
                 <tr><th>Profit Factor</th><td>{profitFactor(pnls).toFixed(2)}</td></tr>
-                <tr><th>Sharpe</th><td>{sharpe(pnls.map(x => x / 100)).toFixed(2)}</td></tr>
+                <tr><th>Sharpe</th><td>{sharpe(d.equity.slice(1).map((x, i) => x / d.equity[i] - 1)).toFixed(2)}</td></tr>
                 <tr><th>Max Drawdown</th><td>{maxDrawdown(d.equity).toFixed(1)}%</td></tr>
-                <tr><th>vs Sense Luck</th><td>{stats.luckDelta.toFixed(2)}</td></tr>
+                <tr><th>vs Sense Luck</th><td>{money(d.book.equity - d.luck.equity)}</td></tr>
                 <tr><th>Proof Gate</th><td className={gate.passed ? 'up' : 'mission-lock'}>{gate.passed ? 'PASSED' : 'LOCKED'}</td></tr>
               </tbody>
             </table>
@@ -201,7 +216,7 @@ export function Mission() {
             </div>
             <div className="mission-table-wrap">
               <table className="sheet">
-                <thead><tr><th>#</th><th>Symbol</th><th>Price</th><th>24h</th><th>Regime</th><th></th></tr></thead>
+                <thead><tr><th>#</th><th>Symbol</th><th>Price</th><th>24h</th><th>Long run</th><th></th></tr></thead>
                 <tbody>
                   {markets.map((q, i) => (
                     <tr key={q.symbol} className={`clickable${q.symbol === symbol ? ' on' : ''}`} onClick={() => setSymbol(q.symbol)}>
@@ -209,7 +224,7 @@ export function Mission() {
                       <td>{q.symbol}{isClosed(q) ? ' · Closed' : q.launchpad ? ` · ${q.launchpad}` : ''}</td>
                       <td>{fmtPx(q.price)}</td>
                       <td className={(q.change60 ?? 0) >= 0 ? 'up' : 'down'}>{(q.change60 ?? 0) >= 0 ? '+' : ''}{(q.change60 ?? 0).toFixed(2)}%</td>
-                      <td>{regimeWord((() => { const rs = d.regimes.filter(r => r.symbol === q.symbol); return rs[rs.length - 1]?.regime ?? d.regime })())}</td>
+                      <td>{(() => { return q.market === 'launchpad' ? 'WATCHED' : isUp(q) ? 'UP' : 'DOWN' })()}</td>
                       <td><Spark bars={q.bars} /></td>
                     </tr>
                   ))}
@@ -222,19 +237,9 @@ export function Mission() {
 
       <div className="desk-col">
         <section className="win" id="plot1">
-          <div className="win-title"><strong>Plot1</strong><span>Live TradingView Execution Chart</span><small>{symbol}</small></div>
+          <div className="win-title"><strong>Plot1</strong><span>Daily prices and the agents’ trades</span><small>{symbol}</small></div>
           <div className="win-body">
-            <AgentChart
-              quotes={liveQuotes}
-              fills={d.fills}
-              positions={d.book.positions}
-              events={events}
-              weights={d.weights}
-              proofLocked={!gate.passed}
-              symbol={symbol}
-              onSymbol={setSymbol}
-              testNonce={testNonce}
-            />
+            <AgentChart quotes={liveQuotes} desk={d} symbol={symbol} onSymbol={setSymbol} />
           </div>
         </section>
 
@@ -253,7 +258,7 @@ export function Mission() {
             <AgentFloor
               events={events}
               fills={d.fills}
-              counts={d.counts}
+              counts={counts}
               lastStatus={lastByRole}
               highlight={symbol}
               shock={scenario}
@@ -269,22 +274,22 @@ export function Mission() {
             <aside className="mission-inspect">
               <h3>{inspect.name}</h3>
               <p>{inspect.job}</p>
-              <p>{d.counts[inspect.role].pass} pass · {d.counts[inspect.role].block} block</p>
+              <p>{counts[inspect.role].pass} pass · {counts[inspect.role].block} block</p>
               <ul>{inspectEvents.map(e => <li key={e.id}><b>{e.status}</b> {e.symbol} · {e.reason}</li>)}</ul>
             </aside>
           )}
         </section>
 
         <section className="win" id="eq1">
-          <div className="win-title"><strong>Eq1</strong><span>Live Desk Equations & Proof Gate</span></div>
+          <div className="win-title"><strong>Eq1</strong><span>The Rules & Proof Gate</span></div>
           <div className="win-body">
             <div className="eq-grid">
-              <article className="eq-card"><header>Position Sizing <span>(1)</span></header><code className="tex">Size = clamp(Equity × Kelly_f, 2%, 5%)</code><p className="live">Kelly_f = {kellyF.toFixed(3)} · equity ${d.book.equity.toFixed(0)}</p></article>
-              <article className="eq-card"><header>Thompson Allocation <span>(2)</span></header><code className="tex">w_i ~ Beta(α_i, β_i) / Σ w</code><p className="live">{Object.entries(d.weights).map(([k, v]) => `${k} ${(v * 100).toFixed(0)}%`).join(' · ') || 'warming up'}</p></article>
-              <article className="eq-card"><header>Profit Factor <span>(3)</span></header><code className="tex">PF = Σ wins / |Σ losses|</code><p className="live">PF = {profitFactor(pnls).toFixed(2)}</p></article>
-              <article className="eq-card"><header>Expectancy vs Sense Luck <span>(4)</span></header><code className="tex">Δ_luck = E[desk] − E[luck]</code><p className="live">desk {expectancy(pnls).toFixed(2)} · luck {expectancy(luck).toFixed(2)} · Δ {stats.luckDelta.toFixed(2)}</p></article>
-              <article className="eq-card"><header>Max Drawdown <span>(5)</span></header><code className="tex">DD = max (peak − equity) / peak</code><p className="live">DD = {maxDrawdown(d.equity).toFixed(1)}%</p></article>
-              <article className="eq-card"><header>Proof Gate Theorem <span>(6)</span></header><code className="tex">PF ≥ 1.2 ∧ DD &lt; 20% ∧ Δ_luck &gt; 0</code><p className="live">{gate.checks.filter(c => c.ok).length}/{gate.checks.length} checks</p></article>
+              <article className="eq-card"><header>Trend, for Bitcoin and Ethereum <span>(1)</span></header><code className="tex">buy: P &gt; P₋₃₀ ∧ P &gt; avg₃₀ · else sell</code><p className="live">Held while a day closes above both</p></article>
+              <article className="eq-card"><header>Sharp drop, for crypto, forex and gold <span>(2)</span></header><code className="tex">buy: high₁₀ − P &gt; 3 · ATR₁₄ ∧ P &gt; avg₂₀₀</code><p className="live">Sold when it’s back over its 10 or 20-day average, or after 30 days</p></article>
+              <article className="eq-card"><header>Short dip, for stocks <span>(3)</span></header><code className="tex">buy: RSI₂ &lt; 10 ∧ P &gt; avg₁₀₀</code><p className="live">Sold when it’s back over its 5-day average, or after 20 days</p></article>
+              <article className="eq-card"><header>Position size <span>(4)</span></header><code className="tex">Size = Equity × min(25%, 0.5% / daily range)</code><p className="live">equity ${d.book.equity.toFixed(0)}</p></article>
+              <article className="eq-card"><header>Against Sense Luck <span>(5)</span></header><code className="tex">Δ_luck = E[desk] − E[luck]</code><p className="live">desk {expectancy(pnls).toFixed(2)} · luck {expectancy(luck).toFixed(2)} · Δ {stats.luckDelta.toFixed(2)}</p></article>
+              <article className="eq-card"><header>Proof gate <span>(6)</span></header><code className="tex">n ≥ 300 ∧ PF ≥ 1.2 ∧ DD &lt; 20% ∧ Δ_luck &gt; 0</code><p className="live">{gate.checks.filter(c => c.ok).length}/{gate.checks.length} checks</p></article>
             </div>
           </div>
         </section>
@@ -292,7 +297,7 @@ export function Mission() {
         <section className="win" id="log1">
           <div className="win-title"><strong>Log1</strong><span>Paper Positions & Closed Fills</span></div>
           <div className="win-body">
-            <PaperBook book={d.book} marks={d.marks} start={d.startCash} tab={bookTab} onTab={setBookTab} />
+            <PaperBook book={d.book} quotes={days} marks={d.marks} start={d.startCash} tab={bookTab} onTab={setBookTab} />
           </div>
         </section>
       </div>
@@ -300,16 +305,27 @@ export function Mission() {
       <div className="desk-col">
         <section className="win" id="plot4">
           <div className="win-title"><strong>Plot4</strong><span>Equity vs Sense Luck</span></div>
-          <div className="win-body well"><Equity desk={d.equity} luck={d.luckEquity} /></div>
+          <div className="win-body well">{d.days.length ? <Equity desk={d.equity} luck={d.luckEquity} /> : <p className="note">{whole ? `The line starts on ${day(SINCE)}, the record’s first day.` : 'Reading prices…'}</p>}</div>
+        </section>
+
+        <section className="win" id="tested">
+          <div className="win-title"><strong>Test</strong><span>On past prices, before they started</span></div>
+          <div className="win-body">
+            <table className="wb-stats tested">
+              <thead><tr><th>$10,000 became</th><td>Agents</td><td>Luck</td><td>Worst fall</td></tr></thead>
+              <tbody>{TESTED.map(t => <tr key={t.when}><th>{t.when}<small>{t.note}, {t.trades} trades</small></th><td>${t.end.toLocaleString('en-US')}</td><td>${t.luck.toLocaleString('en-US')}</td><td>{t.fall}%</td></tr>)}</tbody>
+            </table>
+            <p className="note">2026 is the fair test, and they only broke even in it. Bitcoin and Ethereum fell by almost half that year. Past results don’t promise future ones.</p>
+          </div>
         </section>
 
         <section className="win" id="eq2">
-          <div className="win-title"><strong>Eq2</strong><span>Allocator Weights & Agent Activity</span></div>
+          <div className="win-title"><strong>Eq2</strong><span>Where the Money Is & Agent Activity</span></div>
           <div className="win-body">
-            <Heat weights={d.weights} arms={d.arms} regime={d.regime} />
+            <Heat weights={d.weights} />
             <ul className="mission-weights" style={{ marginTop: 10 }}>
               {NODES.map(n => {
-                const c = d.counts[n.role]
+                const c = counts[n.role]
                 const tot = Math.max(1, c.pass + c.block)
                 return (
                   <li key={n.role}>
@@ -344,8 +360,9 @@ function Spark({ bars }: { bars: Bar[] }) {
   return <svg className="spark" viewBox="0 0 54 14" aria-hidden><path d={d} fill="none" stroke={xs[xs.length - 1] >= xs[0] ? '#2fd08a' : '#ff5a6a'} strokeWidth="1.2" /></svg>
 }
 
-function PaperBook({ book, marks, start, tab, onTab }: {
+function PaperBook({ book, quotes, marks, start, tab, onTab }: {
   book: { cash: number; equity: number; positions: Position[]; closed: ClosedTrade[] }
+  quotes: Quote[]
   marks: Record<string, number>
   start: number
   tab: 'all' | 'open' | 'closed'
@@ -371,18 +388,18 @@ function PaperBook({ book, marks, start, tab, onTab }: {
           {book.positions.length ? (
             <div className="mission-table-wrap">
               <table className="mission-table">
-                <thead><tr><th>Symbol</th><th>Market</th><th>Strategy</th><th>Side</th><th>Size</th><th>Entry</th><th>Now</th><th>Stop / high</th><th>Unrealized</th></tr></thead>
+                <thead><tr><th>Symbol</th><th>Market</th><th>Strategy</th><th>Side</th><th>Size</th><th>Entry</th><th>Now</th><th>Sells when</th><th>Unrealized</th></tr></thead>
                 <tbody>
                   {book.positions.map(p => {
                     const px = marks[p.symbol] ?? p.entry
                     const pnl = p.qty * px - p.cost
                     const pct = p.cost ? (pnl / p.cost) * 100 : 0
-                    const stop = p.entry * (1 - (p.stopPct ?? 8) / 100)
+                    const bars = quotes.find(q => q.symbol === p.symbol)?.bars, line = bars ? lineOf(p, bars) : null
                     return (
                       <tr key={p.id}>
-                        <td>{p.symbol}</td><td>{MARKET_NAME[p.market]}</td><td>{STRATEGY_LABEL[p.strategy]}</td><td>Buy</td>
+                        <td>{p.symbol}</td><td>{MARKET_NAME[p.market]}</td><td>{RULE_NAME[ruleOf(p)]}</td><td>Buy</td>
                         <td>{p.cost.toFixed(0)}</td><td>{fmtPx(p.entry)}</td><td>{fmtPx(px)}</td>
-                        <td>{fmtPx(stop)} / {fmtPx(p.high)}{p.tp1 != null ? ` · TP ${p.tp1.toFixed(1)}%` : ''}</td>
+                        <td>{line ? `${line.what.replace('Sells if a day', 'A day').replace('Sells once a day', 'A day')} ${fmtPx(line.price)}` : '—'}</td>
                         <td className={pnl >= 0 ? 'up' : 'down'}>{money(pnl)} · {money(pct)}%</td>
                       </tr>
                     )
@@ -390,7 +407,7 @@ function PaperBook({ book, marks, start, tab, onTab }: {
                 </tbody>
               </table>
             </div>
-          ) : <p className="note">Waiting for next approved entry...</p>}
+          ) : <p className="note">Nothing is held right now. The agents look again when the next day opens.</p>}
         </>
       )}
       {tab !== 'open' && (
@@ -399,12 +416,12 @@ function PaperBook({ book, marks, start, tab, onTab }: {
           {closed.length ? (
             <div className="mission-table-wrap">
               <table className="mission-table">
-                <thead><tr><th>Time</th><th>Symbol</th><th>Market</th><th>Strategy</th><th>Entry → exit</th><th>Size</th><th>Fees + slip</th><th>Realized</th><th>Exit</th></tr></thead>
+                <thead><tr><th>Day</th><th>Symbol</th><th>Market</th><th>Strategy</th><th>Entry → exit</th><th>Size</th><th>Fees + slip</th><th>Realized</th><th>Exit</th></tr></thead>
                 <tbody>
                   {closed.map((t, i) => (
                     <tr key={`${t.symbol}-${t.at}-${i}`}>
-                      <td>{new Date(t.at).toISOString().slice(11, 19)}</td>
-                      <td>{t.symbol}</td><td>{MARKET_NAME[t.market]}</td><td>{STRATEGY_LABEL[t.strategy]}</td>
+                      <td>{day(t.at)}</td>
+                      <td>{t.symbol}</td><td>{MARKET_NAME[t.market]}</td><td>{RULE_NAME[ruleOf(t)]}</td>
                       <td>{fmtPx(t.entry)} → {fmtPx(t.exit)}</td>
                       <td>{t.size.toFixed(0)}</td>
                       <td>{t.fee.toFixed(2)} · {t.slipBps.toFixed(1)} bp</td>
@@ -415,7 +432,7 @@ function PaperBook({ book, marks, start, tab, onTab }: {
                 </tbody>
               </table>
             </div>
-          ) : <p className="note">No paper trade has closed yet.</p>}
+          ) : <p className="note">No trade has finished yet.</p>}
         </>
       )}
     </section>
@@ -441,22 +458,19 @@ function Equity({ desk, luck }: { desk: number[]; luck: number[] }) {
   )
 }
 
-function Heat({ weights, arms, regime }: { weights: Record<string, number>; arms: Record<string, { paperOnly: boolean; n: number; pnl: number }>; regime: string }) {
-  const ids = Object.keys(STRATEGY_LABEL) as StrategyId[]
+function Heat({ weights }: { weights: Record<string, number> }) {
   return (
     <ul className="mission-weights">
-      {ids.map(id => {
-        const w = weights[id] ?? 0
-        const arm = arms[`${id}|${regime}`]
-        return (
-          <li key={id}>
-            <span>{STRATEGY_LABEL[id]}</span>
-            <i style={{ width: `${Math.round(w * 100)}%` }} />
-            <b>{Math.round(w * 100)}%</b>
-            {arm?.paperOnly && <small>paper-only</small>}
-          </li>
-        )
-      })}
+      {[['breakout', STRATEGY_LABEL.breakout], ['reversion', STRATEGY_LABEL.reversion], ['cash', 'Cash']].map(([id, name]) => (
+        <li key={id}><span>{name}</span><i style={{ width: `${Math.round((weights[id] ?? 0) * 100)}%` }} /><b>{Math.round((weights[id] ?? 0) * 100)}%</b></li>
+      ))}
     </ul>
   )
 }
+
+/** Above its 200-day average. */
+function isUp(q: Quote) {
+  const b = q.bars.slice(-200)
+  return b.length === 200 && q.price > b.reduce((s, x) => s + x.c, 0) / 200
+}
+const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })

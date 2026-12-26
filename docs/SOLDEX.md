@@ -11,10 +11,27 @@ The Solana agents, make-your-own, copying an agent, the tournament, outside bots
 Their backend and records are still in `convex`. `npx convex run agents:power '{"on":false}' --prod` stops the minute's work, and `{"on":true}` starts it again.
 `/agents/crew` (linked from the wallet menu for people with a trading wallet) lists a person's old agents and lets them take their money out.
 
-- **Real prices only:** the desk trades a market while its newest real minute is under 20 minutes old (`isClosed` in `lib/deskFeeds.ts`). Forex and stocks show as Closed at weekends and holidays.
-  Nothing is made up to fill a gap, and "Test 200 Bars" refuses a market with fewer than 200 real minutes. The market shocks are drills that never touch the book.
-- **Clock:** holding times run on the market's own clock (`engine.ts`), so a replay closes trades when the desk would have.
-- **It runs in the visitor's browser,** only while the page is open, and starts fresh each time.
+- **One record (`src/core/daily.ts`):** the desk looks at finished days only and trades at the next day's opening price. Every page works the book out from the same real
+  daily prices since `SINCE` (27 December 2026), so everyone sees the same record and nothing is stored. Prices: Coinbase (Kraken as a spare) and Yahoo through `/desk/fx?days=1`,
+  two years each. So the record can be rebuilt for about a year; before then it should move to the server.
+- **The seven agents' strategies (chosen 2026-12-26):**
+
+  | Rule | Markets | Buys | Sells |
+  |---|---|---|---|
+  | 30-day trend | BTC, ETH | a day closes above its 30-day average and above 30 days ago | when either stops being true |
+  | Sharp drop | BTC, ETH, forex, gold | 3 ordinary days (ATR 14) under the 10-day high, above the 200-day average | over the 10-day average (20 for forex), or after 30 days |
+  | Short dip | the 8 stocks | 2-day RSI under 10, above the 100-day average | over the 5-day average, or after 20 days |
+
+  - Size: a quarter of the book at most, less in wilder markets (0.5% ÷ the average daily range). No borrowing. Buying stops after a 20% fall. There is no stop-loss: one Bitcoin trade in 2026 lost 37%.
+  - **How they were chosen:** the old minute-by-minute rules lost to their own costs on real prices. 45 slower rules were tried on 1-hour, 4-hour and daily prices, with costs of 0.27% (crypto),
+    0.31% (stocks), 0.04% (forex) and 0.30% (gold) there and back. Nothing on 1-hour or 4-hour prices beat simply holding. These daily ones did, on our markets to the end of 2025 and on
+    29 other coins and 22 plain funds they weren't tuned on. Then they were fixed, and 2026 was opened once.
+  - **Results, $10,000 each time (agents / luck's middle result of 60 tries / deepest fall):** 2018 to 2024 $49,814 / $15,293 / 13.8%. 2025 $11,705 / $10,220 / 6.1%.
+    **2026, unseen: $9,962 / $9,203 / 9.4%**, better than 48 of 60 lucky books, which isn't proof. BTC and ETH fell 44% and 47% that year.
+  - Don't re-tune on 2026: it's been seen now. The public record is the next fair test. The stocks are today's winners, which flatters the early years.
+- **Robinhood Chain coins** go past the Guard but aren't traded, because there are no past prices to test on. The Robinhood Chain copy vault is closed for the same reason.
+- **Copy vaults** take the desk's new trades when the visitor's page next sees them, at the price then.
+- Tests: `bun scripts/test-daily.ts` (no peeking ahead, one record, costs, sizes, limits). The older minute engine (`engine.ts` `step`, `strategies.ts`, `replay.ts`) is only used by `test-core.ts` now.
 - **Not proven:** see the proof gate in `src/core/proof.ts` (300 trades, 1.2 profit factor, 20% drawdown, better than luck).
 
 | File | What |
@@ -352,9 +369,9 @@ Free: anyone pastes a coin from Solana, Ethereum, Base, BNB Chain, Arbitrum or R
 
 ## Mission control (/agents)
 
-`/agents` is the seven-agent desk. Seven roles run in the browser, with no model API: Ingest, Safety Guard, Regime, Strategy desk, Risk, Execution, and Allocator. Markets are Solana memecoins, forex (EUR/USD, GBP/USD, USD/JPY, XAU/USD) and crypto majors (BTC, ETH, SOL). Live public feeds (Coinbase/Kraken, Coinbase FX and gold-api, Convex launches / DexScreener / Jupiter / check reports) fall back to the deterministic replay when an upstream is down; each market shows a Live or Replay badge. Strategies are regime-gated: session breakout, VWAP/Bollinger reversion, orderflow micro-pullback, and cross-market trend following, with Sense Luck on the same feed and costs. Walk-forward is in the page and `bun scripts/walkforward-desk.ts`. Live capital stays locked until `proof()` passes, including a win over Sense Luck. The Solana paper crew is still at `/agents/crew`.
+`/agents` is the seven-agent desk: Ingest, Safety Guard, Regime, Strategy, Risk, Execution and Allocator, as plain rules with no AI service. How it trades and how it tested is under "The seven agents" at the top of this file.
 
-The desk chart (`src/soldex/components/AgentChart.tsx`) draws those bars with TradingView `lightweight-charts`: EMA 9/21, VWAP, Bollinger bands and the session high/low, plus a marker on each paper fill. Clicking a marker shows the seven steps (ingest, guard, regime, strategy readings, risk, fill, allocator). **Test Agent (200-Bar Replay)** runs 200 bars for the chosen forex or crypto pair at once (`src/core/replay.ts`) and reports trades, win rate, profit factor, drawdown and the result against Sense Luck. A visitor does not need to open a session or start a paper account to run that test. Paper copy is optional. Live broker orders stay locked until the proof gate passes.
+The desk chart (`src/soldex/components/AgentChart.tsx`) draws the last 200 days with TradingView `lightweight-charts`, the averages the rules use, and a marker on each trade with what all seven agents said. "Test the last 200 days" runs the same agents on that market alone, with a $10,000 book of its own.
 
 Broker connections (`/brokers`; `src/core/brokers.ts`) are non-custodial. First-class choices are Exness (MT4/MT5, servers such as `Exness-MT5Trial` and `Exness-MT5Real`), IC Markets, Pepperstone, XM, Deriv, FXCM, OANDA, Interactive Brokers, a generic MT4/MT5 broker with a custom server, Coinbase, Kraken, Binance, and a Solana wallet. Each connection defaults to Demo / Practice. **Test connection** checks the format and, with no server key vault configured, runs a simulated handshake labeled as simulated. Only non-secret metadata is kept in the browser (`solsense:brokers:v1`): broker, platform, server, environment, masked account, and risk caps. Raw tokens and passwords are not saved. Live order routing stays locked behind `proof()`.
 

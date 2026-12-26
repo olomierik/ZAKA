@@ -84,7 +84,7 @@ export function goldSpot(raw: unknown): number {
   return num(obj(raw).price)
 }
 
-export function yahooBars(raw: unknown): { price: number; bars: Bar[] } | null {
+export function yahooBars(raw: unknown): { price: number; bars: Bar[]; at?: number } | null {
   const chart = obj(obj(raw).chart)
   const first = obj(Array.isArray(chart.result) ? chart.result[0] : null)
   const meta = obj(first.meta)
@@ -101,7 +101,7 @@ export function yahooBars(raw: unknown): { price: number; bars: Bar[] } | null {
     return [{ t: num(t) * 1000, o, h: num(high[i]) || c, l: num(low[i]) || c, c, v: num(vol[i]) }]
   })
   const price = num(meta.regularMarketPrice) || bars[bars.length - 1]?.c || 0
-  return price > 0 ? { price, bars } : null
+  return price > 0 ? { price, bars, at: num(meta.regularMarketTime) * 1000 || undefined } : null
 }
 
 export type DexPair = {

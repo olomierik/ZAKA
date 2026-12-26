@@ -12,8 +12,8 @@ export const FIT: Record<StrategyId, Regime[]> = {
 }
 
 export const STRATEGY_LABEL: Record<StrategyId, string> = {
-  breakout: 'Cross-market trend',
-  reversion: 'VWAP / Bollinger reversion',
+  breakout: 'Follow the trend',
+  reversion: 'Buy the dip',
   orderflow: 'Orderflow pullback',
   session: 'Session breakout',
   luck: 'Sense Luck',
