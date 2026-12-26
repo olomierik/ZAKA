@@ -14,9 +14,9 @@ const COIN = 'F3RpTkMGihMjyXKnjSA1wWExMeHnjSDfS4PBsDXnpump', MIN = 60_000
 console.log('what a bot may ask for')
 {
   const bad = (t: string, a: Record<string, unknown>) => 'problem' in readBotWish(t, a), w = (t: string, a: Record<string, unknown>) => { const r = readBotWish(t, a); return 'problem' in r ? null : r }
-  check(w('buy', { coin: COIN })?.percent === OWN.percent && w('buy', { coin: COIN, percent: 7 })?.percent === 7 && w('sell', { coin: COIN })?.coin === COIN, 'a coin and a share of the wallet are read, with a share when it says none')
+  check(w('buy', { coin: COIN })?.percent === OWN.percent && w('buy', { coin: COIN, percent: 5 })?.percent === 5 && w('sell', { coin: COIN })?.coin === COIN, 'a coin and a share of the wallet are read, with a share when it says none')
   check(['BONK', '', 5, null, '0x' + 'a'.repeat(40), COIN + 'x'.repeat(30)].every(coin => bad('buy', { coin })) && bad('buy', {}) && bad('sell', {}), 'a name, a number, nothing or another chain’s address isn’t a coin')
-  check([0, 1, 31, 100, -5, 12.5, NaN, '20', true].every(percent => bad('buy', { coin: COIN, percent })), 'a share outside 2 to 30, in parts, or not a number is refused')
+  check([0, 1, 6, 31, 100, -5, 12.5, NaN, '20', true].every(percent => bad('buy', { coin: COIN, percent })), 'a share outside 2 to 5, in parts, or not a number is refused')
   check(bad('buy', { coin: COIN, sol: 5 }) && bad('my_wallet', { agent: 'x' }) && bad('sell', { coin: COIN, percent: 10 }), 'anything it doesn’t know is said, not ignored')
   check(BOT_TOOLS.every(t => t.description.length > 30 && t.inputSchema.additionalProperties === false) && !BOT_TOOLS.some(t => /withdraw|send|live|delete|agent/.test(t.name)), 'five tools, and none reaches real money or another agent')
   check(new Set(Object.values(PATHS).map(p => p.tool)).size === BOT_TOOLS.length && Object.values(PATHS).every(p => BOT_TOOLS.some(t => t.name === p.tool)), 'every tool has its web address')
@@ -41,7 +41,7 @@ console.log('the limits on its money')
   check(!!again(4) && again(6) === null && !!again(6, { ...DEFAULTS.trend }), 'the same coin again after 5 minutes. Our own agents still wait 4 hours')
   const rest = purse({ losses: 6, lastLossAt: now - MIN })
   check(hold(rest, own, COIN, now) === null && !!hold(rest, DEFAULTS.trend, COIN, now), 'it isn’t sent to rest after losses, as ours are')
-  check(sizeOf(purse(), { ...own, size: 30 }, 1e9, 100) <= 0.3 && sizeOf(purse(), { ...own, size: 30 }, 10_000, 100) <= 0.5 && sizeOf(purse({ cash: 0.05 }), own, 1e9, 100) < 0.05, 'never more than 30%, what the pool can take, or what it has')
+  check(sizeOf(purse(), { ...own, size: 5 }, 1e9, 100) <= 0.05 && sizeOf(purse(), { ...own, size: 5 }, 10_000, 100) <= 0.05 && sizeOf(purse({ cash: 0.02 }), own, 1e9, 100) < 0.02, 'never more than 5%, what the pool can take, or what it has')
   check(own.size <= LIMITS.size[1] && own.maxOpen <= LIMITS.maxOpen[1] && safeSettings(DEFAULTS.own).strategy === 'own', 'and nothing in its settings goes past the limits')
 }
 console.log('who may trade along')

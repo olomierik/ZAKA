@@ -29,11 +29,12 @@ export function Landing() {
     <main className="landing">
       <section className="hero">
         <div className="hero-copy">
-          <h1>Watch Solana move.</h1>
-          <p>Live prices for the coins people are trading on Solana right now, from every major launchpad. Buy and sell them here with your own wallet, or sign in with your email and get one.</p>
+          <h1>A desk you can watch think.</h1>
+          <p>Seven local agents scan Solana coins, forex and crypto majors, refuse what fails a safety check, and only then size a paper trade. No model API. Live money stays locked until a strategy beats Sense Luck.</p>
           <Search hero />
           <div className="hero-actions">
-            <Link className="btn primary" to="/screener">Open the screener <ArrowRight size={16} /></Link>
+            <Link className="btn primary" to="/agents">Open the desk <ArrowRight size={16} /></Link>
+            <Link className="btn" to="/screener">Open the screener</Link>
             <Link className="btn" to="/claim">Find SOL stuck in your wallet</Link>
             {official && <Link className="btn" to={`/token/${official}`}>SENSE, our official coin</Link>}
           </div>

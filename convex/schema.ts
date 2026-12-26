@@ -139,6 +139,8 @@ export default defineSchema({
     owner: v.string(), purse: v.id('purses'), agent: v.id('agents'), name: v.string(), face: v.number(), running: v.boolean(), stopped: v.optional(v.string()),
     start: v.number(), cash: v.number(), peak: v.number(), day: v.string(), dayStart: v.number(), losses: v.number(), lastLossAt: v.number(),
     trades: v.number(), won: v.number(), profit: v.number(), fees: v.number(), agreedAt: v.number(), createdAt: v.number(),
+    // Coins this budget bought lately, so the rebuy cooldown survives a restart. Absent on budgets from before this was kept.
+    recent: v.optional(v.array(v.object({ mint: v.string(), at: v.number() }))),
   }).index('by_owner_agent', ['owner', 'agent']).index('by_agent_running', ['agent', 'running']).index('by_running', ['running']),
   // One real trade. It's worked on when `next` has passed. Amounts that end in a comment are lamports, read from Solana.
   liveTrades: defineTable({

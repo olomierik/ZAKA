@@ -12,7 +12,7 @@ export const TOKEN = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 export const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
 
 /** The smallest real trade, in SOL. Under it, network costs eat the 10% the agents aim for. */
-export const SMALLEST_LIVE = 0.02
+export const SMALLEST_LIVE = 0.004
 /** SOL a trading wallet keeps for network costs, and so it can always sell. */
 export const KEEP = 0.012
 /** Agents one trading wallet may follow with real money, and how many may be followed at once by everybody. */

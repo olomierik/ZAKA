@@ -192,9 +192,11 @@ async function fresh(ready = true) {
   await w.db.insert('settings', { key: 'live', value: 'on' })
   await w.db.insert('agentCrew', { at: Date.now(), solUsd: SOL_USD })
   const agent = await w.db.insert('agents', { owner: 'house', name: 'Sense Rebound', face: 1, running: true, settings: DEFAULTS.rebound })
+  const won = Array.from({ length: 320 }, (_, i) => (i % 2 ? 6 : -3))
+  await w.db.insert('agentProof', { strategy: 'rebound', since: Date.now() - 40 * 86_400_000, percents: won, recent: [], luck: { percents: Array.from({ length: 320 }, () => -1), recent: [] } })
   if (ready) { await w.run('liveTrader:prepare', { address: w.address }); await w.run('liveTrader:confirm') }
   const lead = async () => w.db.insert('agentTrades', { agent, mint: COIN, symbol: 'COIN', state: 'open', price: 1 })
-  const buy = async () => { const trade = await lead(); await w.run('live:opened', { trade, price: 1, liquidity: 100_000, solUsd: SOL_USD }); return trade }
+  const buy = async () => { const live = w.db.all('agentLives')[0]; if (live) live.recent = []; const trade = await lead(); await w.run('live:opened', { trade, price: 1, liquidity: 100_000, solUsd: SOL_USD }); return trade }
   const sell = async (trade: string, ended = 'take') => { await w.db.patch(trade, { state: 'selling', ended }); await w.run('live:ending', { trade }) }
   const live = () => w.db.all('agentLives')[0], trades = () => w.db.all('liveTrades')
   return { w, agent, buy, sell, live, trades, start: (usd = 50) => w.run('liveTrader:start', { agent, usd, agreed: true }) }
@@ -208,7 +210,7 @@ const agrees = (f: Awaited<ReturnType<typeof fresh>>, before: number, what: stri
   const e = finish(32_000_000, 40_000_000, RENT)
   same([e.fee, e.kept, e.won, e.last], [Math.floor((8_000_000 + RENT - LAST_COST) * 0.05), 8_000_000 + RENT - LAST_COST - e.fee, true, true], 'the fee is 5% of what is left after every cost')
   same([finish(32_000_000, 30_000_000, RENT).fee, finish(32_000_000, 30_000_000, 0).last, finish(32_000_000, 32_005_000, 0).fee], [0, false, 0], 'a loss pays nothing, and neither does a gain smaller than its costs')
-  check(/too small/.test(startProblem(0.05, 20, 9)!) && /needs 0.100 SOL more/.test(startProblem(0.6, 20, 0.5)!) && startProblem(0.6, 20, 0.6) === null, 'a budget needs trades worth making and the money to be there')
+  check(/too small/.test(startProblem(0.05, 5, 9)!) && /needs 0.100 SOL more/.test(startProblem(0.6, 20, 0.5)!) && startProblem(0.6, 20, 0.6) === null, 'a budget needs trades worth making and the money to be there')
   const odd = { b: [1, { d: 'é"\n', c: null }], a: true, z: undefined }
   same(ordered(odd), canonicalize(odd), 'Privy’s request is written the way its standard says')
   const me = 'Me', wrapped = 'Wrapped', data = (first: number, lamports = 5n) => { const b = Buffer.alloc(12); b[0] = first; b.writeBigUInt64LE(lamports, 4); return new Uint8Array(b) }
@@ -321,7 +323,7 @@ for (const [what, twist] of Object.entries({
 }
 {
   const f = await fresh(); await f.start(10); const w = f.w
-  for (let i = 0; i < 4 && f.live().running; i++) { const t = await f.buy(); await w.settle(); w.price *= 0.55; await f.sell(t, 'stop'); await w.settle(); f.live().dayStart = 0; f.live().losses = 0 }
+  for (let i = 0; i < 30 && f.live().running; i++) { const t = await f.buy(); await w.settle(); w.price *= 0.55; await f.sell(t, 'stop'); await w.settle(); f.live().dayStart = 0; f.live().losses = 0 }
   await f.buy(); check(!f.live().running && /Down 30%/.test(f.live().stopped), 'down 30%, it stops itself')
 }
 

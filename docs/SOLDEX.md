@@ -339,7 +339,11 @@ Free: anyone pastes a coin from Solana, Ethereum, Base, BNB Chain, Arbitrum or R
 - **Checking coins by ourselves** (`sample`, every 30 minutes: one new Solana graduate, one new coin from another chain) builds the record without waiting for visitors. Off until `npx convex run check:setSampling '{"on":true}' --prod`.
 - **Tests:** `bun scripts/test-soldex-check.ts` (nothing is asked of any network; two coins recorded by `scripts/capture-soldex-check.ts`). 16 planted bugs were all caught.
 
-## Trading agents (/agents)
+## Mission control (/agents)
+
+`/agents` is the local multi-market desk. Seven roles run in the browser, with no model API: Ingest, Safety Guard, Regime, Strategy desk, Risk, Execution, and Allocator. Markets are Solana memecoins, forex (EUR/USD, GBP/USD, USD/JPY, XAU/USD) and crypto majors. The same `src/core` step is used for the replay. Live capital stays locked until `proof()` passes, including a win over Sense Luck. The Solana paper crew is still at `/agents/crew`.
+
+## Trading agents (/agents/crew)
 
 Five agents work a shared line once a minute (`convex/crons.ts` → `agents.run`): Scout (Jupiter's busiest graduated pump.fun
 coins), Guard (`refuse`), Analyst (`score`), Risk Manager (`hold`, `sizeOf`) and Trader (`shouldEnd`). SOLSENSE's

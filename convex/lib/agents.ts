@@ -21,7 +21,25 @@ export type Snap = {
   buys5?: number
   sells5?: number
   icon?: string
+  /** Chain safety. Missing on a live look means Guard refuses the coin. */
+  safety?: Safety
 }
+
+/** What Guard needs from the coin checker. Null on a field means it was not read. */
+export type Safety = {
+  mint: 'nobody' | 'contract' | 'person' | 'unknown'
+  freeze: 'nobody' | 'contract' | 'person' | 'unknown'
+  sellTried: number
+  sellWorked: number
+  top1: number | null
+  creator: number | null
+  lpFixed: number | null
+  lpHow: 'launchpad' | 'burned' | 'locked' | 'contract' | 'open' | null
+  taxSell: number | null
+}
+
+/** A coin the checker would let through. Tests and the historical backtest use this; live looks never invent it. */
+export const SAFE: Safety = { mint: 'nobody', freeze: 'nobody', sellTried: 3, sellWorked: 3, top1: 4, creator: 1, lpFixed: 100, lpHow: 'launchpad', taxSell: 0 }
 
 export const STRATEGIES = ['momentum', 'rebound', 'trend', 'scalp'] as const
 /** A strategy people can choose. */
@@ -58,7 +76,7 @@ export const STARTS = [10, 50, 100] as const
 // ── Limits nobody can loosen: not a user, not the learner ───────────
 
 export const LIMITS = {
-  take: [5, 200], stop: [5, 40], trail: [0, 50], hold: [5, 180], minScore: [40, 95], size: [2, 30], maxOpen: [1, 5],
+  take: [5, 200], stop: [5, 40], trail: [0, 50], hold: [5, 180], minScore: [40, 95], size: [2, 5], maxOpen: [1, 5],
   /** Percent of the day's starting money. Past it an agent opens nothing until midnight UTC. */
   dayLoss: 15,
   /** Percent of the highest the agent's money has been. Past it the agent stops until its owner starts it again. */
@@ -81,7 +99,7 @@ export const OWN = {
   /** Minutes before the same coin may be bought again. */
   again: 5,
   /** Percent of its money in one trade when it doesn't say. */
-  percent: 20,
+  percent: 5,
 } as const
 
 const clamp = (n: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, n))
@@ -97,9 +115,12 @@ export function safeSettings(s: Settings): Settings {
 
 // ── Guard: reasons a coin is refused, whatever its score ─────────────
 
-export const GUARD = { liquidity: 10_000, marketCap: 20_000, vol60: 5_000, minAge: 5, crash5: -35, thin: 0.02, wash: 60 } as const
+export const GUARD = { liquidity: 10_000, marketCap: 20_000, vol60: 5_000, minAge: 5, crash5: -35, thin: 0.02, wash: 60, top1: 30, creator: 20, lp: 80, tax: 15 } as const
+/** Pool money left, as a share of the high since the buy. Under this the trade is sold: a 35% drain. */
+export const POOL_KEEP = 0.65
 
-export function refuse(s: Snap): string | null {
+/** Why Guard refuses a coin. `safety: false` is only for a historical replay that cannot re-read the chain. */
+export function refuse(s: Snap, opt?: { safety?: boolean }): string | null {
   if (!(s.price > 0)) return 'no price'
   if (s.liquidity < GUARD.liquidity) return 'too little money in its pool'
   if (s.marketCap < GUARD.marketCap) return 'market cap too small'
@@ -108,6 +129,26 @@ export function refuse(s: Snap): string | null {
   if (s.m5 < GUARD.crash5) return 'crashing'
   if (s.liquidity / s.marketCap < GUARD.thin) return 'pool too thin for its size'
   if (s.vol60 / s.liquidity > GUARD.wash) return 'trading looks faked'
+  if (s.buys5 != null && s.sells5 != null && s.buys5 + s.sells5 >= 20 && s.sells5 > s.buys5 * 3) return 'sellers are rushing out'
+  if (opt?.safety === false) return null
+  return refuseSafety(s.safety)
+}
+
+/** Fail closed: anything unread is a refusal, not a pass. */
+export function refuseSafety(safe: Safety | undefined): string | null {
+  if (!safe) return 'safety not known'
+  if (safe.mint !== 'nobody') return safe.mint === 'unknown' ? 'mint authority not known' : 'someone can still make more coins'
+  if (safe.freeze !== 'nobody') return safe.freeze === 'unknown' ? 'freeze authority not known' : 'someone can still freeze coins'
+  if (!(safe.sellTried > 0)) return 'a sale was never tried'
+  if (safe.sellWorked * 2 <= safe.sellTried) return 'holders could not sell'
+  if (safe.top1 == null) return 'holders not known'
+  if (safe.top1 > GUARD.top1) return 'one wallet holds too much'
+  if (safe.creator == null) return 'creator holdings not known'
+  if (safe.creator > GUARD.creator) return 'the creator still holds too much'
+  if (safe.lpHow == null || safe.lpFixed == null) return 'pool lock not known'
+  if (safe.lpHow !== 'launchpad' && safe.lpFixed < GUARD.lp) return 'pool money is not locked'
+  if (safe.taxSell == null) return 'sell tax not known'
+  if (safe.taxSell > GUARD.tax) return 'selling costs too much in tax'
   return null
 }
 
@@ -167,15 +208,17 @@ export function score(strategy: Plan, s: Snap): Score | null {
   if (!RULES[strategy].every(r => r.ok(s))) return null
   const p = pace(s)
   const deep = 20 * ramp(Math.log10(s.liquidity), 4, 5)
+  const buys = s.buys5 ?? 0, sells = s.sells5 ?? 0, flow = buys + sells > 0 ? buys / (buys + sells) : 0.5
+  const push = 8 * ramp(flow, 0.45, 0.7)
   if (strategy === 'momentum') {
-    const v = 25 * ramp(s.m5, 4, 15) + 20 * ramp(s.h1, 5, 60) + 25 * ramp(p, 1.2, 3) + deep + 10 * (1 - ramp(s.m5, 25, 60))
-    return { score: Math.round(v), why: `up ${s.m5.toFixed(0)}% in 5 minutes, trading ${p.toFixed(1)}× faster than its hour` }
+    const v = 25 * ramp(s.m5, 4, 15) + 20 * ramp(s.h1, 5, 60) + 25 * ramp(p, 1.2, 3) + deep + 10 * (1 - ramp(s.m5, 25, 60)) + push
+    return { score: Math.min(100, Math.round(v)), why: `up ${s.m5.toFixed(0)}% in 5 minutes, trading ${p.toFixed(1)}× faster than its hour` }
   }
   // The others keep to bigger coins: they cost less to trade, and they were the ones that didn't sink afterwards.
   const big = 20 * ramp(Math.log10(s.marketCap), 5.7, 7.3)
   if (strategy === 'rebound') {
-    const v = 30 * ramp(-s.h1, 4, 14) + 20 * ramp(s.m5, -1.5, 1) + deep + big + 10 * ramp(p, 0.3, 1)
-    return { score: Math.round(v), why: `down ${(-s.h1).toFixed(0)}% this hour and no longer falling` }
+    const v = 30 * ramp(-s.h1, 4, 14) + 20 * ramp(s.m5, -1.5, 1) + deep + big + 10 * ramp(p, 0.3, 1) + push
+    return { score: Math.min(100, Math.round(v)), why: `down ${(-s.h1).toFixed(0)}% this hour and no longer falling` }
   }
   if (strategy === 'scalp') {
     const turn = s.vol60 / s.liquidity
@@ -183,8 +226,8 @@ export function score(strategy: Plan, s: Snap): Score | null {
     const v = s.marketCap >= SCALP.cap ? SCALP.good + (100 - SCALP.good) * best : 40 + (SCALP.good - 1 - 40) * best
     return { score: Math.round(v), why: `a big coin down ${(-s.h1).toFixed(0)}% this hour and still busy` }
   }
-  const v = 30 * ramp(s.h1, 2, 8) + 20 * (1 - ramp(Math.abs(s.m5 - 0.3), 0.3, 1.7)) + deep + big + 10 * ramp(p, 0.3, 1)
-  return { score: Math.round(v), why: `up ${s.h1.toFixed(0)}% over the hour, without a spike` }
+  const v = 30 * ramp(s.h1, 2, 8) + 20 * (1 - ramp(Math.abs(s.m5 - 0.3), 0.3, 1.7)) + deep + big + 10 * ramp(p, 0.3, 1) + push
+  return { score: Math.min(100, Math.round(v)), why: `up ${s.h1.toFixed(0)}% over the hour, without a spike` }
 }
 
 // ── Costs ────────────────────────────────────────────────────────────
@@ -222,7 +265,7 @@ export const upOf = (sol: number, units: number, price: number, cost: number) =>
 export function shouldEnd(e: Exits, up: number, high: number, minutes: number, pool?: { then: number; now: number }): End | null {
   // Rounded, so that exactly 10% isn't read as 9.99999%.
   const now = Math.round(up * 1e6) / 1e6
-  if (pool && pool.now < pool.then * 0.5) return 'pool'
+  if (pool && pool.now < pool.then * POOL_KEEP) return 'pool'
   if (now <= -e.stop) return 'stop'
   if (now >= e.take) return 'take'
   if (e.trail > 0 && high >= e.trail && 1 + up / 100 <= (1 + high / 100) * (1 - e.trail / 100)) return 'trail'
@@ -281,7 +324,7 @@ export function settle(sol: number, units: number, price: number, cost: number) 
 }
 
 /** The smallest trade worth making, in SOL. */
-export const SMALLEST = 0.01
+export const SMALLEST = 0.004
 /** All the copies of one trade together are never more than this share of what's in the coin's pool. */
 export const CROWD = 0.01
 /** What each copy puts into a trade the agent just made: the same share of its own money, all shrunk alike when the pool
@@ -343,10 +386,11 @@ export const passes = (m: Marks) => m.trades >= PASS.trades && m.percent > 0 && 
 
 /** Every check a strategy must pass on live prices before real money may follow it, and how far along it is. */
 export type Check = { what: string; ok: boolean; now: string }
-export function proof(percents: number[], since: number, now: number): { checks: Check[]; passed: boolean; marks: Marks } {
-  const m = marks(percents), days = Math.floor((now - since) / 86_400_000), enough = m.trades >= PASS.trades
+export function proof(percents: number[], since: number, now: number, luck: number[] = []): { checks: Check[]; passed: boolean; marks: Marks } {
+  const m = marks(percents), l = marks(luck), days = Math.floor((now - since) / 86_400_000), enough = m.trades >= PASS.trades
   // A few lucky trades look like a pass, so the results count once all the trades are in. Until then it's "so far".
   const say = (text: string) => (!m.trades ? 'none yet' : enough ? text : `${text} so far`), each = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(1)}%`
+  const luckReady = l.trades >= PASS.trades
   const checks = [
     { what: `${PASS.trades} finished trades`, ok: enough, now: String(m.trades) },
     { what: `${PASS.days} days`, ok: days >= PASS.days, now: String(days) },
@@ -354,6 +398,7 @@ export function proof(percents: number[], since: number, now: number): { checks:
     { what: `Wins add up to ${PASS.factor}× the losses`, ok: enough && m.factor >= PASS.factor, now: say(`${m.factor.toFixed(1)}×`) },
     { what: 'Still no loss without its best trades', ok: enough && m.withoutBest >= 0, now: say(each(m.withoutBest)) },
     { what: `Never down more than ${PASS.worstDrop}%`, ok: enough && m.worstDrop < PASS.worstDrop, now: say(`${m.worstDrop.toFixed(0)}%`) },
+    { what: 'Beats Sense Luck after costs', ok: enough && luckReady && m.percent > l.percent, now: !luckReady ? `${l.trades} luck trades` : say(each(m.percent - l.percent)) },
   ]
   return { checks, passed: checks.every(c => c.ok), marks: m }
 }
@@ -395,9 +440,19 @@ export function learn(lessons: Lesson[], s: Settings, before?: Settings): Learne
     const m = marks(results(older, n))
     if (m.trades >= LEARN.test && m.percent > base.percent + LEARN.better && (!best || m.percent > best.m.percent)) best = { s: n, m }
   }
+  const now = marks(results(newer, s))
+  // A bad lesson can be taken back even when both versions lose: the older settings lost less.
+  if (before) {
+    const prev = safeSettings(before), back = marks(results(newer, prev))
+    if (back.trades >= Math.min(LEARN.test, 10) && back.percent >= now.percent + LEARN.better) {
+      return { settings: prev, note: `${change(s, prev)}: ${back.percent.toFixed(1)}% a trade instead of ${now.percent.toFixed(1)}% on the newest signals` }
+    }
+  }
   if (!best) return null
-  const now = marks(results(newer, s)), then = marks(results(newer, best.s))
+  const then = marks(results(newer, best.s))
   if (then.trades < Math.min(LEARN.test, 10) || then.percent < now.percent + LEARN.better) return null
+  // Do not ship a new exit tweak unless the newer signals, after costs, make money.
+  if (then.percent <= 0) return null
   return { settings: best.s, note: `${change(s, best.s)}: ${then.percent.toFixed(1)}% a trade instead of ${now.percent.toFixed(1)}% on the newest signals` }
 }
 

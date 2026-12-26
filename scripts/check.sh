@@ -16,6 +16,7 @@ echo "== buy risk";         bun scripts/test-buy-risk.tsx
 echo "== push alerts";      bun scripts/test-push.ts
 echo "== privy sign-in";    bun scripts/test-privy.tsx
 echo "== soldex";           bun run test:soldex
+echo "== core desk";        bun scripts/test-core.ts
 echo "== social";           bun scripts/test-social.tsx
 echo "== wallet reconnect"; bun scripts/test-reconnect.tsx
 echo "== trade forms";      bun scripts/test-trade-details.tsx
