@@ -7,7 +7,7 @@ import {
 } from '../../core'
 import type { CoordinationEvent, DeskFill, Position, Quote } from '../../core/types'
 
-const UP = '#3dd68c', DOWN = '#ff6b78'
+const UP = '#2cd4a7', DOWN = '#ef4444'
 const PILLS = [
   ['ema', 'EMA 9 / 21'],
   ['vwap', 'VWAP'],
@@ -19,7 +19,7 @@ type Pill = (typeof PILLS)[number][0]
 const sec = (t: number) => Math.floor(t / 1000) as UTCTimestamp
 
 export function AgentChart({
-  quotes, fills, positions, events, weights, proofLocked, inspect,
+  quotes, fills, positions, events, weights, proofLocked, inspect, symbol: given, onSymbol, testNonce,
 }: {
   quotes: Quote[]
   fills: DeskFill[]
@@ -28,12 +28,17 @@ export function AgentChart({
   weights: Record<string, number>
   proofLocked: boolean
   inspect?: string
+  symbol?: string
+  onSymbol?: (symbol: string) => void
+  testNonce?: number
 }) {
   const memes = useMemo(() => {
     const live = quotes.filter(q => q.market === 'meme').map(q => q.symbol)
     return [...new Set([...live, ...MEME_PAIRS])]
   }, [quotes])
-  const [symbol, setSymbol] = useState(inspect || 'EUR/USD')
+  const [inner, setInner] = useState(inspect || 'EUR/USD')
+  const symbol = given ?? inner
+  const setSymbol = (next: string) => { setInner(next); onSymbol?.(next) }
   const [on, setOn] = useState<Record<Pill, boolean>>({ ema: true, vwap: true, bb: true, session: true })
   const [replay, setReplay] = useState<ReplayResult | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
@@ -52,16 +57,17 @@ export function AgentChart({
     setReplay(result)
     setPicked(result.trades[result.trades.length - 1]?.id ?? null)
   }
+  useEffect(() => { if (testNonce) test() }, [testNonce])
 
   return (
     <section className="agent-chart" aria-label="Agent execution chart">
       <div className="agent-chart-head">
         <div>
-          <p className="mission-kicker">TradingView chart · desk fills</p>
+          <p className="mission-kicker">Plot1 · TradingView execution chart</p>
           <h2>How the agents took the trade</h2>
-          <p>Candles, the same indicators the desk reads, and a marker on the candle where it bought or sold. You do not need to open a session or start a paper account to look. Press Test Agent to replay 200 bars now. Paper copy is optional. Live broker orders stay locked until the proof gate passes.</p>
+          <p>Candles, the desk indicators, and a marker where it bought or sold. Test 200 Bars replays the pair now. Live broker orders stay locked until the proof gate passes.</p>
         </div>
-        <button type="button" className="btn primary" onClick={test}>Test Agent (200-Bar Replay)</button>
+        <button type="button" className="btn primary" onClick={test}>Test 200 Bars</button>
       </div>
 
       <div className="agent-chart-bar">
@@ -102,11 +108,11 @@ function ChartCanvas({ model, on, onPick }: { model: ReplayResult | null; on: Re
   useEffect(() => {
     const c = createChart(box.current!, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: '#0c1018' }, textColor: '#8b93a7', fontFamily: 'Archivo, system-ui, sans-serif', fontSize: 11 },
-      grid: { vertLines: { color: '#171b26' }, horzLines: { color: '#171b26' } },
-      rightPriceScale: { borderColor: '#222838' },
-      timeScale: { borderColor: '#222838', timeVisible: true, secondsVisible: false },
-      crosshair: { vertLine: { color: '#59627a', labelBackgroundColor: '#2a3144' }, horzLine: { color: '#59627a', labelBackgroundColor: '#2a3144' } },
+      layout: { background: { type: ColorType.Solid, color: '#14120f' }, textColor: '#cfc6b8', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11 },
+      grid: { vertLines: { color: '#2a261f' }, horzLines: { color: '#2a261f' } },
+      rightPriceScale: { borderColor: '#3a3428' },
+      timeScale: { borderColor: '#3a3428', timeVisible: true, secondsVisible: false },
+      crosshair: { vertLine: { color: '#8a8070', labelBackgroundColor: '#2a2418' }, horzLine: { color: '#8a8070', labelBackgroundColor: '#2a2418' } },
     })
     const series = c.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN })
     chart.current = c
@@ -134,10 +140,10 @@ function ChartCanvas({ model, on, onPick }: { model: ReplayResult | null; on: Re
       s.setData(pts.map(p => ({ time: sec(p.t), value: p.value })))
       lines.current.push(s)
     }
-    if (on.ema) { add(model.indicators.emaFast, '#f0b429'); add(model.indicators.emaSlow, '#7aa2ff') }
-    if (on.vwap) add(model.indicators.vwap, '#c084fc')
-    if (on.bb) { add(model.indicators.bbUpper, '#5eead4'); add(model.indicators.bbLower, '#5eead4') }
-    if (on.session) { add(model.indicators.sessionHigh, '#fb923c'); add(model.indicators.sessionLow, '#fb923c') }
+    if (on.ema) { add(model.indicators.emaFast, '#e8a645'); add(model.indicators.emaSlow, '#2cd4a7') }
+    if (on.vwap) add(model.indicators.vwap, '#f4efe4')
+    if (on.bb) { add(model.indicators.bbUpper, '#2cd4a7'); add(model.indicators.bbLower, '#2cd4a7') }
+    if (on.session) { add(model.indicators.sessionHigh, '#e8a645'); add(model.indicators.sessionLow, '#e8a645') }
     marks.current?.setMarkers(model.trades.map(t => ({
       time: sec(t.at),
       position: t.side === 'buy' ? 'belowBar' : 'aboveBar',
@@ -152,10 +158,10 @@ function ChartCanvas({ model, on, onPick }: { model: ReplayResult | null; on: Re
       const tag = model.open ? '' : 'Last '
       const mk = (price: number, title: string, color: string) => series.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true })
       priceLines.current = [
-        mk(linesAt.entry, `${tag}Entry`, '#f0b429'),
+        mk(linesAt.entry, `${tag}Entry`, '#e8a645'),
         mk(linesAt.stop, `${tag}Stop`, DOWN),
         mk(linesAt.takeProfit, `${tag}Take profit`, UP),
-        mk(linesAt.trail, `${tag}Trail`, '#7aa2ff'),
+        mk(linesAt.trail, `${tag}Trail`, '#2cd4a7'),
       ]
     }
     c.timeScale().fitContent()

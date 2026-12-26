@@ -1,5 +1,5 @@
 /* Mission control. Imported by the page bundle through soldex.css. */
-.mission { width: min(1280px, 100%); max-width: 100%; margin: 0 auto; padding: 28px var(--pad) 64px; display: grid; gap: 22px; overflow-x: clip; }
+.mission { width: min(1280px, 100%); max-width: 100%; margin: 0 auto; padding: 12px var(--pad) 48px; display: grid; gap: 12px; overflow-x: clip; }
 .mission > * { min-width: 0; max-width: 100%; }
 .mission-head { display: flex; justify-content: space-between; gap: 20px; align-items: end; flex-wrap: wrap; }
 .mission-kicker { color: var(--sun); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }

@@ -30,6 +30,7 @@ const bars = tape('major', 'BTC/USD', 80, 7)
 const q = quoteOf('major', 'BTC/USD', bars)
 check(ADAPTERS.forex.symbols.includes('EUR/USD') && ADAPTERS.major.symbols.includes('SOL/USD') && ADAPTERS.meme.kind === 'meme', 'each market has a normalized adapter')
 check(q.ask > q.bid && q.spreadBps > 0, 'a quote carries a bid, an ask and a spread')
+check(Number.isFinite(quoteOf('forex', 'EUR/USD', tape('forex', 'EUR/USD', 80, 2), { change60: undefined }).change60), 'an undefined extra does not wipe the computed 24h change')
 
 console.log('guard')
 const meme = quoteOf('meme', 'WIF/SOL', tape('meme', 'WIF/SOL', 40, 3), { safety: PASSING, liquidity: 180_000, ageMin: 400 })

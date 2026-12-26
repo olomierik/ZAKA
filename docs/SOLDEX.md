@@ -6,6 +6,9 @@ Convex project and this file keep the old name, so nobody loses a saved watchlis
 SOLSENSE is a live Solana coin screener. The page is in `src/soldex`, the backend is Convex functions in `convex`, and
 sign-in and wallets are Privy. It uses no Railway service and no Supabase project.
 
+**ZAKA desk (2026-12-26):** `/` is the Trading Desk. The screener opens only at `/screener`. `/agents` still opens the desk.
+The workbook chrome, 7-agent floor and paper book sit on `/`; copy vaults stay at `/copy`, brokers at `/brokers`.
+
 | File | What |
 |---|---|
 | `convex/market.ts` | The board (one shared document, refreshed at most every 45 seconds while someone has SOLSENSE open), coin pages, search, candles and trades |

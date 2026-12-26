@@ -57,7 +57,7 @@ export function BrokerHub({ proofOk, compact }: { proofOk: boolean; compact?: bo
           <h2>Broker connections</h2>
           <p>Connect Exness, IC Markets, Pepperstone, XM, Deriv, FXCM, OANDA, Interactive Brokers, any MT4/MT5 server, Coinbase, Kraken, Binance, or a Solana wallet. Demo / Practice is the default. Live API keys and MT passwords belong in an encrypted server vault. This page never writes them to localStorage, and SOLSENSE never holds your funds.</p>
         </div>
-        {!compact && <Link className="link" to="/agents">Back to the desk</Link>}
+        {!compact && <Link className="link" to="/">Back to the desk</Link>}
         {compact && <Link className="link" to="/brokers">Open the broker hub</Link>}
       </div>
 

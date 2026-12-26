@@ -51,6 +51,7 @@ export function quoteOf(market: MarketKind, symbol: string, bars: Bar[], extra: 
   const price = last?.c ?? 0
   const spreadBps = market === 'forex' ? (symbol === 'XAU/USD' ? 12 : 1.4) : market === 'major' ? 2 : 35
   const half = price * (spreadBps / 20_000)
+  const extraClean = Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined)) as Partial<Quote>
   return {
     market, symbol, price, bid: price - half, ask: price + half, spreadBps,
     liquidity: extra.liquidity ?? (market === 'meme' ? 180_000 : 8_000_000),
@@ -60,7 +61,7 @@ export function quoteOf(market: MarketKind, symbol: string, bars: Bar[], extra: 
     change60: prev60?.c ? (price / prev60.c - 1) * 100 : 0,
     ageMin: extra.ageMin ?? 600,
     session: sessionOf(last?.t ?? Date.now()),
-    bars, safety: extra.safety, ...extra,
+    bars, safety: extra.safety, ...extraClean,
   }
 }
 

@@ -2,7 +2,7 @@ import { BrokerHub } from '../components/BrokerHub'
 import { useTitle } from '../lib/hooks'
 
 export function Brokers() {
-  useTitle('Broker connections | SOLSENSE')
+  useTitle('Brokers | ZAKA')
   return (
     <main className="mission">
       <BrokerHub proofOk={false} />
