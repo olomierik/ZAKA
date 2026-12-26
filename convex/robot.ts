@@ -24,6 +24,8 @@ import { standing } from './plan'
 import { realOpen } from './real'
 
 const MIN = 60_000, DAY = 86_400_000, HASH = /^[0-9a-f]{64}$/
+/** The same as LATE, for the practice pace: a quarter of an hour's trade is old much sooner. */
+const FAST_LATE = 12 * MIN
 /** Seconds between calls, and when there's something to do. */
 const USUAL = 60, SOON = 5
 /** Calls one key may make in a minute. */
@@ -150,6 +152,25 @@ export const leave = mutation({
   },
 })
 
+/** Puts a demo account's robot on the practice pace (fast.ts), or back on the agents' own. What it holds in Bitcoin and Ether from the other pace is sold. */
+export const pace = internalMutation({
+  args: { owner: v.string(), fast: v.boolean() },
+  handler: async (ctx, { owner, fast }): Promise<string> => {
+    const row = await rowOf(ctx, owner)
+    if (!row?.hash) throw new Error('They have no robot')
+    if (fast && row.real) throw new Error('Only for demo accounts')
+    if (fast && !row.markets.includes('major')) throw new Error('Their robot doesn’t trade Bitcoin and Ether')
+    if (!!row.fast === fast) return 'already so'
+    for (const o of await pending(ctx, row._id)) if (o.market === 'major') await ctx.db.patch(o._id, o.state === 'ready' ? { state: 'missed', why: 'the pace was changed', closed: Date.now() } : { sell: true, sellAt: undefined, ...(o.state === 'open' ? { state: 'selling' as const } : {}) })
+    // The first one on starts the practice book afresh, so its trades and the account's begin together.
+    const others = (await ctx.db.query('robots').withIndex('by_on', q => q.eq('on', true)).collect()).some(r => r.fast && r._id !== row._id), book = await ctx.db.query('fastDesk').first()
+    if (fast && !others && book) await ctx.db.delete(book._id)
+    await ctx.db.patch(row._id, { fast: fast || undefined })
+    if (fast) await ctx.scheduler.runAfter(0, internal.fast.tick, {})
+    return fast ? 'every 15 minutes' : 'once a day'
+  },
+})
+
 // ── Following the agents ─────────────────────────────────────────────
 
 const PENDING = ['ready', 'sent', 'open', 'selling'] as const
@@ -158,21 +179,23 @@ const lastOf = (ctx: QueryCtx, robot: Id<'robots'>, symbol: string) => ctx.db.qu
 
 /** The agents have just traded: writes the same trade down for every robot that's working, a hundred at a time. */
 export const follow = internalMutation({
-  args: { trades: v.array(v.object({ id: v.string(), symbol: v.string(), market, side: v.union(v.literal('buy'), v.literal('sell')), at: v.number(), share: v.number() })), cursor: v.optional(v.string()) },
-  handler: async (ctx, { trades, cursor }) => {
+  args: { trades: v.array(v.object({ id: v.string(), symbol: v.string(), market, side: v.union(v.literal('buy'), v.literal('sell')), at: v.number(), share: v.number() })), cursor: v.optional(v.string()), /** From the practice pace (fast.ts), not the record. */ fast: v.optional(v.boolean()) },
+  handler: async (ctx, { trades, cursor, fast }) => {
     const now = Date.now(), page = await ctx.db.query('robots').withIndex('by_on', q => q.eq('on', true)).paginate({ cursor: cursor ?? null, numItems: 100 })
     for (const row of page.page) for (const t of trades as Follow[]) {
+      // Each robot takes Bitcoin and Ether from one pace only. A real account is never on the fast one.
+      if (t.market === 'major' ? !!fast !== !!(row.fast && !row.real) : fast) continue
       const last = await lastOf(ctx, row._id, t.symbol)
       if (t.side === 'sell') {
         if (last && ['ready', 'sent', 'open'].includes(last.state)) await ctx.db.patch(last._id, last.state === 'ready' ? { state: 'missed', why: 'the agents had already sold', closed: now } : { sell: true, ...(last.state === 'open' ? { state: 'selling' as const } : {}) })
         continue
       }
-      if (row.resting || row.halted || !row.markets.includes(t.market) || !row.offered?.some(o => o.symbol === t.symbol) || t.at < (row.began ?? Infinity) || now - t.at > LATE || !(t.share > 0 && t.share <= 0.3)) continue
+      if (row.resting || row.halted || !row.markets.includes(t.market) || !row.offered?.some(o => o.symbol === t.symbol) || t.at < (row.began ?? Infinity) || now - t.at > (fast ? FAST_LATE : LATE) || !(t.share > 0 && t.share <= 0.3)) continue
       if (last && (last.fill === t.id || ['sent', 'open', 'selling'].includes(last.state))) continue // One at a time of each, and each trade once.
       if (last?.state === 'ready') await ctx.db.patch(last._id, { state: 'missed', why: 'the agents had moved on', closed: now })
       await ctx.db.insert('robotOrders', { robot: row._id, fill: t.id, symbol: t.symbol, market: t.market, share: t.share, at: t.at, tag: tagOf(), state: 'ready', sell: false })
     }
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.robot.follow, { trades, cursor: page.continueCursor })
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.robot.follow, { trades, cursor: page.continueCursor, ...(fast ? { fast } : {}) })
   },
 })
 
@@ -230,7 +253,7 @@ export const hello = internalMutation({
         // One of ours that we'd given up on, but there it is.
         const lost = await ctx.db.query('robotOrders').withIndex('by_robot_tag', q => q.eq('robot', row._id).eq('tag', p.tag)).unique()
         if (!lost || !['missed', 'gone'].includes(lost.state)) continue
-        const newer = await lastOf(ctx, row._id, lost.symbol), record = await ctx.db.query('deskRecord').first(), kept = !!record && unpack(record.state).book.positions.some(x => x.symbol === lost.symbol)
+        const newer = await lastOf(ctx, row._id, lost.symbol), record = await ctx.db.query(row.fast && lost.market === 'major' ? 'fastDesk' : 'deskRecord').first(), kept = !!record && unpack(record.state).book.positions.some(x => x.symbol === lost.symbol)
         o = lost; orders.push(o); by.set(o.tag, o)
         await change(o, { closed: undefined, why: undefined, pnl: undefined, sell: o.sell || !!row.halted || !kept || newer?._id !== o._id })
         await book(o, undefined)
@@ -269,7 +292,7 @@ export const hello = internalMutation({
     let used = orders.filter(o => ['sent', 'open', 'selling'].includes(o.state)).reduce((s, o) => s + (o.units ?? 0) * unitUsd(o.symbol, ours[o.symbol] ?? o.price ?? 0), 0), waiting = false
     for (const o of orders.filter(x => x.state === 'ready')) {
       const miss = (why: string) => change(o, { state: 'missed', why, closed: now }), name = offered.find(k => k.symbol === o.symbol)?.name, p = name && h.prices[name]
-      if (now - o.at > LATE) { await miss('MT5 or the robot was off when the agents bought'); continue }
+      if (now - o.at > (row.fast && o.market === 'major' ? FAST_LATE : LATE)) { await miss('MT5 or the robot was off when the agents bought'); continue }
       if (row.resting) { await miss('you’d paused buying'); continue }
       if (!plan.ok) { await miss(plan.trial ? 'your free days had ended' : 'your subscription had ended'); continue }
       if (!name || !ours[o.symbol]) { await miss('your broker doesn’t offer it'); continue }
@@ -284,7 +307,7 @@ export const hello = internalMutation({
       await change(o, { state: 'sent', lots, units: Number((lots * p.lot).toFixed(8)), sentAt: now, why: undefined })
       jobs.push(`BUY|${o.tag}|${name}|${lots}|${Number((p.ask * 1.01).toPrecision(10))}`)
     }
-    const words = problem ?? (halted ? `${halted === 'loss' ? `The agents lost ${row.real?.stop}% of the money you gave them, so they` : 'You stopped it, so the agents'} ${orders.some(o => ['sent', 'open', 'selling'].includes(o.state)) ? 'are selling everything' : 'have stopped'}. Start again at arcsense.site/brokers` : silent ? ask : !live ? 'SOLSENSE has stopped buying with real money for now. What the agents hold here is still sold.' : h.version < OLDEST ? 'This robot is out of date and has stopped buying. Download the new one from arcsense.site/brokers' : !plan.ok ? `Your ${plan.trial ? 'free days have' : 'subscription has'} ended, so nothing new is bought. What the agents hold here is still sold. Go on at arcsense.site/brokers` : row.resting ? 'You’ve paused buying. What the agents bought is still sold when it’s due.' : 'Working. The agents often go days without a trade.') + (!problem && plan.ok && plan.until && plan.until - now < SOON_DAYS * DAY ? ` ${plan.trial ? 'Your free days end' : 'Your subscription ends'} in ${daysLeft(plan.until, now)} ${daysLeft(plan.until, now) === 1 ? 'day' : 'days'}.` : '')
+    const words = problem ?? (halted ? `${halted === 'loss' ? `The agents lost ${row.real?.stop}% of the money you gave them, so they` : 'You stopped it, so the agents'} ${orders.some(o => ['sent', 'open', 'selling'].includes(o.state)) ? 'are selling everything' : 'have stopped'}. Start again at arcsense.site/brokers` : silent ? ask : !live ? 'SOLSENSE has stopped buying with real money for now. What the agents hold here is still sold.' : h.version < OLDEST ? 'This robot is out of date and has stopped buying. Download the new one from arcsense.site/brokers' : !plan.ok ? `Your ${plan.trial ? 'free days have' : 'subscription has'} ended, so nothing new is bought. What the agents hold here is still sold. Go on at arcsense.site/brokers` : row.resting ? 'You’ve paused buying. What the agents bought is still sold when it’s due.' : row.fast ? 'Working. The agents look at Bitcoin and Ether every 15 minutes here, for practice.' : 'Working. The agents often go days without a trade.') + (!problem && plan.ok && plan.until && plan.until - now < SOON_DAYS * DAY ? ` ${plan.trial ? 'Your free days end' : 'Your subscription ends'} in ${daysLeft(plan.until, now)} ${daysLeft(plan.until, now) === 1 ? 'day' : 'days'}.` : '')
     return { status: 200, text: say(words, jobs.length || waiting ? SOON : USUAL, [`WATCH|${offered.map(o => o.name).join('|')}`, ...jobs]) }
   },
 })

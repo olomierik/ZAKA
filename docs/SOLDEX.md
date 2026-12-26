@@ -400,6 +400,11 @@ The desk chart (`src/soldex/components/AgentChart.tsx`) draws the last 200 days 
   - **Nobody loses a payment:** orders are looked for at 2 and 12 minutes, and every 4 hours for 3 days, page open or not.
   - **When days end** the robot buys nothing new; what's held is still sold. Nothing renews by itself.
   - Tests: `bun scripts/test-soldex-plan.ts` (`--live` also tries the real transfer out on Solana, unsigned and unsent).
+- **The practice pace (`convex/fast.ts`, 2026-12-26), demo accounts only:** the seven agents on Bitcoin and Ether every 15 minutes, with their daily rules read on 15-minute bars. Asked for so there are trades to watch in MT5; the daily agents trade about once a week.
+  - **It loses money:** on the 90 days to 26 December 2026, 281 trades (3.1 a day), 29% won, about -4% at 0.02% a side. At 5 minutes, an hour and one minute it lost too. Never show it as the agents' results.
+  - It has its own book (`fastDesk`), and the public record never hears of it. Shares, forex and gold still come from the daily agents.
+  - Put a robot on it: `npx convex run robot:pace '{"owner":"<tokenIdentifier>","fast":true}'`; `false` puts it back. What it holds from the other pace is sold. Real-money robots are refused.
+  - Coinbase's prices, 1 and 3 minutes after each quarter. A buy more than 12 minutes old is left alone. Like the daily book, it stops buying once it's 20% down.
 - **Real money behind the seven agents (built 2026-12-26, shut):** two switches in `convex/real.ts`, `mt5` and `crypto`: `npx convex run real:open '{"what":"mt5","to":"<tokenIdentifier>"}' --prod`, or `"off"`.
   - **`"on"` (everyone) is refused until the public record passes the Proof Gate** (`src/core/proof.ts`: 300 finished trades and four more checks), because the site promises exactly that. It's checked again at every buy. One account can be let in to try first.
   - **MT5, real accounts:** the owner says yes on the page and picks a loss limit (10, 20 or 30%), then types `RealMoney` in the robot's inputs: the most dollars the agents may hold. Sizes come from that amount less what they've lost. At the loss limit everything is sold and it stops until its owner starts it again. "Stop and sell everything" does the same.

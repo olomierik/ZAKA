@@ -74,6 +74,8 @@ export default defineSchema({
   deskNow: defineTable({ prices: v.record(v.string(), v.number()), traded: v.record(v.string(), v.number()), last: v.record(v.string(), v.number()), at: v.number() }),
   // The public record: one book, kept as JSON by src/core/daily.ts.
   deskRecord: defineTable({ state: v.string(), at: v.number() }),
+  /** The practice pace's own book (convex/fast.ts). Never part of the record. */
+  fastDesk: defineTable({ state: v.string(), at: v.number() }),
   // People's own simulations: the same agents, with their amount and their markets. One each.
   sims: defineTable({
     owner: v.string(), start: v.number(), markets: v.array(v.union(v.literal('major'), v.literal('stock'), v.literal('forex'))),
@@ -95,6 +97,8 @@ export default defineSchema({
     // Only on a real-money account: the loss limit its owner chose in %, what they typed as RealMoney in MT5, and what the
     // agents' finished trades have made since they last started, in dollars.
     real: v.optional(v.object({ stop: v.number(), limit: v.number(), made: v.number() })),
+    // A demo account on the practice pace: Bitcoin and Ether every 15 minutes (fast.ts), instead of once a day.
+    fast: v.optional(v.boolean()),
     // Everything is being sold and nothing bought: its owner asked, or the loss limit was reached. Until they start it again.
     halted: v.optional(v.union(v.literal('you'), v.literal('loss'))),
   }).index('by_owner', ['owner']).index('by_hash', ['hash']).index('by_on', ['on']),

@@ -15,6 +15,8 @@ crons.interval('count the weekly tournament', { minutes: 5 }, internal.tournamen
 crons.interval('see what became of checked coins', { minutes: 10 }, internal.check.follow, {})
 crons.interval('check new coins by ourselves', { minutes: 30 }, internal.check.sample, {})
 crons.interval('run the seven agents', { minutes: 10 }, internal.desk.tick, {})
+// Twice, in case the first is too early for the new prices. It stops at once when nobody's robot is on this pace.
+crons.cron('the practice pace, every 15 minutes', '1,3,16,18,31,33,46,48 * * * *', internal.fast.tick, {})
 crons.interval('look for payments nobody finished', { hours: 4 }, internal.plan.sweep, {})
 crons.interval('watch real crypto trades', { minutes: 5 }, internal.coins.watch, {})
 export default crons

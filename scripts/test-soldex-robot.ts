@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { getFunctionName } from 'convex/server'
+import * as fast from '../convex/fast'
 import * as robot from '../convex/robot'
 import { accountProblem, kindProblem, lotsFor, pastLimit, workingMoney, near, pickSymbol, readHello, refusal } from '../convex/lib/robot'
 import { fingerprint } from '../convex/lib/connector'
@@ -26,6 +27,7 @@ class Db {
   async insert(table: string, doc: Row) { const _id = `${table}:${++this.n}`; this.rows.set(_id, { ...structuredClone(doc), _id, _creationTime: now }); return _id }
   async patch(id: string, change: Row) { const r = this.rows.get(id)!; for (const [k, x] of Object.entries(change)) if (x === undefined) delete r[k]; else r[k] = structuredClone(x) }
   async replace(id: string, doc: Row) { this.rows.set(id, { ...Object.fromEntries(Object.entries(structuredClone(doc)).filter(([, x]) => x !== undefined)), _id: id, _creationTime: this.rows.get(id)!._creationTime }) }
+  async delete(id: string) { this.rows.delete(id) }
   query(table: string) {
     const tests: ((r: Row) => boolean)[] = []; let down = false
     const q: any = { eq: (k: string, x: unknown) => { tests.push(r => r[k] === x); return q } }
@@ -49,7 +51,7 @@ class Server {
     const old = this.db.all('deskRecord')[0]; if (old) await this.db.patch(old._id, { state: pack(d) }); else await this.db.insert('deskRecord', { state: pack(d), at: 0 })
   }
   ctx(user?: string): any {
-    const run = async (ref: any, args: Row) => structuredClone(await (robot as any)[getFunctionName(ref).split(':')[1]]._handler(this.ctx(), args))
+    const run = async (ref: any, args: Row) => { const [file, fn] = getFunctionName(ref).split(':'); return structuredClone(await ((file === 'fast' ? fast : robot) as any)[fn]._handler(this.ctx(), args)) }
     return { db: this.db, auth: { getUserIdentity: async () => (user ? { tokenIdentifier: user } : null) }, runMutation: run, scheduler: { runAfter: async (_: number, ref: any, args: Row) => { this.jobs.push({ ref, args }) } } }
   }
   as(user: string | undefined, fn: keyof typeof robot, args: Row = {}): Promise<any> { return (robot as any)[fn]._handler(this.ctx(user), args) }
@@ -267,6 +269,52 @@ console.log('Staying inside the lines')
   // Two hundred and fifty people at once.
   const s = await new Server().open(); for (let i = 0; i < 250; i++) await s.db.insert('robots', { owner: 'p' + i, on: true, resting: false, markets: ALL, began: 0, offered: [{ symbol: 'EUR/USD', name: 'E' }], agreed: 0, keys: [], made: 0, minute: 0, calls: 0 })
   await s.trade('buy', 'EUR/USD'); check(s.orders().length === 250 && new Set(s.orders().map(o => o.tag)).size === 250, 'everyone gets the trade, however many there are', s.orders().length)
+}
+
+console.log('The practice pace')
+{
+  const Q = fast.STEP, open = () => Math.floor(now / Q) * Q
+  /** Moves to a moment after the next quarter opens. */
+  const next = async (t: Terminal, after = MIN) => { await pass(open() + Q + after - now, t) }
+  /** 299 quarters that climb, or that climbed until the last few. The last one has just opened. */
+  const feeds = (falls = 0, end = open()) => ['BTC/USD', 'ETH/USD'].map(symbol => ({ symbol, bars: JSON.stringify(Array.from({ length: 299 }, (_, i) => { const p = 49_000 + i - Math.max(0, i - 298 + falls) * 60; return [end - (298 - i) * Q, p, p + 5, p - 5, p] })) }))
+  const take = async (s: Server, f = feeds()) => { const r = await (fast.take as any)._handler(s.ctx(), { feeds: f }); while (s.jobs.length) { const j = s.jobs.shift()!; await s.ctx().runMutation(j.ref, j.args) } return r }
+  const put = async (s: Server, on: boolean, owner = 'ann') => { const r = await s.as(undefined, 'pace', { owner, fast: on }).catch((e: Error) => e.message); s.jobs = []; return r }
+  const known = (s: Server) => (fast.known as any)._handler(s.ctx(), {})
+
+  const { s, t } = await working()
+  check(!(await known(s)).on, 'nobody is put on it by themselves')
+  check(await put(s, true) === 'every 15 minutes' && (await known(s)).on, 'a demo account can be')
+  await next(t, 9 * MIN); check(/next quarter/.test(await take(s)) && !s.db.all('fastDesk').length, 'it doesn’t begin halfway through a quarter')
+  await next(t); check(/aren’t in yet/.test(await take(s, feeds(0, open() - Q))) && /aren’t in yet/.test(await take(s, feeds().slice(1))) && !s.db.all('fastDesk').length, 'nor on old prices, nor with one of the two missing')
+  const r = await take(s); await pass(3 * MIN, t)
+  check(r === 'buy BTC/USD, buy ETH/USD' && t.positions.length === 1 && t.positions[0].symbol === 'BTCUSDm' && t.worth(t.positions[0]) <= 25_000 && t.worth(t.positions[0]) > 20_000, 'going up: the agents buy, and it’s in MT5 within three minutes, at a quarter of the account', [r, t.positions, t.said])
+  check(/every 15 minutes/.test(t.said), 'the robot says which pace it’s on', t.said)
+  check(await take(s) === 'nothing new', 'the same quarter is never dealt with twice')
+  await next(t); check(await take(s) === 'no trade this quarter' && t.log.length === 1, 'still going up: it holds')
+  // The daily agents trade the same coin the other way.
+  await s.trade('sell', 'BTC/USD'); await pass(3 * MIN, t); check(t.positions.length === 1, 'the daily agents’ Bitcoin trades don’t touch it')
+  await s.trade('buy', 'AAPL', 0.1); await s.holds(['AAPL']); await pass(3 * MIN, t); check(t.positions.some(p => p.symbol === 'AAPLm'), 'their shares still arrive')
+  // A trade MT5 lost sight of comes back: it's the practice book that says whether it's still held.
+  t.blind = true; await pass(7 * MIN, t); t.blind = false; await pass(2 * MIN, t); check(t.positions.some(p => p.symbol === 'BTCUSDm'), 'a trade that vanished and came back is kept, as the practice book still holds it', s.orders('BTC/USD'))
+  await next(t); const out = await take(s, feeds(8)); await pass(3 * MIN, t)
+  check(/sell BTC\/USD/.test(out) && !t.positions.some(p => p.symbol === 'BTCUSDm') && t.positions.length === 1, 'the trend ends: it’s sold in MT5, and the shares stay', [out, t.log])
+  check(s.db.all('deskRecord').length === 1 && !JSON.stringify(s.db.all('deskRecord')).includes('BTC'), 'the public record hears nothing of it')
+
+  // Someone else on the agents' own pace.
+  const two = await working(); await put(two.s, false); await next(two.t); await take(two.s); await pass(3 * MIN, two.t)
+  check(!two.t.log.length, 'a robot on the daily pace gets none of these trades'); await two.s.trade('buy', 'BTC/USD'); await pass(3 * MIN, two.t); check(two.t.log.length === 1, 'and still gets the daily ones')
+  check(await put(two.s, true) === 'every 15 minutes', 'moved over'); await pass(3 * MIN, two.t); check(!two.t.positions.length, 'what it held from the other pace is sold')
+  await next(two.t); await take(two.s); await pass(3 * MIN, two.t); check(two.t.positions.length === 1, 'then it follows the new one'); await put(two.s, false); await pass(3 * MIN, two.t); check(!two.t.positions.length && !(await known(two.s)).on, 'and back again the same way')
+
+  // MT5 was shut when they bought.
+  const late = await working(); await put(late.s, true); late.t.mood = 'deaf'; await next(late.t); await take(late.s); await pass(13 * MIN, late.t); late.t.mood = ''; await pass(3 * MIN, late.t)
+  check(!late.t.log.length && late.s.orders('BTC/USD')[0].state === 'missed', 'a trade from twelve minutes ago is left alone', late.s.orders('BTC/USD'))
+  // Never real money, whoever asks.
+  await late.s.db.patch(late.s.row()._id, { fast: undefined, real: { stop: 20, limit: 1000, made: 0 } })
+  check(/Only for demo/.test(await put(late.s, true)), 'a real account can’t be put on it'); await late.s.db.patch(late.s.row()._id, { fast: true }); await next(late.t); const n = late.s.orders().length
+  await late.s.as(undefined, 'follow', { fast: true, trades: [{ id: 'fast x', symbol: 'BTC/USD', market: 'major', side: 'buy', at: now, share: 0.2 }] })
+  check(late.s.orders().length === n && !(await known(late.s)).on, 'and even one marked so by mistake gets nothing')
 }
 
 console.log('Paying for it')
