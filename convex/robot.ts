@@ -23,6 +23,7 @@ import { callIn } from './fast'
 import { fingerprint } from './lib/connector'
 import { accountProblem, ANY_MONEY_SINCE, believable, kindProblem, LATE, least, LONGEST, lotsFor, masked, near as nearly, OLDEST, pickSymbol, readHello, refusal, pastLimit, STOPS, tagOf, unitAt, unitUsd, workingMoney, type Follow } from './lib/robot'
 import { standing } from './plan'
+import { needed as kept } from './practice'
 import { realOpen } from './real'
 
 const MIN = 60_000, DAY = 86_400_000, HASH = /^[0-9a-f]{64}$/
@@ -178,7 +179,7 @@ export const pace = internalMutation({
     // The first one on starts the practice book afresh, so its trades and the account's begin together.
     const others = (await ctx.db.query('robots').withIndex('by_on', q => q.eq('on', true)).collect()).some(r => r.fast && r._id !== row._id), book = await ctx.db.query('fastDesk').first()
     const more = await ctx.db.query('wideDesk').first()
-    if (fast && !others) for (const b of [book, more]) if (b) await ctx.db.delete(b._id)
+    if (fast && !others && !await kept(ctx)) for (const b of [book, more]) if (b) await ctx.db.delete(b._id)
     await ctx.db.patch(row._id, { fast: fast || undefined })
     if (fast) for (const f of [internal.fast.tick, internal.wide.tick]) await ctx.scheduler.runAfter(0, f, {})
     return fast ? 'every 15 minutes' : 'once a day'

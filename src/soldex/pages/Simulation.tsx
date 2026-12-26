@@ -2,11 +2,12 @@
 // day and night (convex/desk.ts). LIVE (components/CoinLive.tsx) shows only to those it's open to; everyone else sees what has
 // to happen first.
 import { useMutation, useQuery } from 'convex/react'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import { asOf, DAY, proofGate, runDays, scoreOf, type DayDesk } from '../../core'
 import type { MarketKind, Quote } from '../../core/types'
+import { AllDay } from '../components/AllDay'
 import { EquityChart, PaperBook } from '../components/PaperBook'
 import { CoinLive } from '../components/CoinLive'
 import { MoneySwitch } from '../components/Live'
@@ -41,8 +42,36 @@ function nextOpen(id: Pick, now: number): string {
   return ''
 }
 
+/** All day, or once a day: two practice accounts, side by side. It opens on the one somebody has, or on all day. */
 export function Simulation() {
   useTitle('My simulation | SOLSENSE')
+  const { synced, restoring } = useAccount()
+  const sim = useQuery(api.desk.mine, synced ? {} : 'skip'), busy = useQuery(api.practice.mine, {})
+  const [picked, setPicked] = useState<Pace | null>(() => (new URLSearchParams(window.location.search).has('live') ? 'daily' : null))
+  if (restoring || busy === undefined || synced && sim === undefined) return <main className="sim"><p className="note" role="status">Opening your simulation…</p></main>
+  if (!busy.open && !busy.account) return <Daily />
+  const pace = picked ?? (sim && !busy.account ? 'daily' : 'all')
+  const choose = (
+    <div className="seg pace" role="group" aria-label="How often the agents trade">
+      <button type="button" aria-pressed={pace === 'all'} onClick={() => setPicked('all')}>All day</button>
+      <button type="button" aria-pressed={pace === 'daily'} onClick={() => setPicked('daily')}>Once a day</button>
+    </div>
+  )
+  if (pace === 'daily') return <Daily choose={choose} />
+  return (
+    <main className="sim">
+      <header className="desk-head">
+        <h1>{busy.account ? 'My practice account' : 'Watch the agents trade with pretend money'}</h1>
+        <p>{busy.account ? 'You’re in every trade the agents make in your markets, day and night, even with this page closed.' : 'Pick a pretend amount and your markets. You join the trades the agents hold now, and every one they make after that, at real prices.'}</p>
+        {choose}
+      </header>
+      <AllDay mine={busy} />
+    </main>
+  )
+}
+type Pace = 'all' | 'daily'
+
+function Daily({ choose }: { choose?: ReactNode }) {
   const { signedIn, synced, restoring } = useAccount()
   const sim = useQuery(api.desk.mine, synced ? {} : 'skip')
   const begin = useMutation(api.desk.begin)
@@ -63,12 +92,13 @@ export function Simulation() {
   useEffect(() => { if (wanted && synced && sim !== undefined) { if (sim) setWanted(false); else void start() } }, [wanted, synced, sim])
 
   if (restoring || (synced && sim === undefined)) return <main className="sim"><p className="note" role="status">Opening your simulation…</p></main>
-  if (sim && !again) return <Running sim={sim} onAgain={() => { setPlan({ start: sim.start, markets: sim.markets }); setAgain(true) }} />
+  if (sim && !again) return <Running sim={sim} choose={choose} onAgain={() => { setPlan({ start: sim.start, markets: sim.markets }); setAgain(true) }} />
   return (
     <main className="sim">
       <header className="desk-head">
         <h1>{again ? 'Start over' : 'See the agents trade before you risk a cent'}</h1>
         <p>{again ? 'This closes your simulation and its record, and opens a new one.' : 'Choose a pretend amount and your markets. The seven agents trade it at real prices, day and night, even with this page closed.'}</p>
+        {choose}
       </header>
       <div className="sim-set">
         <SetUp plan={plan} onChange={setPlan} onStart={start} busy={busy || wanted && signedIn} problem={problem} signedIn={signedIn} again={again} onBack={() => setAgain(false)} />
@@ -148,7 +178,7 @@ function LastYear({ plan }: { plan: Plan }) {
 }
 
 type Sim = NonNullable<ReturnType<typeof useQuery<typeof api.desk.mine>>>
-export function Running({ sim, onAgain }: { sim: Sim; onAgain: () => void }) {
+export function Running({ sim, onAgain, choose }: { sim: Sim; onAgain: () => void; choose?: ReactNode }) {
   const rest = useMutation(api.desk.rest), days = useDays(), now = useQuery(api.desk.prices, {})
   const [money, setMoney] = useState<'sim' | 'live'>(() => (new URLSearchParams(window.location.search).has('live') ? 'live' : 'sim'))
   const coins = useQuery(api.coins.mine, {}), live = !!coins && (coins.open || !!coins.live || !!coins.purse?.ready)
@@ -161,6 +191,7 @@ export function Running({ sim, onAgain }: { sim: Sim; onAgain: () => void }) {
         <div>
           <h1>{money === 'live' ? 'LIVE' : 'My simulation'}</h1>
           <p>{money === 'live' ? 'Real money, in your own wallet. Your simulation carries on beside it.' : sim.resting ? 'You’ve paused buying. What it holds is still sold when it’s due.' : 'The seven agents are looking after this. They keep going with the page closed.'}</p>
+          {money === 'sim' && choose}
         </div>
         <MoneySwitch value={money} onChange={setMoney} />
       </header>

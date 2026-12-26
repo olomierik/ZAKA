@@ -416,6 +416,13 @@ The desk chart (`src/soldex/components/AgentChart.tsx`) draws the last 200 days 
   - Exness let nobody buy the ten extra coins on 26 December 2026 (a Saturday). Only Bitcoin and Ether.
   - A chart keeps running the old robot after a new file is put in place: it has to be dragged on again.
   - The robot only buys, so falling markets are sat out.
+- **All-day practice in the app (`convex/practice.ts`, `src/core/follow.ts`, `components/AllDay.tsx`, under My simulation, 2026-12-26):** anybody signed in follows the two practice books with pretend money, no MT5 needed. The once-a-day simulation is still there, one press away.
+  - Shut until `npx convex run practice:open '{"to":"on"}' --prod`; `"off"` stops new accounts, and the practice books too unless an MT5 demo uses them. Accounts already open still show.
+  - **An account is only how it began** (amount, markets, what the agents held then). The agents' trades go into `practiceFills` once, and the page works each account out from them (`practiceOf`). So it costs the same for one person or a thousand.
+  - Somebody who starts joins what the agents hold, at a price at most 45 minutes old. 15-minute trades pay 0.03% each way, about what Exness charges; the rest pay the engine's costs and a broker's nightly fees.
+  - The practice books start again after their 20% stop, once they've sold everything.
+  - The page says plainly that this pace lost money in our tests. Keep it that way.
+  - Tests: `bun scripts/test-soldex-practice.ts`.
 - **Real money behind the seven agents (built 2026-12-26, shut):** two switches in `convex/real.ts`, `mt5` and `crypto`: `npx convex run real:open '{"what":"mt5","to":"<tokenIdentifier>"}' --prod`, or `"off"`.
   - **`"on"` (everyone) is refused until the public record passes the Proof Gate** (`src/core/proof.ts`: 300 finished trades and four more checks), because the site promises exactly that. It's checked again at every buy. One account can be let in to try first.
   - **MT5, real accounts:** the owner says yes on the page and picks a loss limit (10, 20 or 30%), then types `RealMoney` in the robot's inputs: the most dollars the agents may hold. Sizes come from that amount less what they've lost. At the loss limit everything is sold and it stops until its owner starts it again. "Stop and sell everything" does the same.

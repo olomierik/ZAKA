@@ -46,6 +46,7 @@ import type * as live from "../live.js";
 import type * as liveTrader from "../liveTrader.js";
 import type * as market from "../market.js";
 import type * as plan from "../plan.js";
+import type * as practice from "../practice.js";
 import type * as quantum from "../quantum.js";
 import type * as real from "../real.js";
 import type * as robot from "../robot.js";
@@ -101,6 +102,7 @@ declare const fullApi: ApiFromModules<{
   liveTrader: typeof liveTrader;
   market: typeof market;
   plan: typeof plan;
+  practice: typeof practice;
   quantum: typeof quantum;
   real: typeof real;
   robot: typeof robot;

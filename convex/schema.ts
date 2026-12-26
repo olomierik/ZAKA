@@ -48,6 +48,7 @@ export const agentMood = v.object({ mood: v.union(v.literal('calm'), v.literal('
 export const agentFit = v.object({ strategy, steps: v.array(v.number()), best: v.optional(v.number()), last: v.optional(v.object({ mint: v.string(), symbol: v.string(), score: v.number(), at: v.number() })) })
 const { icon: _i, liquidity: _l, marketCap: _m, ...callFields } = signalFields
 
+const practiceGroup = v.union(v.literal('coin'), v.literal('index'), v.literal('oil'), v.literal('silver'), v.literal('currency'))
 const deskMarket = v.union(v.literal('major'), v.literal('stock'), v.literal('forex'))
 
 export default defineSchema({
@@ -78,6 +79,13 @@ export default defineSchema({
   fastDesk: defineTable({ state: v.string(), at: v.number() }),
   /** Practice accounts' extra markets (convex/wide.ts): their book, latest prices, and the first day. */
   wideDesk: defineTable({ state: v.string(), prices: v.record(v.string(), v.number()), began: v.number(), at: v.number() }),
+  /** The agents' practice trades, one row each, for the all-day accounts (convex/practice.ts, src/core/follow.ts). */
+  practiceFills: defineTable({ fill: v.string(), symbol: v.string(), group: practiceGroup, side: v.union(v.literal('buy'), v.literal('sell')), price: v.number(), share: v.number(), night: v.number(), at: v.number(), why: v.string() }).index('by_at', ['at']),
+  /** An all-day account: only how it began. `joined`: what the agents held then. */
+  practices: defineTable({
+    owner: v.string(), start: v.number(), groups: v.array(practiceGroup), began: v.number(), restarts: v.number(),
+    joined: v.array(v.object({ symbol: v.string(), group: practiceGroup, price: v.number(), share: v.number(), night: v.number(), why: v.string() })),
+  }).index('by_owner', ['owner']),
   // People's own simulations: the same agents, with their amount and their markets. One each.
   sims: defineTable({
     owner: v.string(), start: v.number(), markets: v.array(v.union(v.literal('major'), v.literal('stock'), v.literal('forex'))),

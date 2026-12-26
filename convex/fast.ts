@@ -10,6 +10,7 @@ import { coinbaseBars } from '../src/core/feeds'
 import type { Bar } from '../src/core/types'
 import { internal } from './_generated/api'
 import { internalAction, internalMutation, internalQuery } from './_generated/server'
+import { keep, needed } from './practice'
 
 export const STEP = 15 * 60_000
 /** A new book starts within this long of a quarter opening, or waits for the next one, so its first buy isn't late. */
@@ -29,11 +30,11 @@ const KEPT = 2_000
 export const asDay = (t: number) => Math.floor(t / STEP) * DAY
 export const asTime = (day: number) => Math.floor(day / DAY) * STEP
 
-/** Whether anybody's robot is on this pace, and the newest quarter dealt with. */
+/** Whether anybody is on this pace, in MT5 or in the app, and the newest quarter dealt with. */
 export const known = internalQuery({
   args: {},
   handler: async (ctx): Promise<{ on: boolean; day: number }> => {
-    const on = (await ctx.db.query('robots').withIndex('by_on', q => q.eq('on', true)).collect()).some(r => r.fast && !r.real), row = await ctx.db.query('fastDesk').first()
+    const on = await needed(ctx), row = await ctx.db.query('fastDesk').first()
     return { on, day: row ? Math.min(...MARKETS.map(m => unpack(row.state).done[m.symbol] ?? 0)) : 0 }
   },
 })
@@ -71,11 +72,14 @@ export const take = internalMutation({
     const row = await ctx.db.query('fastDesk').first()
     if (!row && now - asTime(quarter) > FRESH) return 'starting at the next quarter'
     const desk = row ? unpack(row.state) : openDays(), before = desk.fills.length, worth = desk.book.equity
+    // A practice book that stopped after a 20% fall starts counting again once it has sold everything: it's there to be watched.
+    if (desk.book.halted && !desk.book.positions.length) { desk.book.halted = null; desk.book.peak = desk.book.equity }
     if (!advance(desk, all, quarter - (row ? 200 * DAY : 0), undefined, () => 0)) return 'nothing new'
     const fresh = desk.fills.slice(before)
     for (const k of ['equity', 'luckEquity', 'days'] as const) desk[k] = desk[k].slice(-KEPT)
     if (row) await ctx.db.patch(row._id, { state: pack(desk), at: now })
     else await ctx.db.insert('fastDesk', { state: pack(desk), at: now })
+    await keep(ctx, desk, fresh, worth, f => asTime(f.at), f => all.find(h => h.symbol === f.symbol)!.bars.find(b => b.t === f.at)!.o)
     const trades = fresh.map(f => ({ id: `fast ${f.id}`, symbol: f.symbol, market: 'major' as const, side: f.side, at: asTime(f.at), share: f.side === 'buy' ? f.notional / worth : 0 }))
     if (trades.length) await ctx.scheduler.runAfter(0, internal.robot.follow, { trades, fast: true })
     return trades.map(t => `${t.side} ${t.symbol}`).join(', ') || 'no trade this quarter'

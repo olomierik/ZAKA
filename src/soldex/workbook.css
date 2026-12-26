@@ -95,6 +95,9 @@
 .sim-form .tick input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--sun); }
 .sim-form .tick b { color: var(--text); }
 .sim-form .problem { color: var(--down); }
+.seg.pace { justify-self: start; margin-top: 6px; } .seg.pace button { min-height: 40px; padding: 0 18px; font-size: 15px; }
+.all-day-last { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; font-size: 14px; } .all-day-last li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; } .all-day-last span { grid-row: 2; color: var(--soft); } .all-day-last time { color: var(--mute); font-variant-numeric: tabular-nums; }
+.all-day-table { display: grid; gap: 14px; min-width: 0; }
 .sim .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .sim-year { padding: 24px; background: var(--panel); border-radius: var(--r); }
 .sim-stats { display: flex; flex-wrap: wrap; gap: 18px 40px; margin: 0; }
