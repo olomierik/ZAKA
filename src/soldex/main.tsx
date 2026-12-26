@@ -38,6 +38,7 @@ const Check = lazy(() => import('./pages/Check').then(m => ({ default: m.Check }
 const CheckReport = lazy(() => import('./pages/Check').then(m => ({ default: m.CheckReport })))
 const Standard = lazy(() => import('./pages/Check').then(m => ({ default: m.Standard })))
 const Agent = lazy(() => import('./pages/Agent').then(m => ({ default: m.Agent })))
+const Brokers = lazy(() => import('./pages/Brokers').then(m => ({ default: m.Brokers })))
 const TokenWait = () => <main className="coin coin-wait" role="status" aria-label="Loading coin"><span /><span /></main>
 
 // Privy (sign-in and wallets) is the largest download, so it starts once the page has its first prices. If it can't load,
@@ -72,6 +73,7 @@ function Shell() {
           <NavLink to="/watchlist">Watchlist</NavLink>
           <NavLink to="/agents" end>Desk</NavLink>
           <NavLink to="/copy" className={pathname === '/agents/copy' ? 'active' : ''}>Copy</NavLink>
+          <NavLink to="/brokers" className="nav-brokers">Brokers</NavLink>
           <NavLink to="/claim"><span className="nav-most">SOL </span>Finder</NavLink>
           {official && <Link className="nav-token" to={`/token/${official}`}>SENSE</Link>}
         </nav>
@@ -97,6 +99,7 @@ function Shell() {
         <Route path="/agents" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
         <Route path="/agents/copy" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
         <Route path="/copy" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
+        <Route path="/brokers" element={<Suspense fallback={<TokenWait />}><Brokers /></Suspense>} />
         <Route path="/desk" element={<Suspense fallback={<TokenWait />}><Agents /></Suspense>} />
         <Route path="/agents/crew" element={<Suspense fallback={<TokenWait />}><Crew /></Suspense>} />
         <Route path="/agents/tournament" element={<Suspense fallback={<TokenWait />}><Tournament /></Suspense>} />
@@ -114,7 +117,7 @@ function Shell() {
       <AccountWindow />
       <footer className="foot">
         <p>Market data from DexScreener, GeckoTerminal and Jupiter. Trades run through Jupiter and are signed in your own wallet; SOLSENSE never holds your coins. New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
-        <nav aria-label="More"><Link to="/quantum">Quantum key</Link><Link to="/analytics">Analytics</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><a href={X_URL} target="_blank" rel="me noopener noreferrer">@{X_HANDLE} on X</a></nav>
+        <nav aria-label="More"><Link to="/brokers">Brokers</Link><Link to="/quantum">Quantum key</Link><Link to="/analytics">Analytics</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><a href={X_URL} target="_blank" rel="me noopener noreferrer">@{X_HANDLE} on X</a></nav>
       </footer>
     </>
   )

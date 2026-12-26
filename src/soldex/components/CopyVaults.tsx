@@ -45,7 +45,7 @@ export function CopyVaults({
           <h2>Copy a vault in one click</h2>
           <p>Each vault follows the same seven-agent desk. Paper fills are mirrored in proportion to your allocation, with the desk’s fee and slippage. A performance fee is charged only when your equity makes a new high.</p>
         </div>
-        <p className="copy-pro"><Link className="link" to="/agents/crew">Custom Agents (Pro)</Link> · make your own Solana agent</p>
+        <p className="copy-pro"><Link className="link" to="/brokers">Broker connections</Link> · <Link className="link" to="/agents/crew">Custom Agents (Pro)</Link></p>
       </section>
 
       <ul className="copy-cards">

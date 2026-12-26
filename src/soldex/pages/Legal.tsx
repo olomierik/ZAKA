@@ -54,7 +54,7 @@ export function Privacy() {
       <p>If you go LIVE, we also keep your trading wallet’s address, its number and rules at Privy, the budgets you set, when you agreed to the risk, and every real trade, with your account. Only you can see them here, but the trades themselves are on Solana’s public record. We keep them after you stop, as a record of what was traded and what fee was paid.</p>
 
       <h2>What stays in your browser</h2>
-      <p>Your watchlist before you sign in, the address of the wallet you picked last, whether you were signed in, the last coin lists you saw, the wallet address in the last share link you opened (used for 30 days), the paper copy-vault account you follow on the desk, and the random number we count visitors by, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
+      <p>Your watchlist before you sign in, the address of the wallet you picked last, whether you were signed in, the last coin lists you saw, the wallet address in the last share link you opened (used for 30 days), the paper copy-vault account you follow on the desk, broker connection labels (broker, server, Demo or Live, a masked account id and your risk caps — never the API token or password), and the random number we count visitors by, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
 
       <h2>Services your browser contacts</h2>
       <p>Like any website, these services can see your IP address and basic browser details when your browser contacts them:</p>

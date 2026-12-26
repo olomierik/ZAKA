@@ -10,7 +10,12 @@ import { expectancy, kelly, profitFactor, sharpe, sortino } from '../src/core/ma
 import { nextReplay, openDesk, quotesFor, step, tape } from '../src/core/engine'
 import { coinbaseBars, coinbaseFx, coinbaseTicker, dexPairs, factsSafety, frankfurterFx, goldSpot, jupiterSafety, krakenTicker, scenarioQuote } from '../src/core/feeds'
 import { propose } from '../src/core/strategies'
-import { atr, bollinger, donchian } from '../src/core/indicators'
+import { atr, bollinger, donchian, ema } from '../src/core/indicators'
+import { runAgentReplay } from '../src/core/replay'
+import {
+  BROKER_DEFS, emptyBrokers, leaksSecret, loadBrokers, proofPassed, routeDecision, saveBrokers, saveConnection,
+  serverChoices, setRouting, testBroker, validateBroker,
+} from '../src/core/brokers'
 import { runWalkForward } from '../src/core/walkforward'
 import {
   ALLOC, VAULTS, emptyCopy, liveCopyReady, loadCopy, mirrorDesk, pauseFollow, portfolioOf,
@@ -190,6 +195,43 @@ check(resetCopy().accounts.length === 0 && portfolioOf(copy).capital === 20_000,
 
 check(!liveCopyReady([1, 1], [0], [100, 101]), 'live copy stays locked until the proof gate passes')
 check(!proofGate(Array(300).fill(1), Array(300).fill(2), Array(301).fill(10_000)).passed, 'a record that loses to Sense Luck still keeps live locked')
+
+console.log('200-bar replay')
+check(ema([1, 2, 3, 4, 5], 3) > 0, 'EMA is defined')
+for (const [market, symbol] of [['forex', 'EUR/USD'], ['major', 'BTC/USD']] as const) {
+  const replay = runAgentReplay(market, symbol)
+  check(replay.bars.length === 200, `${symbol} replay has 200 candles`)
+  check(replay.indicators.emaFast.length > 0 && replay.indicators.vwap.length === 200 && replay.indicators.bbUpper.length > 0 && replay.indicators.sessionHigh.length > 0, `${symbol} replay computes EMA, VWAP, Bollinger and session levels`)
+  check(replay.trades.length > 0 && replay.trades.every(t => t.steps.length === 7), `${symbol} replay marks fills and keeps seven steps`)
+  check(!!replay.levels && replay.levels.entry > 0 && replay.levels.stop < replay.levels.entry && replay.levels.takeProfit > replay.levels.entry, `${symbol} replay keeps entry, stop and take-profit levels`)
+  check(replay.trades[0].steps.map(s => s.title).join('|') === 'Ingest|Safety Guard|Regime|Strategy & Indicators|Risk|Execution|Allocator', `${symbol} steps follow the seven agents`)
+  check(Number.isFinite(replay.summary.factor) && Number.isFinite(replay.summary.vsLuck) && Number.isFinite(replay.summary.drawdown), `${symbol} summary reports factor, drawdown and Sense Luck`)
+}
+
+console.log('brokers')
+check(BROKER_DEFS.some(b => b.kind === 'exness' && b.featured) && BROKER_DEFS.some(b => b.kind === 'icmarkets') && BROKER_DEFS.some(b => b.kind === 'pepperstone') && BROKER_DEFS.some(b => b.kind === 'xm') && BROKER_DEFS.some(b => b.kind === 'deriv') && BROKER_DEFS.some(b => b.kind === 'fxcm') && BROKER_DEFS.some(b => b.kind === 'binance') && BROKER_DEFS.some(b => b.kind === 'mt5'), 'Exness and the other named brokers are first-class choices')
+check(serverChoices('exness', 'mt5', 'demo').includes('Exness-MT5Trial') && serverChoices('exness', 'mt5', 'live').includes('Exness-MT5Real'), 'Exness practice and live MT5 servers are preset')
+const secret = 'practice-token-SECRET'
+const bad = validateBroker({ kind: 'exness', env: 'demo', platform: 'mt5', server: 'Exness-MT5Trial', accountId: '12', secret: 'short' })
+check(!bad.ok, 'a short broker secret is refused')
+const draft = { kind: 'exness' as const, env: 'demo' as const, platform: 'mt5' as const, server: 'Exness-MT5Trial', accountId: '12345678', secret }
+const ping = testBroker(draft)
+check(ping.ok && ping.mode === 'simulated' && ping.why.includes('Simulated handshake') && ping.why.includes('did not contact'), 'a broker test is labeled simulated when no key vault is configured')
+const saved = saveConnection(emptyBrokers(), draft, ping)
+check(!!saved.connection && saved.connection.env === 'demo' && saved.connection.liveRouting === false && saved.connection.server === 'Exness-MT5Trial', 'a new Exness connection defaults to practice and keeps live routing off')
+check(!leaksSecret(saved.state, secret) && !JSON.stringify(saved.state).includes(secret), 'the saved broker state does not contain the raw secret')
+const bag2 = new Map<string, string>()
+const mem2 = { getItem: (k: string) => bag2.get(k) ?? null, setItem: (k: string, v: string) => { bag2.set(k, v) }, removeItem: (k: string) => { bag2.delete(k) } }
+saveBrokers(saved.state, mem2)
+check(!JSON.stringify(loadBrokers(mem2)).includes(secret) && loadBrokers(mem2).connections[0]?.accountHint.includes('••••'), 'reloaded broker state keeps only a masked account label')
+const liveConn = { ...saved.connection!, env: 'live' as const, liveRouting: true }
+check(!routeDecision(liveConn, 'live', false).ok && routeDecision(liveConn, 'live', false).why.includes('proof gate'), 'live broker routing stays locked until the proof gate passes')
+check(routeDecision(saved.connection!, 'demo', false).ok, 'demo routing can be used for testing before proof passes')
+const locked = setRouting(saved.state, saved.connection!.id, { liveRouting: true }, false)
+check(locked.connections[0].liveRouting === false, 'asking for live routing without proof leaves it off')
+check(!proofPassed([1], [0], [100, 101]), 'a short desk record does not open live broker routing')
+check(!validateBroker({ kind: 'solana', env: 'demo', accountId: 'not-a-wallet', secret: '' }).ok, 'a bad Solana address is refused')
+check(validateBroker({ kind: 'solana', env: 'demo', accountId: '', secret: 'private-key-should-not-be-here' }).ok === false, 'a Solana connection refuses a private key')
 
 console.log(fails ? `\n${fails} failed` : '\nAll passed')
 process.exit(fails ? 1 : 0)

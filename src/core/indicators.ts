@@ -2,6 +2,28 @@
 import { mean, stdev } from './math'
 import type { Bar } from './types'
 
+/** Exponential moving average of the last values. Empty input is 0. */
+export function ema(values: number[], n: number): number {
+  if (!values.length || n < 1) return 0
+  const k = 2 / (n + 1)
+  let e = values[0]
+  for (let i = 1; i < values.length; i++) e = values[i] * k + e * (1 - k)
+  return e
+}
+
+/** EMA at each index. The first `n - 1` points are null so a chart can skip the warm-up. */
+export function emaSeries(values: number[], n: number): (number | null)[] {
+  const out: (number | null)[] = []
+  if (!values.length || n < 1) return values.map(() => null)
+  const k = 2 / (n + 1)
+  let e = values[0]
+  for (let i = 0; i < values.length; i++) {
+    e = i === 0 ? values[0] : values[i] * k + e * (1 - k)
+    out.push(i + 1 < n ? null : e)
+  }
+  return out
+}
+
 export function atr(bars: Bar[], n = 14): number {
   if (bars.length < 2) return 0
   const tr: number[] = []

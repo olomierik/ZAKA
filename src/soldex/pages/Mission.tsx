@@ -10,6 +10,8 @@ import {
   loadCopy, mirrorDesk, saveCopy, type CopyState,
 } from '../../core'
 import { scenarioQuote } from '../../core/feeds'
+import { AgentChart } from '../components/AgentChart'
+import { BrokerHub } from '../components/BrokerHub'
 import { CopyVaults } from '../components/CopyVaults'
 import { useLaunches, useTitle } from '../lib/hooks'
 import { loadForex, loadMajors, loadMemes, replaySlice } from '../lib/deskFeeds'
@@ -180,8 +182,18 @@ export function Mission() {
           <button type="button" aria-pressed={view === 'desk'} onClick={() => setView('desk')}>Mission Control</button>
         </div>
         <Link className="link" to="/copy">Copy</Link>
+        <Link className="link" to="/brokers">Brokers</Link>
         <Link className="link" to="/agents/crew">Custom Agents (Pro)</Link>
       </div>
+
+      <AgentChart
+        quotes={d.last}
+        fills={d.fills}
+        positions={d.book.positions}
+        events={events}
+        weights={d.weights}
+        proofLocked={!gate.passed}
+      />
 
       {view === 'copy' && (
         <CopyVaults
@@ -198,6 +210,7 @@ export function Mission() {
           deskCash={d.startCash}
         />
       )}
+      {view === 'copy' && <BrokerHub proofOk={gate.passed} compact />}
 
       {view === 'desk' && <>
       <div className="mission-bar">
@@ -212,6 +225,7 @@ export function Mission() {
       </div>
 
       <PaperBook book={d.book} marks={d.marks} start={d.startCash} tab={bookTab} onTab={setBookTab} />
+      <BrokerHub proofOk={gate.passed} compact />
 
       <section className="mission-lab" aria-label="Scenario lab">
         <h2>Scenario lab</h2>

@@ -9,6 +9,19 @@ export { sharpe, sortino, profitFactor, expectancy, kelly, maxDrawdown } from '.
 export { coinbaseTicker, coinbaseBars, coinbaseFx, frankfurterFx, goldSpot, dexPairs, jupiterSafety, factsSafety, scenarioQuote, applyTick, quoteFromBars } from './feeds'
 export { runWalkForward, metricsOf, curveOf } from './walkforward'
 export { STRATEGY_LABEL, FIT, propose } from './strategies'
+export { ema, emaSeries, atr, vwap, bollinger, donchian, sessionRange } from './indicators'
+export {
+  REPLAY_BARS, FOREX_PAIRS, CRYPTO_PAIRS, MEME_PAIRS,
+  marketOf, regimeWord, replayBars, indicatorSeries, runAgentReplay, explainFill, deskChart,
+} from './replay'
+export type { IndicatorSeries, ReplayResult, ReplayTrade, ReplaySummary, TradeStep, ReplayOpen } from './replay'
+export {
+  BROKER_STORE, BROKER_KINDS, BROKER_DEFS, SERVER_PRESETS, DEFAULT_RISK,
+  emptyBrokers, brokerDef, defaultPlatform, serverChoices, maskAccount, maskSecret,
+  validateBroker, testBroker, clampRisk, proofPassed, routeDecision, saveConnection,
+  setRouting, setRisk, removeConnection, leaksSecret, loadBrokers, saveBrokers,
+} from './brokers'
+export type { BrokerKind, BrokerEnv, BrokerPlatform, BrokerDef, BrokerRisk, BrokerConnection, BrokerState, BrokerDraft } from './brokers'
 export {
   VAULTS, VAULT_IDS, ALLOC, COPY_STORE, DESK_CASH,
   emptyCopy, startFollow, pauseFollow, resumeFollow, stopFollow, resetCopy,
