@@ -237,17 +237,27 @@ export async function trySales(ask: Ask, get: Get, mint: string, program: string
 export const blockedByCoin = (err: unknown, logs: string[]) => /frozen|paused|non-transferable|TransferHook.*(fail|error)/i.test(logs.join('\n')) || /"Custom":17\b/.test(JSON.stringify(err))
 
 type JupCoin = { id?: string; name?: string; symbol?: string; icon?: string; dev?: string; launchpad?: string; holderCount?: number; mcap?: number; usdPrice?: number; liquidity?: number; graduatedAt?: string; createdAt?: string; firstPool?: { id?: string; createdAt?: string }; audit?: { devMints?: number; devBalancePercentage?: number } }
+/** Asks again after a pause: Jupiter and GeckoTerminal turn servers like ours away for a second or two at a time. */
+export async function again<T>(work: () => Promise<T>, pauses = [1_200, 3_000]): Promise<T> {
+  for (const ms of pauses) try { return await work() } catch { await new Promise(r => setTimeout(r, ms * (0.8 + Math.random() * 0.4))) }
+  return await work()
+}
+/** Where a coin came from and where its history starts. `known` is our own record of launchpads, for when Jupiter doesn't answer. */
+export function bornAt(mint: string, j: { launchpad?: string; graduatedAt?: string; firstPool?: { id?: string } } | null, known: { launchpad?: string; graduatedAt?: number } | null): { launchpad?: string; graduatedAt: number | null; start: string; pump: boolean } {
+  const said = j?.launchpad || known?.launchpad, pump = said ? /pump/i.test(said) : mint.endsWith('pump'), launchpad = said || (pump ? 'pump.fun' : undefined)
+  // Some launchpads' first pool is filed under the coin itself, whose history starts with the launch just the same. It's also
+  // where to look when nobody says which pool came first: a pool opened later isn't mistaken for the launch (see `opens`).
+  return { ...(launchpad ? { launchpad } : {}), graduatedAt: j?.graduatedAt ? Date.parse(j.graduatedAt) : known?.graduatedAt || null, start: pump ? pumpCurve(mint) : j?.firstPool?.id || mint, pump }
+}
+
 /** Everything a report needs besides the market, and what Jupiter adds to a coin DexScreener knows little about. */
-export async function readSolana(ask: Ask, get: Get, mint: string, pool: { pair: string; createdAt: number; dex: string } | null, tell: (step: Step) => void = () => {}, listed: (pair: string) => Promise<unknown> = async () => null) {
+export async function readSolana(ask: Ask, get: Get, mint: string, pool: { pair: string; createdAt: number; dex: string } | null, tell: (step: Step) => void = () => {}, listed: (pair: string) => Promise<unknown> = async () => null, known: { launchpad?: string; graduatedAt?: number } | null = null) {
   const quiet = <T>(p: Promise<T>) => p.catch((e: unknown) => { console.warn('part of a Solana check failed:', e instanceof Error ? e.message.slice(0, 200) : 'unknown'); return null })
-  const [p, jup, gpRaw] = await Promise.all([powers(ask, mint), quiet(get(`https://api.jup.ag/tokens/v2/search?query=${mint}`)), quiet(get(`https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses=${mint}`))])
+  const [p, jup, gpRaw] = await Promise.all([powers(ask, mint), quiet(again(() => get(`https://api.jup.ag/tokens/v2/search?query=${mint}`))), quiet(get(`https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses=${mint}`))])
   if (!p) return null
-  const j = ((Array.isArray(jup) ? jup : []) as JupCoin[]).find(t => t.id === mint) ?? null, pump = pumpCurve(mint)
+  const j = ((Array.isArray(jup) ? jup : []) as JupCoin[]).find(t => t.id === mint) ?? null, from = bornAt(mint, j, known)
   const gp = (gpRaw as { result?: Record<string, { holder_count?: string; holders?: { account?: string; token_account?: string; percent?: string }[]; dex?: { id?: string; burn_percent?: number; tvl?: string }[]; trusted_token?: number }> } | null)?.result?.[mint] ?? null
-  const isPump = j?.launchpad ? /pump/i.test(j.launchpad) : mint.endsWith('pump'), graduatedAt = j?.graduatedAt ? Date.parse(j.graduatedAt) : null
-  const pair = pool?.pair ?? (isPump ? pump : j?.firstPool?.id ?? '')
-  // Some launchpads' first pool is filed under the coin itself. Its history starts with the launch just the same.
-  const first = isPump ? pump : j?.firstPool?.id || pair
+  const pair = pool?.pair ?? (from.pump ? from.start : j?.firstPool?.id ?? '')
   // Solana's free nodes often refuse the holders question. GoPlus names the biggest wallets, but its numbers can be hours
   // old, so what they hold is read now.
   const theirs = async () => {
@@ -262,7 +272,7 @@ export async function readSolana(ask: Ask, get: Get, mint: string, pool: { pair:
   }
   tell('launch')
   const [held, born, deals] = await Promise.all([
-    quiet(holders(ask, mint, p.supply, j?.dev ?? null, j?.holderCount ?? 0, pair)).then(h => h ?? theirs()), first ? quiet(launch(ask, { mint, start: first, supply: p.supply, program: p.program, graduatedAt })) : null, pair ? quiet(listed(pair)).then(r => { const d = dealsFrom(r, mint); return d.length ? d : quiet(recentDeals(ask, pair, mint)) }) : null,
+    quiet(holders(ask, mint, p.supply, j?.dev ?? null, j?.holderCount ?? 0, pair)).then(h => h ?? theirs()), quiet(launch(ask, { mint, start: from.start, supply: p.supply, program: p.program, graduatedAt: from.graduatedAt })), pair ? quiet(listed(pair)).then(r => { const d = dealsFrom(r, mint); return d.length ? d : quiet(recentDeals(ask, pair, mint)) }) : null,
   ])
   tell('sales')
   const buyers = [...new Set([...(deals ?? [])].reverse().filter(d => d.amount > 0).map(d => d.owner))]
@@ -272,9 +282,9 @@ export async function readSolana(ask: Ask, get: Get, mint: string, pool: { pair:
   if (held && born?.creatorNow !== undefined) (top as NonNullable<Facts['holders']>).creator = born.creatorNow
   // Pools a launchpad opened are locked by it. For others, GoPlus says how much of the pool was burned.
   const deep = gp?.dex?.length ? [...gp.dex].sort((a, b) => Number(b.tvl) - Number(a.tvl))[0] : null
-  const lp: Facts['lp'] = j?.launchpad && (!pool || /pump|launch|dbc|met|bags/i.test(pool.dex)) ? { fixed: 100, how: 'launchpad' } : typeof deep?.burn_percent === 'number' ? { fixed: deep.burn_percent, how: deep.burn_percent > 0 ? 'burned' : 'open' } : null
+  const lp: Facts['lp'] = from.launchpad && (!pool || /pump|launch|dbc|met|bags/i.test(pool.dex)) ? { fixed: 100, how: 'launchpad' } : typeof deep?.burn_percent === 'number' ? { fixed: deep.burn_percent, how: deep.burn_percent > 0 ? 'burned' : 'open' } : null
   return {
     read: { sale, tax: p.tax, powers: p.powers, lp, holders: held ? (top as NonNullable<Facts['holders']>) : null, launch: born, recent: deals?.length ? spread(deals) : null, made: j?.audit?.devMints ?? null, others: gp ? [] : null } satisfies Pick<Facts, 'sale' | 'tax' | 'powers' | 'lp' | 'holders' | 'launch' | 'recent' | 'made' | 'others'>,
-    jup: j ? { name: j.name ?? '', symbol: j.symbol ?? '', icon: j.icon, price: j.usdPrice ?? 0, marketCap: j.mcap ?? 0, liquidity: j.liquidity ?? 0, launchpad: j.launchpad, createdAt: Date.parse(j.createdAt ?? j.firstPool?.createdAt ?? '') || 0 } : null, pair,
+    jup: j ? { name: j.name ?? '', symbol: j.symbol ?? '', icon: j.icon, price: j.usdPrice ?? 0, marketCap: j.mcap ?? 0, liquidity: j.liquidity ?? 0, createdAt: Date.parse(j.createdAt ?? j.firstPool?.createdAt ?? '') || 0 } : null, launchpad: from.launchpad, pair,
   }
 }

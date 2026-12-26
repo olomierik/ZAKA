@@ -5,7 +5,7 @@ import { internal } from './_generated/api'
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx, type MutationCtx } from './_generated/server'
 import { NETS, readEvm, type EvmChain } from './lib/checkEvm'
 import { addressIn, copyOf, matches, poolOf, short, type Match } from './lib/checkMarket'
-import { readSolana, type Ask, type Step } from './lib/checkSol'
+import { again, readSolana, type Ask, type Step } from './lib/checkSol'
 import { isAddress } from './lib/market'
 import { CHAINS, isChain, judge, VERSION, type Chain, type Facts, type Verdict } from './lib/standard'
 import { DEX, getGecko, getJson, through } from './market'
@@ -135,23 +135,23 @@ export function asker(urls: string[], until: number, gap = 0): Ask {
 }
 
 /** GeckoTerminal's list is a help, not worth a long wait. */
-const listed = (network?: string) => (pair: string) => Promise.race([getGecko(`/pools/${pair}/trades`, network), wait(9_000).then(() => { throw new Error('GeckoTerminal was slow') })])
+const listed = (network?: string) => (pair: string) => Promise.race([again(() => getGecko(`/pools/${pair}/trades`, network), [2_500]), wait(12_000).then(() => { throw new Error('GeckoTerminal was slow') })])
 
 async function read(ctx: ActionCtx, chain: Chain, address: string, tell: (s: Step) => void): Promise<Facts | null> {
-  const until = Date.now() + TIME_MS, get = (u: string) => getJson(u)
+  const jup = process.env.JUPITER_API_KEY?.trim(), until = Date.now() + TIME_MS, get = (u: string) => getJson(u, jup && u.startsWith('https://api.jup.ag/') ? { 'x-api-key': jup } : {})
   const pool = poolOf(await getJson(`${DEX}/tokens/v1/${chain}/${address}`).catch(() => []), chain, address)
   tell('rules')
   let facts: Facts
   if (chain === 'solana') {
     const own = process.env.HELIUS_API_KEY && (await ctx.runMutation(internal.check.helius, {})) ? [`https://mainnet.helius-rpc.com/?api-key=${process.env.HELIUS_API_KEY}`] : []
-    const s = await readSolana(asker([...own, ...SOL_RPC_SERVER], until, own.length ? 110 : 230), get, address, pool, tell, listed())
+    const s = await readSolana(asker([...own, ...SOL_RPC_SERVER], until, own.length ? 110 : 230), get, address, pool, tell, listed(), (await ctx.runQuery(internal.launches.savedOrigins, { mints: [address] }))[0] ?? null)
     if (!s) return null
     const { jup } = s
     // Jupiter knows a coin on its launch curve before DexScreener does, and its pool's money when DexScreener leaves it out.
     facts = {
       chain, address, name: pool?.name || short(jup?.name, 40), symbol: pool?.symbol || short(jup?.symbol, 16), icon: pool?.icon ?? jup?.icon, dex: pool?.dex ?? '', pair: s.pair,
       price: pool?.price || jup?.price || 0, marketCap: pool?.marketCap || jup?.marketCap || 0, liquidity: pool?.liquidity || (jup?.liquidity ?? pool?.liquidity ?? null),
-      createdAt: jup?.createdAt || pool?.createdAt || 0, launchpad: jup?.launchpad, buys24: pool?.buys24 ?? 0, sells24: pool?.sells24 ?? 0, links: pool?.links ?? [], at: Date.now(), copy: null, ...s.read,
+      createdAt: jup?.createdAt || pool?.createdAt || 0, launchpad: s.launchpad, buys24: pool?.buys24 ?? 0, sells24: pool?.sells24 ?? 0, links: pool?.links ?? [], at: Date.now(), copy: null, ...s.read,
     }
   } else {
     if (!pool) return null

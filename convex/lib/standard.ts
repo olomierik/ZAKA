@@ -6,7 +6,9 @@
 // picked out the coins that held up (reports, 25 December 2026), so every checked coin is recorded with what happened to it
 // (convex/check.ts), and a rule changes only when that record says so. Change a number here: raise VERSION.
 
-export const VERSION = 1
+// 2 (26 December 2026): circular trading only fails a coin when 100 or more trades were read. On 38 it had failed one that the
+//   last 300 only warned about.
+export const VERSION = 2
 
 export const CHAINS = ['solana', 'ethereum', 'base', 'bsc', 'arbitrum', 'robinhood'] as const
 export type Chain = (typeof CHAINS)[number]
@@ -81,7 +83,7 @@ const held = (h: Hand | undefined, no: string, can: string): { state: State; tex
 
 export const LINES = {
   tax: [5, 15], liquidity: [10_000, 1_000], top1: [10, 30], top10: [30, 60], creator: [5, 20], first: [5, 20], grab: [10, 30], linked: [5, 15], fewBuyers: 5,
-  quick: 60, wash: [50, 80], top3: 75, boxed: 20, made: [3, 20], lpFixed: 80, trades: 20, copy: 5, young: 30,
+  quick: 60, wash: [50, 80], top3: 75, boxed: 20, made: [3, 20], lpFixed: 80, trades: 20, sure: 100, copy: 5, young: 30,
 } as const
 const L = LINES
 
@@ -183,9 +185,9 @@ export const RULES: Rule[] = [
   },
   // ── Is the trading real? ──
   {
-    id: 'wash', area: 'trading', asks: 'Wallets aren’t trading with themselves.', warns: `over ${L.wash[0]}% of recent trading is the same wallets buying and selling`, fails: `over ${L.wash[1]}%, on a coin under ${L.young} days old. On older, bigger coins that’s mostly bots evening out prices`,
+    id: 'wash', area: 'trading', asks: 'Wallets aren’t trading with themselves.', warns: `over ${L.wash[0]}% of recent trading is the same wallets buying and selling`, fails: `over ${L.wash[1]}% of ${L.sure} trades or more, on a coin under ${L.young} days old. On older, bigger coins that’s mostly bots evening out prices`,
     judge: f => !f.recent || f.recent.trades < L.trades ? { state: 'unknown', text: 'Too few recent trades to tell' }
-      : { state: over(f.recent.wash, L.wash[0], f.createdAt && young(f) ? L.wash[1] : 100), text: `${pc(f.recent.wash)} of recent trading is the same wallets buying and selling` },
+      : { state: over(f.recent.wash, L.wash[0], f.recent.trades >= L.sure && f.createdAt && young(f) ? L.wash[1] : 100), text: `${pc(f.recent.wash)} of recent trading is the same wallets buying and selling` },
   },
   {
     id: 'top3', area: 'trading', asks: 'Trading is spread over many wallets.', warns: `three wallets make over ${L.top3}% of it`,

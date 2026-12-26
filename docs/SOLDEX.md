@@ -324,6 +324,7 @@ Free: anyone pastes a coin from Solana, Ethereum, Base, BNB Chain, Arbitrum or R
   - The mint's powers; the biggest wallets (people are told from pools and programs by the ed25519 curve).
   - The launch: back through the curve's or first pool's history to the transaction that first filled it. Who bought in that block, what the creator took (inside the launch transaction too), and which early wallets one hidden wallet paid for. Busy payers (1,000 transactions in 3 days) are exchanges and link nobody.
   - Three recent buyers' sales: Jupiter builds each, `simulateTransaction` runs it, nobody signs.
+  - Jupiter and GeckoTerminal answer "too many requests" to Convex's shared servers now and then: each is asked again, then the launchpad comes from our own `origins` table or the coin's address, and trades from Solana (40 at most, too few to fail a coin for circular trading).
   - Older than 12,000 transactions on its curve, or part of the first block missing: "couldn't read back to its launch".
 - **Ethereum-type chains: `checkEvm.ts`.**
   - The contract's code (`engine/src/intel/bytecode.ts`), its owner, upgrade slots.

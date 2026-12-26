@@ -8,7 +8,7 @@ import * as check from '../convex/check'
 import { asker, clean, CRASH } from '../convex/check'
 import { balancesOf, dealsIn, firstBlock, handsOf, holdersOf, lpOf, movesOf, opinions, poolAddress, readEvm, trySales, type EvmChain, type Move } from '../convex/lib/checkEvm'
 import { addressIn, copyOf, matches, poolOf, short, type Pool } from '../convex/lib/checkMarket'
-import { blockedByCoin, dealsFrom, dealsOf, isPerson, launch, opens, pda, pumpCurve, spread, unbase58, type Ask, type Tx } from '../convex/lib/checkSol'
+import { again, blockedByCoin, bornAt, dealsFrom, dealsOf, isPerson, launch, opens, pda, pumpCurve, spread, unbase58, type Ask, type Tx } from '../convex/lib/checkSol'
 import { judge, LINES, MUST, RULES, type Facts } from '../convex/lib/standard'
 import { base58 } from '../api/_solCore'
 
@@ -37,7 +37,7 @@ const lines: [string, string | undefined, Partial<Facts>][] = [
   ['top1', 'warn', holders({ top1: 11 })], ['top1', 'bad', holders({ top1: 31 })], ['top1', 'bad', holders({ top1: 31_396 })], ['top10', undefined, holders({ top1: 31_396 })], ['top10', 'bad', holders({ top10: 61 })], ['creator', 'bad', holders({ creator: 21 })], ['boxed', 'warn', holders({ boxed: 21 })],
   ['first', 'warn', born({ first: 2, firstShare: 6 })], ['first', 'bad', born({ first: 2, firstShare: 51 })], ['grab', 'warn', born({ creatorShare: 11 })], ['grab', 'bad', born({ creatorShare: 78 })], ['linked', 'bad', born({ linked: 6, linkedShare: 16 })],
   ['filled', 'bad', born({ buyers: 5, seconds: 600 })], ['filled', 'warn', born({ buyers: 50, seconds: 59 })], ['filled', 'ok', born({ buyers: 50, seconds: 60 })],
-  ['wash', 'warn', recent({ wash: 51 })], ['wash', 'bad', recent({ wash: 81 })], ['wash', 'warn', { ...recent({ wash: 95 }), createdAt: NOW - 400 * DAY }], ['wash', 'unknown', recent({ trades: 19 })], ['top3', 'warn', recent({ top3: 76 })],
+  ['wash', 'warn', recent({ wash: 51 })], ['wash', 'bad', recent({ wash: 81 })], ['wash', 'warn', { ...recent({ wash: 95 }), createdAt: NOW - 400 * DAY }], ['wash', 'unknown', recent({ trades: 19 })], ['wash', 'warn', recent({ wash: 95, trades: 99 })], ['wash', 'bad', recent({ wash: 95, trades: 100 })], ['top3', 'warn', recent({ top3: 76 })],
   ['copy', 'warn', { copy: { name: 'X', symbol: 'GOOD', chain: 'base', address: '0x3', marketCap: 1e9, sameName: false } }], ['copy', 'bad', { copy: { name: 'Good', symbol: 'GOOD', chain: 'base', address: '0x3', marketCap: 1e9, sameName: true } }], ['copy', 'warn', { copy: { name: 'Good', symbol: 'GOOD', chain: 'ethereum', address: '0x3', marketCap: 1e9, sameName: true } }],
   ['made', 'warn', { made: 3 }], ['made', 'bad', { made: 20 }],
 ]
@@ -114,6 +114,15 @@ function chain({ busy = true, missing = '', short = false } = {}) {
 }
 ok(!opens(tx(9, key(2), [[POOL, 5, 6]]), MINT) && opens(tx(9, key(2), [[POOL, 0, 6]]), MINT), 'only the transaction that first fills the pool counts as the launch')
 ok((await launch((async () => Array.from({ length: 1000 }, (_, i) => ({ signature: 's' + i, slot: i, err: null, blockTime: 1 }))) as Ask, { mint: MINT, start: POOL, supply: 1, program: TOKEN, graduatedAt: null })) === null, 'a history too long to read back: no answer')
+{
+  const P = pumpCurve(SENSE)
+  ok(bornAt(SENSE, null, null).start === P && bornAt(SENSE, null, null).launchpad === 'pump.fun', 'when Jupiter doesn’t answer, a pump.fun coin is still known by its address')
+  ok(bornAt(MINT, null, { launchpad: 'pump.fun', graduatedAt: 5 }).start === pumpCurve(MINT) && bornAt(MINT, null, { launchpad: 'pump.fun', graduatedAt: 5 }).graduatedAt === 5, 'or from our own record of launchpads')
+  ok(bornAt(MINT, null, null).start === MINT && !bornAt(MINT, null, null).launchpad && bornAt(MINT, { launchpad: 'bags', firstPool: { id: 'first' } }, null).start === 'first', 'any other coin’s history starts at its first pool, or at the coin')
+  let tries = 0; const flaky = () => (++tries < 3 ? Promise.reject(new Error('429')) : Promise.resolve('yes'))
+  ok((await again(flaky, [1, 1])) === 'yes' && tries === 3, 'a service that turns us away is asked again')
+  tries = -9; ok((await again(flaky, [1, 1]).catch(e => e.message)) === '429' && tries === -6, 'but not for ever')
+}
 const w = spread([{ owner: 'a', amount: 100, at: 60_000 }, { owner: 'a', amount: -100, at: 120_000 }, { owner: 'b', amount: 100, at: 180_000 }, { owner: 'c', amount: -100, at: 240_000 }])
 ok(w.wash === 50 && w.top3 === 100 && w.buyers === 2 && w.sellers === 2 && w.minutes === 3, 'wallets on both sides of the trading are counted', w)
 ok(dealsFrom({ data: [{ attributes: { to_token_address: MINT, from_token_address: 'sol', to_token_amount: '5', from_token_amount: '1', tx_from_address: 'a', block_timestamp: '2026-12-26T10:00:00Z' } }, { attributes: { to_token_address: 'sol', from_token_address: MINT, from_token_amount: '3', tx_from_address: 'b', block_timestamp: '2026-12-26T09:00:00Z' } }, { attributes: { to_token_address: 'x', from_token_address: 'y', tx_from_address: 'c' } }] }, MINT).map(d => d.amount).join() === '-3,5' && !dealsFrom(null, MINT).length, 'GeckoTerminal’s list reads the same, oldest first')
