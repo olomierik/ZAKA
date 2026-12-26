@@ -1,6 +1,7 @@
 /** Risk Manager and Freqtrade-style protections. */
+import { atr } from './indicators'
 import { kelly } from './math'
-import type { Book, Position, Quote } from './types'
+import type { Book, Position, Quote, StrategyId } from './types'
 
 export const RISK = { minPct: 2, maxPct: 5, dayLoss: 15, drop: 20, streak: 4, restMs: 60 * 60_000, coolMs: 4 * 60 * 60_000, poolShare: 0.005, poolKeep: 0.65 } as const
 
@@ -28,13 +29,29 @@ export function sizeOf(book: Book, q: Quote, stopPct: number): number {
   return Math.max(0, Math.min(byRisk, cap, depth, book.cash))
 }
 
+export function planOf(strategy: StrategyId, q: Quote): Pick<Position, 'stopPct' | 'tp1' | 'tp2' | 'trailPct' | 'holdMs'> {
+  const a = atr(q.bars)
+  const atrPct = q.price > 0 && a > 0 ? (a / q.price) * 100 : 1
+  if (strategy === 'reversion') return { stopPct: Math.max(0.6, atrPct * 1.1), tp1: Math.max(0.8, atrPct * 1.4), tp2: Math.max(1.4, atrPct * 2.2), trailPct: 0.6, holdMs: 45 * 60_000 }
+  if (strategy === 'session') return { stopPct: Math.max(0.8, atrPct * 1.4), tp1: Math.max(1.2, atrPct * 2), tp2: Math.max(2.2, atrPct * 3.2), trailPct: 1.1, holdMs: 3 * 60 * 60_000 }
+  if (strategy === 'breakout') return { stopPct: Math.max(1.2, atrPct * 1.8), tp1: Math.max(1.8, atrPct * 2.4), tp2: Math.max(3.2, atrPct * 4), trailPct: 1.6, holdMs: 6 * 60 * 60_000 }
+  if (strategy === 'orderflow') return { stopPct: 8, tp1: 6, tp2: 12, trailPct: 3, holdMs: 90 * 60_000 }
+  return { stopPct: 8, tp1: 6, tp2: 14, trailPct: 3, holdMs: 3 * 60 * 60_000 }
+}
+
 export function exitOf(p: Position, price: number, poolNow: number, now: number): string | null {
   const up = p.entry > 0 ? (price / p.entry - 1) * 100 : 0
+  const stop = p.stopPct ?? 8
+  const tp1 = p.tp1 ?? 6
+  const tp2 = p.tp2 ?? 14
+  const trail = p.trailPct ?? 3
+  const hold = p.holdMs ?? 3 * 60 * 60_000
   if (poolNow < p.poolThen * RISK.poolKeep) return 'pool drain'
-  if (up <= -8) return 'stop'
-  if (p.taken < 1 && up >= 6) return 'partial'
-  if (p.taken >= 1 && price < p.high * 0.97) return 'trail'
-  if (up >= 14) return 'target'
-  if (now - p.opened > 3 * 60 * 60_000) return 'time'
+  if (up <= -stop) return 'stop'
+  if (p.taken < 1 && up >= tp1) return 'partial'
+  if (p.taken >= 1 && p.taken < 2 && up >= tp2) return 'partial2'
+  if (p.taken >= 1 && price < p.high * (1 - trail / 100)) return 'trail'
+  if (up >= tp2 && p.taken >= 2) return 'target'
+  if (now - p.opened > hold) return 'time'
   return null
 }

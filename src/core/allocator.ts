@@ -14,7 +14,7 @@ export function observe(arm: Arm, pnl: number): Arm {
   return next
 }
 
-export function weigh(arms: Record<string, Arm>, regime: Regime, strategies: StrategyId[], seed: number): Record<string, number> {
+export function weigh(arms: Record<string, Arm>, regime: Regime, strategies: StrategyId[], seed: number, prev: Record<string, number> = {}): Record<string, number> {
   const rand = rng(seed)
   const raw: Record<string, number> = {}
   let sum = 0
@@ -24,8 +24,17 @@ export function weigh(arms: Record<string, Arm>, regime: Regime, strategies: Str
     raw[s] = w
     sum += w
   }
+  const sampled: Record<string, number> = {}
+  for (const s of strategies) sampled[s] = sum > 0 ? raw[s] / sum : 1 / strategies.length
+  const blended: Record<string, number> = {}
+  let mix = 0
+  for (const s of strategies) {
+    const prior = prev[s]
+    blended[s] = prior == null ? sampled[s] : prior * 0.7 + sampled[s] * 0.3
+    mix += blended[s]
+  }
   const out: Record<string, number> = {}
-  for (const s of strategies) out[s] = sum > 0 ? raw[s] / sum : 1 / strategies.length
+  for (const s of strategies) out[s] = mix > 0 ? blended[s] / mix : 1 / strategies.length
   return out
 }
 

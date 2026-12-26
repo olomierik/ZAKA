@@ -1,0 +1,21 @@
+// Same-origin FX candles. Yahoo refuses many browser calls; this function asks with a normal User-Agent.
+const PAIRS = new Set(['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'])
+
+export default async (req: Request) => {
+  const url = new URL(req.url)
+  const pair = (url.searchParams.get('pair') ?? 'EURUSD').toUpperCase().replace('/', '')
+  if (!PAIRS.has(pair)) return new Response(JSON.stringify({ error: 'unknown pair' }), { status: 400, headers: { 'content-type': 'application/json' } })
+  const yahoo = pair === 'XAUUSD' ? 'XAUUSD=X' : `${pair}=X`
+  try {
+    const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${yahoo}?interval=1m&range=1d`, {
+      headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 SOLSENSE desk' },
+      signal: AbortSignal.timeout(8_000),
+    })
+    const body = await res.text()
+    return new Response(body, { status: res.ok ? 200 : 502, headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=15' } })
+  } catch {
+    return new Response(JSON.stringify({ error: 'fx upstream failed' }), { status: 502, headers: { 'content-type': 'application/json' } })
+  }
+}
+
+export const config = { path: '/desk/fx' }

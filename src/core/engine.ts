@@ -3,13 +3,14 @@ import { PASSING, quoteOf } from './adapters'
 import { freshArm, judge, keyOf, observe, walkForward, weigh } from './allocator'
 import { MessageBus } from './bus'
 import { route } from './execution'
+import { quoteFromBars, scenarioQuote } from './feeds'
 import { guard } from './guard'
 import { expectancy } from './math'
 import { detect } from './regime'
-import { exitOf, protections, sizeOf } from './risk'
+import { exitOf, planOf, protections, sizeOf } from './risk'
 import { FIT, propose } from './strategies'
-import type { Arm, Bar, Book, CoordinationEvent, MarketKind, Position, Quote, Shadow, StrategyId } from './types'
-import { STRATEGIES } from './types'
+import type { Arm, Bar, Book, CoordinationEvent, FeedStatus, MarketKind, Position, Quote, Role, Scenario, Shadow, StrategyId } from './types'
+import { ROLES, STRATEGIES } from './types'
 
 export type DeskState = {
   bus: MessageBus
@@ -21,14 +22,31 @@ export type DeskState = {
   regime: string
   last: Quote[]
   events: CoordinationEvent[]
+  equity: number[]
+  luckEquity: number[]
+  regimes: { at: number; regime: string; symbol: string }[]
+  feeds: Record<MarketKind, FeedStatus>
+  counts: Record<Role, { pass: number; block: number }>
 }
 
 const blank = (cash: number): Book => ({
   cash, equity: cash, peak: cash, dayStart: cash, day: '', positions: [], closed: [], recent: [], losses: 0, lastLossAt: 0, halted: null,
 })
 
+const emptyCounts = (): Record<Role, { pass: number; block: number }> =>
+  Object.fromEntries(ROLES.map(r => [r, { pass: 0, block: 0 }])) as Record<Role, { pass: number; block: number }>
+
 export function openDesk(cash = 10_000): DeskState {
-  return { bus: new MessageBus(), book: blank(cash), luck: blank(cash), arms: {}, shadows: [], weights: {}, regime: 'RANGING', last: [], events: [] }
+  return {
+    bus: new MessageBus(), book: blank(cash), luck: blank(cash), arms: {}, shadows: [], weights: {}, regime: 'RANGING', last: [], events: [],
+    equity: [cash], luckEquity: [cash], regimes: [],
+    feeds: {
+      meme: { mode: 'replay', source: 'replay', at: 0 },
+      forex: { mode: 'replay', source: 'replay', at: 0 },
+      major: { mode: 'replay', source: 'replay', at: 0 },
+    },
+    counts: emptyCounts(),
+  }
 }
 
 function mark(book: Book, prices: Record<string, number>) {
@@ -40,6 +58,19 @@ function mark(book: Book, prices: Record<string, number>) {
 
 function note(desk: DeskState, q: Quote, role: CoordinationEvent['role'], action: string, status: CoordinationEvent['status'], reason: string, handoff: CoordinationEvent['handoff'], metrics: CoordinationEvent['metrics'] = {}) {
   desk.bus.emit({ at: q.bars[q.bars.length - 1]?.t ?? Date.now(), market: q.market, symbol: q.symbol, role, action, status, metrics, reason, handoff })
+  if (status === 'blocked') desk.counts[role].block++
+  else if (status === 'approved' || status === 'active') desk.counts[role].pass++
+}
+
+function closePart(book: Book, p: Position, q: Quote, share: number) {
+  const sold = p.qty * share
+  const fill = route(q, sold * q.price, 'sell')
+  const proceeds = fill.ok ? sold * fill.price - fill.fee : 0
+  const cost = p.cost * share
+  book.cash += proceeds
+  book.closed.push({ symbol: p.symbol, strategy: p.strategy, pnl: proceeds - cost, pct: cost ? ((proceeds - cost) / cost) * 100 : 0, at: q.bars[q.bars.length - 1]?.t ?? Date.now() })
+  p.qty -= sold
+  p.cost -= cost
 }
 
 function manage(book: Book, q: Quote, now: number) {
@@ -48,15 +79,8 @@ function manage(book: Book, q: Quote, now: number) {
     p.high = Math.max(p.high, q.price)
     const why = exitOf(p, q.price, q.liquidity, now)
     if (!why) { keep.push(p); continue }
-    if (why === 'partial') {
-      const sold = p.qty / 2
-      const fill = route(q, sold * q.price, 'sell')
-      book.cash += fill.ok ? sold * fill.price - fill.fee : 0
-      p.qty -= sold
-      p.taken = 1
-      keep.push(p)
-      continue
-    }
+    if (why === 'partial') { closePart(book, p, q, 0.4); p.taken = 1; keep.push(p); continue }
+    if (why === 'partial2') { closePart(book, p, q, 0.5); p.taken = 2; keep.push(p); continue }
     const fill = route(q, p.qty * q.price, 'sell')
     const proceeds = fill.ok ? p.qty * fill.price - fill.fee : 0
     const pnl = proceeds - p.cost
@@ -72,16 +96,20 @@ export function step(desk: DeskState, quotes: Quote[], seed: number): DeskState 
   const prices = Object.fromEntries(quotes.map(q => [q.symbol, q.price]))
   const now = quotes[0]?.bars[quotes[0].bars.length - 1]?.t ?? Date.now()
   for (const q of quotes) {
-    note(desk, q, 'ingest', 'snapshot', 'active', `Normalized ${q.symbol}: spread ${q.spreadBps.toFixed(1)} bp, depth ${Math.round(q.liquidity)}.`, 'guard', { price: q.price, spreadBps: q.spreadBps })
+    const feed = q.feed ?? 'replay'
+    desk.feeds[q.market] = { mode: feed, source: q.source ?? feed, at: now }
+    note(desk, q, 'ingest', 'snapshot', 'active', `Normalized ${q.symbol}: spread ${q.spreadBps.toFixed(1)} bp, depth ${Math.round(q.liquidity)}. ${feed} via ${q.source ?? 'replay'}.`, 'guard', { price: q.price, spreadBps: q.spreadBps, feed })
     const blocked = guard(q)
     if (blocked) { note(desk, q, 'guard', 'refuse', 'blocked', blocked, 'done', { buys: q.buys, sells: q.sells }); continue }
     note(desk, q, 'guard', 'pass', 'approved', 'Safety checks passed.', 'regime')
     const reg = detect(q)
     desk.regime = reg.regime
+    desk.regimes.push({ at: now, regime: reg.regime, symbol: q.symbol })
+    if (desk.regimes.length > 80) desk.regimes.splice(0, desk.regimes.length - 80)
     note(desk, q, 'regime', reg.regime, 'evaluating', reg.why, 'strategy', reg.metrics)
     manage(desk.book, q, now)
     manage(desk.luck, q, now)
-    const weights = weigh(desk.arms, reg.regime, [...STRATEGIES], seed)
+    const weights = weigh(desk.arms, reg.regime, [...STRATEGIES], seed, desk.weights)
     desk.weights = weights
     let best: { id: StrategyId; score: number; why: string; invalid: string } | null = null
     for (const id of STRATEGIES) {
@@ -98,13 +126,17 @@ export function step(desk: DeskState, quotes: Quote[], seed: number): DeskState 
     if (veto) { note(desk, q, 'risk', veto.id, 'blocked', veto.why, 'done'); continue }
     const arm = desk.arms[keyOf(best.id, reg.regime)]
     if (arm?.paperOnly) { note(desk, q, 'allocator', 'paper-only', 'adapting', `${best.id} is paper-only in ${reg.regime}: its cost-adjusted result is negative.`, 'done'); continue }
-    const notional = sizeOf(desk.book, q, 8) * (0.6 + 0.4 * (weights[best.id] ?? 0.2))
+    const plan = planOf(best.id, q)
+    const notional = sizeOf(desk.book, q, plan.stopPct ?? 8) * (0.6 + 0.4 * (weights[best.id] ?? 0.2))
     note(desk, q, 'risk', 'size', 'approved', `Risk budget sizes ${notional.toFixed(2)} on ${q.symbol}. ${best.invalid}`, 'execution', { notional })
-    tryOpen(desk.book, q, best.id, now, notional)
+    tryOpen(desk.book, q, best.id, now, notional, plan)
     note(desk, q, 'execution', 'fill', 'approved', `Paper fill routed for ${best.id}.`, 'allocator')
   }
   mark(desk.book, prices)
   mark(desk.luck, prices)
+  desk.equity.push(desk.book.equity)
+  desk.luckEquity.push(desk.luck.equity)
+  if (desk.equity.length > 240) { desk.equity.splice(0, desk.equity.length - 240); desk.luckEquity.splice(0, desk.luckEquity.length - 240) }
   for (const t of desk.book.closed.slice(-3)) {
     const k = keyOf(t.strategy, (desk.regime as 'TRENDING') || 'RANGING')
     desk.arms[k] = observe(desk.arms[k] ?? freshArm(), t.pnl)
@@ -115,19 +147,19 @@ export function step(desk: DeskState, quotes: Quote[], seed: number): DeskState 
     const luck = expectancy(desk.luck.closed.map(t => t.pnl))
     const judged = judge({ id: `s${desk.shadows.length}`, strategy: 'breakout', param: 'scoreFloor', from: 55, to: 60, incumbent: wf.test, candidate: wf.test + (wf.factor > 1.2 ? 0.4 : -0.4), luck })
     desk.shadows.push(judged)
-    note(desk, quotes[0], 'allocator', judged.verdict, 'adapting', judged.why, 'done', { test: wf.test })
+    if (quotes[0]) note(desk, quotes[0], 'allocator', judged.verdict, 'adapting', judged.why, 'done', { test: wf.test })
   }
   desk.last = quotes
   desk.events = desk.bus.recent()
   return desk
 }
 
-function tryOpen(book: Book, q: Quote, strategy: StrategyId, now: number, notional: number) {
+function tryOpen(book: Book, q: Quote, strategy: StrategyId, now: number, notional: number, plan: ReturnType<typeof planOf> = planOf(strategy, q)) {
   if (!(notional > 1) || book.positions.some(p => p.symbol === q.symbol)) return
   const fill = route(q, notional, 'buy')
   if (!fill.ok) return
   book.cash -= notional
-  book.positions.push({ id: `${q.symbol}-${now}`, symbol: q.symbol, market: q.market, strategy, qty: fill.qty, entry: fill.price, cost: notional, opened: now, high: fill.price, poolThen: q.liquidity, taken: 0 })
+  book.positions.push({ id: `${q.symbol}-${now}`, symbol: q.symbol, market: q.market, strategy, qty: fill.qty, entry: fill.price, cost: notional, opened: now, high: fill.price, poolThen: q.liquidity, taken: 0, ...plan })
 }
 
 /** Synthetic bars for the desk replay. Deterministic from the seed. */
@@ -136,27 +168,31 @@ export function tape(kind: MarketKind, symbol: string, n: number, seed: number, 
   const bars: Bar[] = []
   let s = seed
   const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32 }
-  const t0 = Date.UTC(2026, 11, 1)
+  const t0 = Date.UTC(2026, 11, 1, 13)
   for (let i = 0; i < n; i++) {
-    const drift = Math.sin(i / 18) * 0.004 + (rand() - 0.48) * (kind === 'meme' ? 0.03 : 0.004)
+    const wave = Math.sin(i / 18) * 0.004 + (rand() - 0.48) * (kind === 'meme' ? 0.03 : 0.004)
+    const lift = i > n - 8 ? (kind === 'meme' ? 0.004 : 0.0035) : 0
     const o = px
-    px = Math.max(px * 0.2, px * (1 + drift))
+    px = Math.max(px * 0.2, px * (1 + wave + lift))
     if (shock && i === n - 3) px *= kind === 'meme' ? 0.55 : 0.97
     bars.push({ t: t0 + i * 60_000, o, h: Math.max(o, px) * 1.002, l: Math.min(o, px) * 0.998, c: px, v: 1000 + rand() * 5000 })
   }
   return bars
 }
 
-export function quotesFor(kind: MarketKind | 'all', stepN: number, shock: boolean): Quote[] {
+export function quotesFor(kind: MarketKind | 'all', stepN: number, shock: boolean, scenario: Scenario = shock ? 'shock' : 'none'): Quote[] {
   const kinds: MarketKind[] = kind === 'all' ? ['meme', 'forex', 'major'] : [kind]
   const out: Quote[] = []
   for (const k of kinds) {
-    const symbols = k === 'meme' ? ['BONK/SOL', 'WIF/SOL'] : k === 'forex' ? ['EUR/USD', 'XAU/USD'] : ['BTC/USD', 'SOL/USD']
+    const symbols = k === 'meme' ? ['BONK/SOL', 'WIF/SOL'] : k === 'forex' ? ['EUR/USD', 'GBP/USD', 'USD/JPY', 'XAU/USD'] : ['BTC/USD', 'ETH/USD', 'SOL/USD']
     for (const [i, symbol] of symbols.entries()) {
       const bars = tape(k, symbol, 80 + (stepN % 20), 1000 + i * 17 + stepN, shock && i === 0)
       const safety = k === 'meme' ? (shock && i === 0 ? { ...PASSING, freeze: 'person' as const } : PASSING) : undefined
-      out.push(quoteOf(k, symbol, bars, { safety, buys: 10 + (stepN % 7), sells: 8, liquidity: shock && k === 'meme' && i === 0 ? 40_000 : undefined }))
+      const q = quoteFromBars(k, symbol, bars, { safety, buys: 10 + (stepN % 7), sells: 8, buys5: 14, sells5: 6, buyers5: 9, change5: k === 'meme' ? -0.4 : undefined, change60: k === 'meme' ? 3.2 : undefined, volume: k === 'meme' ? 40_000 : undefined, liquidity: shock && k === 'meme' && i === 0 ? 40_000 : undefined, feed: 'replay', source: 'replay' })
+      out.push(scenario === 'none' ? q : scenarioQuote(q, i === 0 ? scenario : 'none'))
     }
   }
   return out
 }
+
+export { quoteOf }
