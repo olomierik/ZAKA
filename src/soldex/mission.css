@@ -76,11 +76,38 @@
 .mission-paper-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .mission-paper-stats dt { color: var(--mute); font-size: 12px; }
 .mission-paper-stats dd { font-size: 18px; font-weight: 700; }
-.mission-table-wrap { overflow-x: auto; max-width: 100%; }
+.mission-table-wrap { overflow-x: auto; max-width: 100%; width: 100%; min-width: 0; }
 .mission-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .mission-table th, .mission-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .mission-table th { color: var(--mute); font-weight: 600; }
+.copy-vaults { display: grid; gap: 22px; min-width: 0; max-width: 100%; }
+.copy-vaults > * { min-width: 0; max-width: 100%; }
+.copy-intro { display: flex; justify-content: space-between; gap: 16px; align-items: end; flex-wrap: wrap; }
+.copy-intro p, .copy-card p, .copy-live p, .copy-port p { color: var(--soft); }
+.copy-pro { white-space: nowrap; }
+.copy-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.copy-card, .copy-follows li, .copy-live, .copy-port { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); display: grid; gap: 10px; }
+.copy-card header, .copy-follows header { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
+.copy-card h3, .copy-port h2, .copy-live h2 { margin: 0; }
+.copy-card dl, .copy-follows dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.copy-card dt, .copy-follows dt { color: var(--mute); font-size: 12px; }
+.copy-card dd, .copy-follows dd { font-weight: 650; }
+.copy-badge { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--sun); white-space: nowrap; }
+.copy-badge.following, .copy-badge.live { color: var(--up); }
+.copy-badge.paused, .copy-badge.stopped { color: var(--down); }
+.copy-form { display: grid; gap: 8px; }
+.copy-form label { display: grid; gap: 4px; color: var(--mute); font-size: 12px; }
+.copy-form input { min-height: 36px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--raise); }
+.copy-on { color: var(--up); font-weight: 650; }
+.copy-follows { display: grid; gap: 10px; }
+.copy-dd { position: relative; height: 22px; border-radius: 99px; background: var(--raise); overflow: hidden; }
+.copy-dd i { display: block; height: 100%; background: var(--sun); }
+.copy-dd span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; }
+.copy-live { background: var(--raise); }
 @media (max-width: 800px) {
+  .copy-cards, .copy-card dl, .copy-follows dl { grid-template-columns: 1fr; }
+  .copy-intro, .copy-card header, .copy-follows header { min-width: 0; }
+  .copy-pro { white-space: normal; }
   .mission-head, .mission-cols, .mission-charts, .mission-feeds { grid-template-columns: 1fr; display: grid; }
   .mission-node { width: 132px; }
   .mission-live { white-space: normal; }

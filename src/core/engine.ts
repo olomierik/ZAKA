@@ -9,7 +9,7 @@ import { expectancy } from './math'
 import { detect } from './regime'
 import { exitOf, planOf, protections, sizeOf } from './risk'
 import { FIT, propose } from './strategies'
-import type { Arm, Bar, Book, CoordinationEvent, FeedStatus, MarketKind, Position, Quote, Role, Scenario, Shadow, StrategyId } from './types'
+import type { Arm, Bar, Book, CoordinationEvent, DeskFill, FeedStatus, MarketKind, Position, Quote, Role, Scenario, Shadow, StrategyId } from './types'
 import { ROLES, STRATEGIES } from './types'
 
 export type DeskState = {
@@ -29,6 +29,8 @@ export type DeskState = {
   counts: Record<Role, { pass: number; block: number }>
   startCash: number
   marks: Record<string, number>
+  fills: DeskFill[]
+  fillN: number
 }
 
 const blank = (cash: number): Book => ({
@@ -50,7 +52,15 @@ export function openDesk(cash = 10_000): DeskState {
     counts: emptyCounts(),
     startCash: cash,
     marks: {},
+    fills: [],
+    fillN: 0,
   }
+}
+
+function pushFill(desk: DeskState | null, fill: Omit<DeskFill, 'id'>) {
+  if (!desk) return
+  desk.fills.push({ ...fill, id: `f${++desk.fillN}` })
+  if (desk.fills.length > 400) desk.fills.splice(0, desk.fills.length - 400)
 }
 
 function mark(book: Book, prices: Record<string, number>) {
@@ -80,7 +90,7 @@ function recordClose(book: Book, p: Position, q: Quote, proceeds: number, cost: 
   })
 }
 
-function closePart(book: Book, p: Position, q: Quote, share: number, reason: string) {
+function closePart(book: Book, p: Position, q: Quote, share: number, reason: string, desk: DeskState | null) {
   const sold = p.qty * share
   const fill = route(q, sold * q.price, 'sell')
   const proceeds = fill.ok ? sold * fill.price - fill.fee : 0
@@ -88,23 +98,25 @@ function closePart(book: Book, p: Position, q: Quote, share: number, reason: str
   const at = q.bars[q.bars.length - 1]?.t ?? Date.now()
   book.cash += proceeds
   recordClose(book, p, q, proceeds, cost, fill.fee, fill.slipBps, fill.price || q.price, reason, at)
+  pushFill(desk, { at, market: p.market, symbol: p.symbol, strategy: p.strategy, side: 'sell', price: fill.price || q.price, qty: sold, notional: sold * q.price, fee: fill.fee, slipBps: fill.slipBps, action: 'partial', share, pnl: proceeds - cost })
   p.qty -= sold
   p.cost -= cost
 }
 
-function manage(book: Book, q: Quote, now: number) {
+function manage(book: Book, q: Quote, now: number, desk: DeskState | null) {
   const keep: Position[] = []
   for (const p of book.positions.filter(x => x.symbol === q.symbol)) {
     p.high = Math.max(p.high, q.price)
     const why = exitOf(p, q.price, q.liquidity, Date.now())
     if (!why) { keep.push(p); continue }
-    if (why === 'partial') { closePart(book, p, q, 0.4, why); p.taken = 1; keep.push(p); continue }
-    if (why === 'partial2') { closePart(book, p, q, 0.5, why); p.taken = 2; keep.push(p); continue }
+    if (why === 'partial') { closePart(book, p, q, 0.4, why, desk); p.taken = 1; keep.push(p); continue }
+    if (why === 'partial2') { closePart(book, p, q, 0.5, why, desk); p.taken = 2; keep.push(p); continue }
     const fill = route(q, p.qty * q.price, 'sell')
     const proceeds = fill.ok ? p.qty * fill.price - fill.fee : 0
     const pnl = proceeds - p.cost
     book.cash += proceeds
     recordClose(book, p, q, proceeds, p.cost, fill.fee, fill.slipBps, fill.price || q.price, why, now)
+    pushFill(desk, { at: now, market: p.market, symbol: p.symbol, strategy: p.strategy, side: 'sell', price: fill.price || q.price, qty: p.qty, notional: p.qty * q.price, fee: fill.fee, slipBps: fill.slipBps, action: 'close', share: 1, pnl })
     book.recent.push({ symbol: p.symbol, at: now })
     if (pnl < 0) { book.losses++; book.lastLossAt = now } else book.losses = 0
   }
@@ -127,8 +139,8 @@ export function step(desk: DeskState, quotes: Quote[], seed: number): DeskState 
     desk.regimes.push({ at: now, regime: reg.regime, symbol: q.symbol })
     if (desk.regimes.length > 80) desk.regimes.splice(0, desk.regimes.length - 80)
     note(desk, q, 'regime', reg.regime, 'evaluating', reg.why, 'strategy', reg.metrics)
-    manage(desk.book, q, now)
-    manage(desk.luck, q, now)
+    manage(desk.book, q, now, desk)
+    manage(desk.luck, q, now, null)
     const weights = weigh(desk.arms, reg.regime, [...STRATEGIES], seed, desk.weights)
     desk.weights = weights
     let best: { id: StrategyId; score: number; why: string; invalid: string } | null = null
@@ -149,7 +161,7 @@ export function step(desk: DeskState, quotes: Quote[], seed: number): DeskState 
     const plan = planOf(best.id, q)
     const notional = sizeOf(desk.book, q, plan.stopPct ?? 8) * (0.6 + 0.4 * (weights[best.id] ?? 0.2))
     note(desk, q, 'risk', 'size', 'approved', `Risk budget sizes ${notional.toFixed(2)} on ${q.symbol}. ${best.invalid}`, 'execution', { notional })
-    tryOpen(desk.book, q, best.id, now, notional, plan)
+    tryOpen(desk.book, q, best.id, now, notional, plan, desk)
     note(desk, q, 'execution', 'fill', 'approved', `Paper fill routed for ${best.id}.`, 'allocator')
   }
   mark(desk.book, prices)
@@ -174,12 +186,13 @@ export function step(desk: DeskState, quotes: Quote[], seed: number): DeskState 
   return desk
 }
 
-function tryOpen(book: Book, q: Quote, strategy: StrategyId, now: number, notional: number, plan: ReturnType<typeof planOf> = planOf(strategy, q)) {
+function tryOpen(book: Book, q: Quote, strategy: StrategyId, now: number, notional: number, plan: ReturnType<typeof planOf> = planOf(strategy, q), desk: DeskState | null = null) {
   if (!(notional > 1) || book.positions.some(p => p.symbol === q.symbol)) return
   const fill = route(q, notional, 'buy')
   if (!fill.ok) return
   book.cash -= notional
   book.positions.push({ id: `${q.symbol}-${now}`, symbol: q.symbol, market: q.market, strategy, qty: fill.qty, entry: fill.price, cost: notional, opened: Date.now(), high: fill.price, poolThen: q.liquidity, taken: 0, ...plan })
+  pushFill(desk, { at: now, market: q.market, symbol: q.symbol, strategy, side: 'buy', price: fill.price, qty: fill.qty, notional, fee: fill.fee, slipBps: fill.slipBps, action: 'open', share: 1, pnl: 0 })
 }
 
 /** Synthetic bars for the desk replay. Deterministic from the seed. */

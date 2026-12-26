@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { FEE_PERCENT, SHARER_PERCENT } from '../../../convex/lib/claim'
 import { useTitle } from '../lib/hooks'
 
-const UPDATED = '25 December 2026'
+const UPDATED = '26 December 2026'
 const CONTACT = 'godvilconsult@gmail.com'
 const Mail = () => <a href={`mailto:${CONTACT}`}>{CONTACT}</a>
 const Out = ({ to, children }: { to: string; children: ReactNode }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>
@@ -54,7 +54,7 @@ export function Privacy() {
       <p>If you go LIVE, we also keep your trading wallet’s address, its number and rules at Privy, the budgets you set, when you agreed to the risk, and every real trade, with your account. Only you can see them here, but the trades themselves are on Solana’s public record. We keep them after you stop, as a record of what was traded and what fee was paid.</p>
 
       <h2>What stays in your browser</h2>
-      <p>Your watchlist before you sign in, the address of the wallet you picked last, whether you were signed in, the last coin lists you saw, the wallet address in the last share link you opened (used for 30 days), and the random number we count visitors by, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
+      <p>Your watchlist before you sign in, the address of the wallet you picked last, whether you were signed in, the last coin lists you saw, the wallet address in the last share link you opened (used for 30 days), the paper copy-vault account you follow on the desk, and the random number we count visitors by, are kept in your browser’s storage. Privy also keeps what it needs there to keep you signed in. Clearing this site’s data removes all of it and signs you out.</p>
 
       <h2>Services your browser contacts</h2>
       <p>Like any website, these services can see your IP address and basic browser details when your browser contacts them:</p>
@@ -125,6 +125,7 @@ export function Terms() {
 
       <h2>Trading agents</h2>
       <p>In simulation, agents and the copies people make of them trade pretend SOL at real prices. It isn’t money, can’t be bought, sold or paid out, and we may reset it. The weekly tournament uses the same pretend money. It’s free to enter and has no prize. The {PROFIT_FEE}% we keep from winning trades is pretend too. Results leave out things that can happen in real trading, such as orders that fail, so real trades could do worse. How an agent did before says nothing certain about what it will do next, and nothing an agent does is advice to buy or sell. We may rename or remove an agent with an offensive or misleading name.</p>
+      <p>Copy vaults on the desk also use pretend money, kept in your browser. A vault’s performance fee is a paper cut of profit above its high-water mark, not a payment. Live copy is not open: it would stay in your own account, and it stays locked until the desk’s proof gate passes.</p>
       <h3>LIVE trading</h3>
       <p>LIVE uses real SOL from a trading wallet you own. When you turn it on, you allow SOLSENSE to swap coins from that wallet automatically, following the agent you chose, up to the budget you set, until you stop it. Nobody at SOLSENSE looks at a trade before it’s made, and it isn’t personal advice. You can stop, take your SOL out or end the permission at any time.</p>
       <p><b>You can lose everything you put in.</b> These coins can lose most of their value in seconds. The strategies haven’t been proven to make a profit, and some lost money in our tests. Stops and limits decide when a sale is tried, not the price it gets. Trades can come late, fail, fill at a worse price, or be impossible when nobody is buying. Privy, Jupiter, Solana or SOLSENSE can stop working while a trade is open. If prices stop reaching us for 15 minutes, we try to sell everything that’s open.</p>
