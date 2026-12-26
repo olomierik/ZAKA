@@ -57,11 +57,11 @@ export async function makeKey(wallet: string): Promise<Key> {
   return key
 }
 
-/** The backup file. It's the only copy: ArcSense never sees it. */
-export const backupOf = (k: Key) => `ArcSense quantum key backup
+/** The backup file. It's the only copy: SOLSENSE never sees it. */
+export const backupOf = (k: Key) => `SOLSENSE quantum key backup
 
 Keep this file private and somewhere safe. Anyone who has it can sign as this key.
-ArcSense has no copy and can't recover it.
+SOLSENSE has no copy and can't recover it.
 
 wallet: ${k.wallet}
 secret: ${hex(k.secret)}
@@ -70,7 +70,7 @@ type: ML-DSA-44, the secret is its 32-byte seed
 `
 export async function readBackup(text: string): Promise<Key> {
   const wallet = /^wallet: ([1-9A-HJ-NP-Za-km-z]{32,44})\s*$/m.exec(text)?.[1], secret = /^secret: ([0-9a-f]{64})\s*$/m.exec(text)?.[1], root = /^root: ([0-9a-f]{64})\s*$/m.exec(text)?.[1]
-  if (!wallet || !secret || !root) throw new QuantumError('That isn’t an ArcSense quantum key backup, or part of it is missing.')
+  if (!wallet || !secret || !root) throw new QuantumError('That isn’t a SOLSENSE quantum key backup, or part of it is missing.')
   const key = await keyFrom(wallet, unhex(secret))
   if (key.root !== root) throw new QuantumError('This backup is damaged: its parts don’t belong together.')
   return key

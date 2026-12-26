@@ -1,5 +1,5 @@
 // Real money for agents: the switch between Simulation and LIVE, the person's own trading wallet, and what it's doing.
-// The wallet belongs to them. ArcSense may only trade from it, under rules Privy enforces (convex/lib/live.ts).
+// The wallet belongs to them. SOLSENSE may only trade from it, under rules Privy enforces (convex/lib/live.ts).
 import { useAction, useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { ArrowRight, ExternalLink, Radio, ShieldCheck } from 'lucide-react'
@@ -95,7 +95,7 @@ function TradingWallet({ mine, sol }: { mine: Mine; sol: number | null }) {
         <h3 id="purse-h">{mine.purse ? 'Allow trading again' : 'Set up your trading wallet'}</h3>
         <p>Your agents trade from a wallet of their own, so your everyday wallet is never touched. It’s yours: you can export its key, take the SOL out, or end the permission whenever you like.</p>
         <ul className="allows">
-          <li><ShieldCheck size={16} aria-hidden /><span><b>ArcSense may</b> swap coins there for you while you’re away, and take {PROFIT_FEE}% of the profit on each winning trade.</span></li>
+          <li><ShieldCheck size={16} aria-hidden /><span><b>SOLSENSE may</b> swap coins there for you while you’re away, and take {PROFIT_FEE}% of the profit on each winning trade.</span></li>
           <li><ShieldCheck size={16} aria-hidden /><span><b>It may not</b> send your SOL to anyone else. Privy, which keeps the wallet, refuses that.</span></li>
         </ul>
         <Problem text={problem} />
@@ -115,7 +115,7 @@ function TradingWallet({ mine, sol }: { mine: Mine; sol: number | null }) {
         <Link className="btn small" to={from}>Take SOL out</Link>
         <button className="btn small" disabled={busy} onClick={() => (sure ? takeBack() : setSure(true))} onBlur={() => setSure(false)}>{sure ? 'Stop everything and end permission?' : 'End permission'}</button>
       </div>
-      <p className="fine">If you end permission while a trade is open, ArcSense can’t sell it for you. Sell everything first.</p>
+      <p className="fine">If you end permission while a trade is open, SOLSENSE can’t sell it for you. Sell everything first.</p>
       <Problem text={problem} />
     </section>
   )
@@ -152,12 +152,12 @@ function GoLive({ id, name, strategy, size, running, solUsd, sol }: { id: Id<'ag
       <p>From now on, every time {name} buys or sells, your trading wallet does too. It keeps going with this page closed.</p>
       <p className="risk"><b>{STRATEGY_NAMES[strategy]} isn’t proven.</b> In our tests on past trades it {r.percent < 0 ? 'lost' : 'made'} {percent(Math.abs(r.percent)).replace('+', '')} a trade, over {r.trades} trades.{r.percent >= 0 && ' That’s too few to trust.'} Real trades can do worse than simulated ones.</p>
       <StartWith value={usd} onChange={setUsd} name="live-usd" />
-      <label className="tick"><input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} /><span>This is my own real money. I could lose all of it, and ArcSense doesn’t promise a profit.</span></label>
+      <label className="tick"><input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} /><span>This is my own real money. I could lose all of it, and SOLSENSE doesn’t promise a profit.</span></label>
       {small ? <p className="note">This agent puts {size}% into each trade. With ${usd} that’s too small to be worth the network costs. Pick a bigger amount.</p>
         : sol !== null && needs > sol && <p className="note">Your trading wallet needs about {needs.toFixed(3)} SOL for this, and has {sol.toFixed(3)}. Add some below.</p>}
       <Problem text={problem} />
       <button className="btn primary" disabled={busy || !agreed || !running || small} onClick={() => act(() => start({ agent: id, usd, agreed: true }))}><Radio size={16} />{busy ? 'Starting…' : `Go LIVE with $${usd}`}</button>
-      <p className="fine">{!running && `${name} isn’t trading right now, so it can’t go live. `}ArcSense takes {PROFIT_FEE}% of the profit on each winning trade, straight after the sale, and nothing from a losing one. It stops by itself if you’re down 30%.</p>
+      <p className="fine">{!running && `${name} isn’t trading right now, so it can’t go live. `}SOLSENSE takes {PROFIT_FEE}% of the profit on each winning trade, straight after the sale, and nothing from a losing one. It stops by itself if you’re down 30%.</p>
     </div>
   )
 }
@@ -177,7 +177,7 @@ function Running({ l, solUsd, now }: { l: One; solUsd: number; now: number }) {
         <div><dt>Your money now</dt><dd>{usd(l.worth)}</dd></div>
         <div><dt>Result</dt><dd><Change n={l.gain} /></dd></div>
         <div><dt>Trades won</dt><dd>{l.won} of {l.trades}</dd></div>
-        <div><dt>Paid to ArcSense</dt><dd>{usd(l.fees, 3)}</dd></div>
+        <div><dt>Paid to SOLSENSE</dt><dd>{usd(l.fees, 3)}</dd></div>
       </dl>
       {l.list.length ? (
         <ol className="agent-trades">{l.list.map(t => (

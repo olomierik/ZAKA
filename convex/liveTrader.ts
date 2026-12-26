@@ -1,5 +1,5 @@
 'use node'
-// The hands of real trading: the only file that uses ArcSense's keys at Privy. For each trade it gets Jupiter's
+// The hands of real trading: the only file that uses SOLSENSE's keys at Privy. For each trade it gets Jupiter's
 // transaction, checks that it's exactly that swap, tries it out, has Privy sign it, and then believes only what Solana
 // says happened. A trade never has two signed transactions alive at once, so it can't be bought or sold twice.
 //
@@ -146,7 +146,7 @@ async function trade(ctx: ActionCtx, job: Job, side: 'buy' | 'sell', a: Ask & { 
 }
 
 async function buy(ctx: ActionCtx, job: Job) {
-  if (job.late || !job.ready) return void (await ctx.runMutation(internal.live.drop, { id: job.id, note: job.ready ? 'Not bought in time' : 'ArcSense no longer has permission to trade' }))
+  if (job.late || !job.ready) return void (await ctx.runMutation(internal.live.drop, { id: job.id, note: job.ready ? 'Not bought in time' : 'SOLSENSE no longer has permission to trade' }))
   const amount = BigInt(Math.round(job.sol * 1e9)), { value } = await solana<{ value: number }>('getBalance', [job.wallet, { commitment: 'confirmed' }])
   if (BigInt(value) < amount + BigInt(KEEP * 1e9)) return void (await ctx.runMutation(internal.live.drop, { id: job.id, note: 'Not enough SOL in the trading wallet' }))
   await trade(ctx, job, 'buy', { inputMint: SOL_MINT, outputMint: job.mint, amount, taker: job.wallet, slippageBps: BUY_SLIPPAGE })
@@ -159,7 +159,7 @@ async function sellIt(ctx: ActionCtx, job: Job) {
   await trade(ctx, job, 'sell', { inputMint: job.mint, outputMint: SOL_MINT, amount: held < want ? held : want, taker: job.wallet, slippageBps: sellSlippage(job.tries) })
 }
 
-/** Closes the coin's empty account, so its deposit comes back, and pays ArcSense's 5% if the trade made a profit. */
+/** Closes the coin's empty account, so its deposit comes back, and pays SOLSENSE's 5% if the trade made a profit. */
 async function last(ctx: ActionCtx, job: Job) {
   const places = await tokenAccounts(job.wallet, job.mint), found = await accountsOf(places)
   const empty = found.flatMap((a, i) => (a && tokenAmount(a.data[0]) === 0n ? [{ account: places[i], program: i ? TOKEN_2022 : TOKEN, lamports: a.lamports }] : []))
@@ -227,8 +227,8 @@ export const prepare = action({
     if (!isAddress(address) || (purse && purse.address !== address)) return { problem: 'Use the trading wallet you already have' }
     const user = await privy<{ linked_accounts: Linked[] }>('GET', `/v1/users/${encodeURIComponent(did)}`)
     const ours = user.linked_accounts.filter(a => a.type === 'wallet' && a.chain_type === 'solana' && a.wallet_client_type === 'privy'), wallet = ours.find(a => a.address === address)
-    if (!wallet?.id) return { problem: 'That wallet isn’t one of yours at ArcSense' }
-    // The everyday wallet is never the one ArcSense trades from.
+    if (!wallet?.id) return { problem: 'That wallet isn’t one of yours at SOLSENSE' }
+    // The everyday wallet is never the one SOLSENSE trades from.
     if (wallet.wallet_index === 0 && ours.length > 1) return { problem: 'Trading needs a wallet of its own' }
     const [wrapped] = await tokenAccounts(address, SOL_MINT)
     const policy = await privy<{ id: string }>('POST', '/v1/policies', policyOf(address, wrapped))
@@ -238,7 +238,7 @@ export const prepare = action({
 })
 
 /**
- * Asks Privy what ArcSense may do with the wallet now, then proves it: a payment to a stranger must be refused, and the
+ * Asks Privy what SOLSENSE may do with the wallet now, then proves it: a payment to a stranger must be refused, and the
  * two shapes of transaction trading needs must be signed. They name a block that never existed, so none can ever land.
  */
 export const confirm = action({

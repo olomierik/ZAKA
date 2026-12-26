@@ -13,7 +13,7 @@ const date = (day: string | number, year = false) => new Date(day).toLocaleDateS
 const plural = (n: number, one: string, many: string) => `${count(n)} ${n === 1 ? one : many}`
 
 export function Analytics() {
-  useTitle('Analytics | ArcSense')
+  useTitle('Analytics | SOLSENSE')
   const r = useQuery(api.stats.report, {})
   const now = useNow()
   const today = r?.days.find(d => d.day === new Date(now).toISOString().slice(0, 10))
@@ -22,7 +22,7 @@ export function Analytics() {
     <main className="stats">
       <header>
         <h1>Analytics</h1>
-        <p>Who’s using ArcSense, and how much SOL they’ve claimed back.</p>
+        <p>Who’s using SOLSENSE, and how much SOL they’ve claimed back.</p>
       </header>
       {r === undefined && <p className="note" role="status">Loading the numbers…</p>}
       {r === null && <p className="note">Nothing has been counted yet. Check back soon.</p>}
@@ -37,7 +37,7 @@ export function Analytics() {
           <section>
             <h2>From visit to claim</h2>
             <ol className="stats-steps">
-              <li><span>Visited ArcSense</span><b>{count(r.visitors)}</b></li>
+              <li><span>Visited SOLSENSE</span><b>{count(r.visitors)}</b></li>
               <li><span>Checked a wallet in SOL Finder</span><b>{count(r.checked)}</b></li>
               <li><span>Pressed Claim</span><b>{count(r.pressed)}</b></li>
               <li><span>Claimed SOL</span><b>{plural(r.wallets, 'wallet', 'wallets')}</b></li>

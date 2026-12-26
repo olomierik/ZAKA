@@ -1,11 +1,12 @@
 import { useAction } from 'convex/react'
+import { SlidersHorizontal } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, NavLink, useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import { CoinTable, TableWait } from '../components/CoinTable'
 import { age } from '../lib/format'
 import { useBoard, useNow, usePoll, useTitle } from '../lib/hooks'
-import { FRAMES, NO_FILTERS, screen, type Frame, type Sort } from '../lib/screen'
+import { FRAMES, launchpadsOf, NO_FILTERS, screen, VIEWS, viewSort, type Filters, type Frame, type Sort, type View } from '../lib/screen'
 import { useWatchlist } from '../lib/session'
 import { loadLaunchpads, loadStocks, replayScreen, type ScreenRow } from '../lib/deskFeeds'
 
@@ -24,10 +25,79 @@ function FramePicker({ frame, onPick }: { frame: Frame; onPick: (f: Frame) => vo
   )
 }
 
-const HOOD_FILTERS = ['All', 'PONS', 'Stock Coins', 'Flap', 'Doppler', 'Flywheel'] as const
+const Chains = () => (
+  <nav className="chains" aria-label="Chain"><NavLink to="/screener" end>Solana</NavLink><NavLink to="/screener/robinhood">Robinhood Chain</NavLink></nav>
+)
+
+const CHOICES: { key: Exclude<keyof Filters, 'launchpad'>; label: string; options: [number, string][] }[] = [
+  { key: 'liquidity', label: 'Liquidity', options: [[0, 'Any'], [10_000, '$10K or more'], [50_000, '$50K or more'], [250_000, '$250K or more']] },
+  { key: 'volume', label: 'Volume', options: [[0, 'Any'], [10_000, '$10K or more'], [100_000, '$100K or more'], [1_000_000, '$1M or more']] },
+  { key: 'maxAgeHours', label: 'Age', options: [[0, 'Any'], [1, 'Under 1 hour'], [24, 'Under 1 day'], [168, 'Under 1 week']] },
+]
 
 export function Screener() {
-  useTitle('Robinhood Chain screener | ArcSense')
+  const [params, setParams] = useSearchParams()
+  const view: View = (Object.keys(VIEWS) as View[]).find(v => v === params.get('view')) ?? 'trending'
+  const frame: Frame = FRAMES.find(f => f.id === params.get('frame'))?.id ?? 'h24'
+  // A column click overrides the view's own order until the view or period changes.
+  const [custom, setCustom] = useState<Sort | null>(null)
+  const [filters, setFilters] = useState(NO_FILTERS)
+  const [showFilters, setShowFilters] = useState(false)
+  const sort = custom ?? viewSort(view, frame)
+  const board = useBoard()
+  const rows = useMemo(() => screen(board?.rows ?? [], sort, frame, filters), [board, sort.key, sort.dir, frame, filters])
+  const pads = useMemo(() => launchpadsOf(board?.rows ?? []), [board])
+  const used = Object.values(filters).filter(Boolean).length
+  useTitle(`${VIEWS[view].label} on Solana | SOLSENSE`)
+
+  const pick = (next: { view?: View; frame?: Frame }) => {
+    setCustom(null)
+    setParams({ view: next.view ?? view, frame: next.frame ?? frame }, { replace: true })
+  }
+
+  return (
+    <main className="screener">
+      <h1 className="sr">Solana coin screener</h1>
+      <Chains />
+      <div className="toolbar">
+        <div className="tabs" role="group" aria-label="Lists">
+          {(Object.keys(VIEWS) as View[]).map(v => <button key={v} aria-pressed={v === view} onClick={() => pick({ view: v })}>{VIEWS[v].label}</button>)}
+        </div>
+        <FramePicker frame={frame} onPick={f => pick({ frame: f })} />
+        <button className="btn small" aria-expanded={showFilters} onClick={() => setShowFilters(s => !s)}><SlidersHorizontal size={14} /> Filters{used ? ` (${used})` : ''}</button>
+        <Freshness at={board?.updatedAt} />
+      </div>
+      {showFilters && (
+        <div className="filters">
+          <label>Launchpad
+            <select value={filters.launchpad} onChange={e => setFilters(f => ({ ...f, launchpad: e.target.value }))}>
+              <option value="">Any</option>
+              {pads.map(p => <option key={p}>{p}</option>)}
+            </select>
+          </label>
+          {CHOICES.map(c => (
+            <label key={c.key}>{c.label}
+              <select value={filters[c.key]} onChange={e => setFilters(f => ({ ...f, [c.key]: Number(e.target.value) }))}>
+                {c.options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+              </select>
+            </label>
+          ))}
+          {used > 0 && <button className="link" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>}
+        </div>
+      )}
+      {!board ? <TableWait /> : rows.length ? (
+        <CoinTable rows={rows} frame={frame} sort={sort} onSort={setCustom} label={`${VIEWS[view].label} Solana coins`} />
+      ) : (
+        <div className="empty"><h2>No coins pass these filters</h2><button className="btn" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button></div>
+      )}
+    </main>
+  )
+}
+
+const HOOD_FILTERS = ['All', 'PONS', 'Stock Coins', 'Flap', 'Doppler', 'Flywheel'] as const
+
+export function HoodScreener() {
+  useTitle('Robinhood Chain screener | SOLSENSE')
   const [filter, setFilter] = useState<(typeof HOOD_FILTERS)[number]>('All')
   const [rows, setRows] = useState<ScreenRow[]>([])
   const [feed, setFeed] = useState<'live' | 'replay'>('replay')
@@ -56,7 +126,7 @@ export function Screener() {
       setFeed(launch.status.mode === 'live' || stocks.status.mode === 'live' ? 'live' : 'replay')
       setAt(Date.now())
     }
-    pull().catch(() => { if (!gone) { setRows(replayScreen()); setFeed('replay') } })
+    pull().catch(() => { if (!gone) { setRows(replayScreen()); setFeed('replay'); setAt(Date.now()) } })
     const id = window.setInterval(() => { void pull() }, 20_000)
     return () => { gone = true; clearInterval(id) }
   }, [])
@@ -70,8 +140,9 @@ export function Screener() {
 
   return (
     <main className="screener">
+      <Chains />
       <h1>Robinhood Chain and stock coins</h1>
-      <p className="note">PONS, Flap, Doppler, Flywheel and tokenized stock coins. {feed === 'live' ? 'Live' : 'Replay'} prices. Inspect opens the coin on the desk chart.</p>
+      <p className="note">PONS, Flap, Doppler, Flywheel and tokenized stock coins. {!at ? '' : feed === 'live' ? 'Live prices.' : 'Replay prices.'} Inspect opens the coin on the desk chart.</p>
       <div className="toolbar">
         <div className="tabs" role="group" aria-label="Launchpad">
           {HOOD_FILTERS.map(v => <button key={v} type="button" aria-pressed={v === filter} onClick={() => setFilter(v)}>{v}</button>)}
@@ -97,7 +168,7 @@ export function Screener() {
                     <td>
                       {r.explorer ? <a className="link" href={r.explorer} target="_blank" rel="noopener noreferrer">Blockscout</a> : null}
                       {' '}
-                      <Link className="link" to={`/?pair=${encodeURIComponent(pair)}`}>Inspect on Desk</Link>
+                      <Link className="link" to={`/desk?pair=${encodeURIComponent(pair)}`}>Inspect on Desk</Link>
                     </td>
                   </tr>
                 )
@@ -105,13 +176,13 @@ export function Screener() {
             </tbody>
           </table>
         </div>
-      ) : <p className="note">No coins in this filter yet.</p>}
+      ) : at ? <p className="note">No coins in this filter yet.</p> : <TableWait />}
     </main>
   )
 }
 
 export function Watchlist() {
-  useTitle('Watchlist | ArcSense')
+  useTitle('Watchlist | SOLSENSE')
   const { mints, synced } = useWatchlist()
   const board = useBoard()
   const load = useAction(api.market.tokens)

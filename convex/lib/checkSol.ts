@@ -1,4 +1,4 @@
-// Reading a Solana coin for the ArcSense standard (standard.ts): its mint, who holds it, how it launched, which launch
+// Reading a Solana coin for the SOLSENSE standard (standard.ts): its mint, who holds it, how it launched, which launch
 // wallets are linked, whether real holders can sell, and whether its trading is real. Everything comes from Solana itself
 // except the creator and the count of holders (Jupiter). The network is passed in, so the tests run on recorded answers.
 import { ed25519 } from '@noble/curves/ed25519'

@@ -19,7 +19,7 @@ export type Row = {
   /** Percent since it entered, and its finished trades since then. */
   percent: number; trades: number; won: number
   running: boolean
-  /** ArcSense's own: shown to compare with, never given a place. */
+  /** SOLSENSE's own: shown to compare with, never given a place. */
   house?: boolean
   /** Deleted by its owner. Its last result stays. */
   gone?: boolean

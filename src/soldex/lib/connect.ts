@@ -1,4 +1,4 @@
-// The private link a person gives their own AI. It's made here, in the browser, and ArcSense only ever gets its
+// The private link a person gives their own AI. It's made here, in the browser, and SOLSENSE only ever gets its
 // fingerprint (convex/lib/connector.ts), so it can be shown once and never again.
 import { fingerprint } from '../../../convex/lib/connector'
 

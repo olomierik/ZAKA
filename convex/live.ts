@@ -1,7 +1,7 @@
 // Real money following an agent: a person's budget in their own trading wallet, and every real trade made with it.
 // This file decides and keeps the books. liveTrader.ts does what needs a key: it asks Privy to sign and sends to Solana.
 //
-// Real trading is off until the owner of ArcSense turns it on. For everyone, or for one signed-in account to try first:
+// Real trading is off until the owner of SOLSENSE turns it on. For everyone, or for one signed-in account to try first:
 //   npx convex run live:turn '{"to":"on"}'        npx convex run live:turn '{"to":"<token identifier>"}'
 // and '{"to":"off"}' stops every new buy at once. What's already open is still sold.
 import { v } from 'convex/values'
@@ -257,7 +257,7 @@ export const setReady = internalMutation({
     const purse = await ctx.db.query('purses').withIndex('by_owner', q => q.eq('owner', owner)).unique()
     if (!purse) return
     await ctx.db.patch(purse._id, { ready, checkedAt: Date.now() })
-    if (!ready) for (const l of await ctx.db.query('agentLives').withIndex('by_owner_agent', q => q.eq('owner', owner)).collect()) if (l.running) await stop(ctx, l, 'ArcSense no longer has permission to trade')
+    if (!ready) for (const l of await ctx.db.query('agentLives').withIndex('by_owner_agent', q => q.eq('owner', owner)).collect()) if (l.running) await stop(ctx, l, 'SOLSENSE no longer has permission to trade')
   },
 })
 

@@ -1,4 +1,4 @@
-// Claiming the SOL that SOL Finder finds. Every account pays the wallet itself, and one transfer pays ArcSense its fee, shared with whoever's link was used. Solana refuses to
+// Claiming the SOL that SOL Finder finds. Every account pays the wallet itself, and one transfer pays SOLSENSE its fee, shared with whoever's link was used. Solana refuses to
 // close an account that still holds coins, and each transaction is tried out first: the wallet must end up with the SOL
 // promised, or it isn't asked to sign.
 import type { VersionedTransaction } from '@solana/web3.js'
@@ -10,7 +10,7 @@ const BUDGET = 'ComputeBudget111111111111111111111111111111'
 /**
  * Accounts in one transaction. Phantom adds a check of its own for every account a transaction touches, and calls it
  * unsafe when they don't fit in the 1,232 bytes. Measured on 2026-12-24: 10 closed accounts take 618 bytes, and 880 once
- * Phantom has added its checks. 12 come to about 1,140 with those and ArcSense's fee. Its checks on a surplus haven't been
+ * Phantom has added its checks. 12 come to about 1,140 with those and SOLSENSE's fee. Its checks on a surplus haven't been
  * seen yet, so those stay at 10.
  */
 export const PER_TX = { close: 12, spare: 10 }
@@ -19,7 +19,7 @@ export const PER_SMALL_TX = { close: 4, spare: 3 }
 /** Paying a sharer adds a wallet and a transfer, so one account fewer keeps the size, and Phantom's own checks, as they were. */
 export const PER_SHARED_TX = { close: 11, spare: 9 }
 export { FEE_PERCENT, FEE_WALLET, SHARER_PERCENT }
-/** The part of every fee ArcSense collects that goes to buying SOLSENSE ($SENSE) and burning it, in %. The owner does it by hand. */
+/** The part of every fee SOLSENSE collects that goes to buying SENSE and burning it, in %. The owner does it by hand. */
 export const BUYBACK_PERCENT = 80
 const SYSTEM = '11111111111111111111111111111111'
 /** Transactions signed together by a wallet that signs without asking. They must all land within about a minute. */
@@ -45,7 +45,7 @@ export class ClaimError extends Error {
 export const NO_SOL = 'This wallet has no SOL to pay the network fee. Send it 0.001 SOL from another wallet or an exchange, then claim again. You keep what isn’t used.'
 
 export const total = (claims: Claim[]) => claims.reduce((s, c) => s + c.lamports, 0)
-/** The fee on one transaction. ArcSense's own wallet doesn't pay itself. */
+/** The fee on one transaction. SOLSENSE's own wallet doesn't pay itself. */
 export const share = (claims: Claim[], owner: string) => (owner === FEE_WALLET ? 0 : Math.floor((total(claims) * FEE_PERCENT) / 100))
 /** The sharer's part of that fee. Nobody is paid for using their own link. */
 export const sharerCut = (claims: Claim[], owner: string, sharer?: string) =>
@@ -118,7 +118,7 @@ export async function build(claims: Claim[], owner: string, blockhash: string, s
     keys: [{ pubkey: new PublicKey(c.account), isSigner: false, isWritable: true }, { pubkey: me, isSigner: false, isWritable: true }, { pubkey: me, isSigner: true, isWritable: false }],
   }))
   const theirs = sharerCut(claims, owner, sharer)
-  // The system program's transfer (2), after the accounts have paid out. ArcSense's comes last.
+  // The system program's transfer (2), after the accounts have paid out. SOLSENSE's comes last.
   for (const [to, lamports] of [[sharer ?? '', theirs], [FEE_WALLET, share(claims, owner) - theirs]] as const) {
     if (lamports <= 0) continue
     const data = Buffer.alloc(12)
@@ -199,7 +199,7 @@ export async function claim(wallet: Signer, claims: Claim[], onStep: (p: Progres
  */
 async function claimAll(wallet: Signer, claims: Claim[], onStep: (p: Progress) => void, small = false, from?: string): Promise<Result & { ended?: unknown }> {
   const [{ Buffer }, { base58 }, { VersionedTransaction }] = await Promise.all([import('buffer'), import('../../../api/_solCore'), import('@solana/web3.js')])
-  // A sharer who can't be paid doesn't hold up the claim: the whole fee is ArcSense's then. The same if Solana won't say.
+  // A sharer who can't be paid doesn't hold up the claim: the whole fee is SOLSENSE's then. The same if Solana won't say.
   const sharer = from && sharerCut(claims, wallet.address, from) > 0 && (await canReceive(from).catch(() => canReceive(from)).catch(() => false)) ? from : undefined
   const all = rounds(claims.filter(c => !spent.has(c.account)), !!wallet.signAll, small, !!sharer)
   const out: Result = { lamports: 0, fee: 0, shared: 0, signatures: [], unsure: [], failed: 0, gone: [] }

@@ -22,7 +22,7 @@ export function ResultCard({ result: { row, from, to, done, luck, placed } }: { 
       .then(b => { if (live) { url = URL.createObjectURL(b); setCard({ url, file: new File([b], 'solsense-tournament.png', { type: 'image/png' }) }) } }, e => console.warn('no picture', e))
     return () => { live = false; if (url) URL.revokeObjectURL(url) }
   }, [key])
-  const words = `My trading agent ${row.name} ${done ? 'finished' : 'is'} ${row.percent > 0 ? 'up' : row.percent < 0 ? 'down' : 'at'} ${Math.abs(row.percent).toFixed(1)}% in the ArcSense tournament${row.place ? `, ${nth(row.place)} of ${placed}` : ''}. Pretend money, real Solana prices. Think yours would do better?`
+  const words = `My trading agent ${row.name} ${done ? 'finished' : 'is'} ${row.percent > 0 ? 'up' : row.percent < 0 ? 'down' : 'at'} ${Math.abs(row.percent).toFixed(1)}% in the SOLSENSE tournament${row.place ? `, ${nth(row.place)} of ${placed}` : ''}. Pretend money, real Solana prices. Think yours would do better?`
   const canShare = !!card && !!navigator.canShare?.({ files: [card.file] })
   return (
     <div className="result-card">

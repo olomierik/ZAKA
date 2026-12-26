@@ -40,7 +40,7 @@ console.log('the same answers, tampered with')
     ['a second instruction', j => { j.steps[0].items[0].data.instructions.push(ix(j)) }], ['a second step', j => { j.steps.push(j.steps[0]) }], ['another kind of step', j => { j.steps[0].id = 'approve' }], ['no order', j => { delete j.protocol }], ['no request number', j => { j.steps[0].requestId = 'x' }],
   ]
   let caught = 0
-  for (const [name, spoil] of bads) { const j = structuredClone(A); spoil(j); const said = why(() => checkAnswer(sol, j)); if (/^ArcSense stopped this transfer/.test(said)) caught++; else check(false, `${name} got through: ${said}`) }
+  for (const [name, spoil] of bads) { const j = structuredClone(A); spoil(j); const said = why(() => checkAnswer(sol, j)); if (/^SOLSENSE stopped this transfer/.test(said)) caught++; else check(false, `${name} got through: ${said}`) }
   same(caught, bads.length, `all ${bads.length} are refused`)
   check(why(() => checkAnswer(usdc, A)) !== 'passed' && why(() => checkAnswer(sol, U)) !== 'passed' && why(() => checkAnswer({ ...sol, network: NETWORKS[1] }, A)) !== 'passed', 'and so is one meant for another transfer')
 }

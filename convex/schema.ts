@@ -97,7 +97,7 @@ export default defineSchema({
   quantumKeys: defineTable({ wallet: v.string(), root: v.string(), signature: v.string(), at: v.number() }).index('by_wallet_at', ['wallet', 'at']).index('by_signature', ['signature']),
   // What each share link has earned.
   sharers: defineTable({ wallet: v.string(), claims: v.number(), lamports: v.number() }).index('by_wallet', ['wallet']),
-  // The trading agents (agents.ts). Every wallet here is pretend SOL. `owner` is 'house' for ArcSense's own.
+  // The trading agents (agents.ts). Every wallet here is pretend SOL. `owner` is 'house' for SOLSENSE's own.
   agents: defineTable({
     owner: v.string(), name: v.string(), nameKey: v.optional(v.string()), face: v.number(), settings: agentSettings, previous: v.optional(agentSettings), learns: v.boolean(), version: v.number(),
     running: v.boolean(), stopped: v.optional(v.string()),
@@ -131,7 +131,7 @@ export default defineSchema({
     ended: v.optional(v.union(v.literal('take'), v.literal('stop'), v.literal('trail'), v.literal('time'), v.literal('pool'))),
     got: v.optional(v.number()), fee: v.optional(v.number()), profit: v.optional(v.number()), percent: v.optional(v.number()),
   }).index('by_copy_state', ['copy', 'state']).index('by_trade_state', ['trade', 'state']),
-  // Real money (live.ts, liveTrader.ts). A purse is a person's own trading wallet at Privy: ArcSense may trade from it
+  // Real money (live.ts, liveTrader.ts). A purse is a person's own trading wallet at Privy: SOLSENSE may trade from it
   // while its owner allows that, and only as `policy` says. `ready` is set once Privy has shown the rules hold.
   purses: defineTable({ owner: v.string(), address: v.string(), walletId: v.string(), policy: v.string(), ready: v.boolean(), checkedAt: v.number(), createdAt: v.number() }).index('by_owner', ['owner']),
   // A budget from that wallet that follows one agent, the owner's own or somebody else's. In SOL, except in `liveTrades`.

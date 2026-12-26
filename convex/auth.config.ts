@@ -1,4 +1,4 @@
-// Who may sign in: people with a session from ArcSense's app at Privy. The app id is public (src/soldex/lib/account.ts
+// Who may sign in: people with a session from SOLSENSE's app at Privy. The app id is public (src/soldex/lib/account.ts
 // has the same one). Convex checks each session's signature against Privy's published keys, and that it is for this app.
 import type { AuthConfig } from 'convex/server'
 

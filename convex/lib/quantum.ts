@@ -1,7 +1,7 @@
 // Quantum keys on Solana, with no Convex or network in them, so scripts/test-soldex-quantum.ts can test them directly.
 //
 // A wallet links a quantum-safe key by signing one transaction whose memo carries the key's root (src/soldex/lib/quantum.ts
-// makes it). Anyone can read the memo back, so the link doesn't depend on ArcSense.
+// makes it). Anyone can read the memo back, so the link doesn't depend on SOLSENSE.
 export const MEMO = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
 
 export const memoOf = (root: string) => `solsense-pq:v1:${root}`

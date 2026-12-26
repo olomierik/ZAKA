@@ -1,5 +1,5 @@
-import { useAction, useQuery } from 'convex/react'
-import { BadgeCheck, ExternalLink } from 'lucide-react'
+import { useAction } from 'convex/react'
+import { ExternalLink } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
@@ -68,7 +68,6 @@ function Activity({ t }: { t: Detail }) {
 }
 
 function Coin({ t, stale }: { t: Detail; stale: boolean }) {
-  const official = useQuery(api.settings.officialToken, {}) === t.mint
   const [params] = useSearchParams()
   // A mint's rules rarely change, so once every few minutes is enough.
   const mint = usePoll(`mint:${t.mint}`, () => readMint(t.mint), 300_000)
@@ -78,7 +77,7 @@ function Coin({ t, stale }: { t: Detail; stale: boolean }) {
   const latest = live[0]?.price ?? t.price
   const flash = useFlash(latest)
   const now = useNow()
-  useTitle(`${t.symbol} ${price(latest)} | ArcSense`)
+  useTitle(`${t.symbol} ${price(latest)} | SOLSENSE`)
   const thin = t.liquidity > 0 && t.liquidity < 10_000
   const young = t.createdAt > 0 && now - t.createdAt < 86_400_000
   return (
@@ -86,7 +85,7 @@ function Coin({ t, stale }: { t: Detail; stale: boolean }) {
       <header className="coin-head">
         <Icon src={t.icon} symbol={t.symbol} size={48} />
         <div className="coin-title">
-          <h1>{t.name} {official && <span className="official-badge"><BadgeCheck size={15} /> Official SOLSENSE ($SENSE)</span>}</h1>
+          <h1>{t.name}</h1>
           <p>{t.symbol}/{t.quote}{t.dex && ` on ${dexName(t.dex)}`} <Address value={t.mint} /></p>
         </div>
         <div className="coin-price"><b className={'price ' + flash}>{price(latest)}</b><span><Change n={t.change.h24} /> <small>24h</small></span></div>

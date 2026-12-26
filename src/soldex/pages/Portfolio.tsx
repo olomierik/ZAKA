@@ -14,7 +14,7 @@ const money = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDi
 const MOST = 150
 
 export function Portfolio() {
-  useTitle('SOLSENSE Wallet | ArcSense')
+  useTitle('SENSE Wallet | SOLSENSE')
   const { wallet, signedIn, restoring } = useAccount()
   const address = wallet?.address ?? ''
   const holdings = useAction(api.wallet.holdings)

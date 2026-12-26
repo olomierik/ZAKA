@@ -7,7 +7,7 @@ import {
 
 type LiveJob = FloorJob & { born: number }
 
-const TEAL = '#2cd4a7', AMBER = '#e8a645', CORAL = '#ef4444', INK = '#f4efe4', MUTED = '#9a9184'
+const TEAL = '#2fd08a', AMBER = '#ffc53d', CORAL = '#ff5a6a', INK = '#edf0f7', MUTED = '#8b93a7'
 
 export function AgentFloor({
   events, fills, counts, lastStatus, highlight, shock, paused, speed, selected, onSelect,
@@ -108,15 +108,15 @@ function paint(
   ctx: CanvasRenderingContext2D, w: number, h: number, clock: number, jobs: LiveJob[], now: number, speed: number,
   still: boolean, highlight: string, selected: Role | null, status: Map<string, CoordinationEvent>,
 ) {
-  ctx.fillStyle = '#14120f'
+  ctx.fillStyle = '#0b0d14'
   ctx.fillRect(0, 0, w, h)
-  ctx.strokeStyle = '#2a261f'
+  ctx.strokeStyle = '#222838'
   ctx.lineWidth = 1
   for (let x = 0; x < w; x += 28) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke() }
   for (let y = 0; y < h; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke() }
 
   const y = h * 0.58
-  ctx.strokeStyle = '#3a3428'
+  ctx.strokeStyle = '#343c52'
   ctx.lineWidth = 3
   ctx.beginPath()
   ctx.moveTo(stationX(0, w), y)
@@ -190,7 +190,7 @@ function drawBot(ctx: CanvasRenderingContext2D, x: number, y: number, role: Role
     ctx.lineWidth = 2
     ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.stroke()
   }
-  ctx.fillStyle = '#221e18'
+  ctx.fillStyle = '#11141d'
   ctx.fillRect(-16, -8, 32, 22)
   ctx.fillStyle = role === 'guard' ? CORAL : role === 'execution' ? TEAL : AMBER
   ctx.beginPath(); ctx.arc(0, -16, 9, 0, Math.PI * 2); ctx.fill()
@@ -208,8 +208,8 @@ function drawBot(ctx: CanvasRenderingContext2D, x: number, y: number, role: Role
 }
 
 function bubble(ctx: CanvasRenderingContext2D, x: number, y: number, status: string, hot: boolean) {
-  ctx.fillStyle = hot ? '#2a2418' : '#1c1914'
-  ctx.strokeStyle = status === 'blocked' ? CORAL : status === 'approved' ? TEAL : '#3a3428'
+  ctx.fillStyle = hot ? '#191d29' : '#11141d'
+  ctx.strokeStyle = status === 'blocked' ? CORAL : status === 'approved' ? TEAL : '#343c52'
   ctx.lineWidth = 1
   const label = status.toUpperCase()
   ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace'

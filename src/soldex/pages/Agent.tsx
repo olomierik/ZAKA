@@ -30,7 +30,7 @@ export function Agent() {
   // LIVE shows by itself when real money is trading, or a link asked for it.
   const [chosen, setMoney] = useState<Money | null>(window.location.hash === '#live' ? 'live' : null), money = chosen ?? (live?.running ? 'live' : 'sim')
   const box = useArrive('#live')
-  useTitle(a ? `${a.name} | ArcSense agents` : 'Agent | ArcSense')
+  useTitle(a ? `${a.name} | SOLSENSE agents` : 'Agent | SOLSENSE')
   if (a === undefined) return <main className="coin coin-wait" role="status" aria-label="Loading the agent"><span /><span /></main>
   if (a === null) return <main className="empty"><h1>This agent isn’t here</h1><p>Its owner may have deleted it.</p><Link className="btn primary" to="/agents/crew">See the agents</Link></main>
   const s = a.settings, own = a.strategy === 'own', plan = a.strategy === 'random' || a.strategy === 'own' ? null : a.strategy, proof = board?.proofs.find(p => p.strategy === a.strategy)
@@ -47,7 +47,7 @@ export function Agent() {
           <div><dt>Result</dt><dd><Change n={a.gain} /></dd></div>
           <div><dt>Trades won</dt><dd>{a.won} of {a.count}</dd></div>
           {plan && <div><dt>Copies</dt><dd>{a.copiers}{a.lives > 0 && <small> {a.lives} live</small>}</dd></div>}
-          <div><dt>Fees to ArcSense</dt><dd>{a.fees.toFixed(4)} SOL</dd></div>
+          <div><dt>Fees to SOLSENSE</dt><dd>{a.fees.toFixed(4)} SOL</dd></div>
         </dl>
       </header>
       <AgentLines lines={[{ name: a.name, color: LINE_COLORS[a.strategy], points: a.points, worth: a.worth, start: a.start }]} now={Math.floor(now / 60_000) * 60_000} />
@@ -223,7 +223,7 @@ function Record({ proof }: { proof: Proofs }) {
   return (
     <details className="real">
       <summary><b>Is {STRATEGY_NAMES[proof.strategy]} proven?</b><span>{left ? `Not yet. ${proof.checks.length - left} of ${proof.checks.length} checks passed.` : 'It has passed every check.'}</span></summary>
-      <p>These are its results at live prices, under ArcSense’s own rules, in simulation. Until every check passes, going LIVE is a bet on something that hasn’t shown it works.</p>
+      <p>These are its results at live prices, under SOLSENSE’s own rules, in simulation. Until every check passes, going LIVE is a bet on something that hasn’t shown it works.</p>
       <Checks proof={proof} />
       <Versus proof={proof} />
     </details>

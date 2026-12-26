@@ -1,4 +1,4 @@
-// Reading a coin on Ethereum, Base, BNB Chain, Arbitrum or Robinhood Chain for the ArcSense standard (standard.ts).
+// Reading a coin on Ethereum, Base, BNB Chain, Arbitrum or Robinhood Chain for the SOLSENSE standard (standard.ts).
 //
 // Our own reads: what the contract can do (its code), who holds the key, whether wallets that bought it can sell it (tried
 // on a copy of the chain, nothing sent), who bought in its first block, and whether its trading is real (its transfers).

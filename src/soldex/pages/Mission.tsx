@@ -32,7 +32,7 @@ export function Mission() {
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   const copyRoute = pathname === '/copy' || pathname === '/agents/copy'
-  useTitle(copyRoute ? 'Copy vaults | ArcSense' : 'ArcSense · agentic trading desk')
+  useTitle(copyRoute ? 'Copy vaults | SOLSENSE' : 'SOLSENSE · agentic trading desk')
   const hist = useRef(new Map<string, Bar[]>())
   const replayHist = useRef(new Map<string, Bar[]>())
   const desk = useRef(openDesk())
@@ -192,7 +192,7 @@ export function Mission() {
     <main className="desk" id="arcsense">
       <div className="desk-col">
         <section className="win" id="overview">
-          <div className="win-title"><strong>ArcSense</strong><span>Desk overview</span><small>paper</small></div>
+          <div className="win-title"><strong>SOLSENSE</strong><span>Desk overview</span><small>paper</small></div>
           <div className="win-body">
             <p className="wb-pill ghost">{TOKEN.badge}</p>
             <p>Seven local agents scan Robinhood Chain and PONS coins, tokenized stock coins, crypto majors, and forex, refuse what fails a check, then size a paper trade.</p>
@@ -366,7 +366,7 @@ function Spark({ bars }: { bars: Bar[] }) {
   if (xs.length < 2) return null
   const min = Math.min(...xs), max = Math.max(...xs), span = Math.max(1e-9, max - min)
   const d = xs.map((v, i) => `${i ? 'L' : 'M'}${(i / (xs.length - 1)) * 54},${14 - ((v - min) / span) * 12}`).join(' ')
-  return <svg className="spark" viewBox="0 0 54 14" aria-hidden><path d={d} fill="none" stroke={xs[xs.length - 1] >= xs[0] ? '#0d9488' : '#dc2626'} strokeWidth="1.2" /></svg>
+  return <svg className="spark" viewBox="0 0 54 14" aria-hidden><path d={d} fill="none" stroke={xs[xs.length - 1] >= xs[0] ? '#2fd08a' : '#ff5a6a'} strokeWidth="1.2" /></svg>
 }
 
 function PaperBook({ book, marks, start, tab, onTab }: {

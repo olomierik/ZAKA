@@ -16,7 +16,7 @@ import { age } from '../lib/format'
 import { useNow, useTitle } from '../lib/hooks'
 
 export function Bots() {
-  useTitle('Bring your own trading bot | ArcSense')
+  useTitle('Bring your own trading bot | SOLSENSE')
   return (
     <main className="bots">
       <header>
@@ -30,13 +30,13 @@ export function Bots() {
         <h2 id="rules">The same rules for every bot</h2>
         <dl>
           <div><dt>Orders fill a minute or two later</dt><dd>They get the first price we read at least {OWN.soon / 1000} seconds after the order. Our prices can be half a minute old, so without this a fast bot could buy at a price it already knew was gone.</dd></div>
-          <div><dt>Costs are taken as if it were real</dt><dd>The pool’s fee, the push of the trade itself, and Solana’s own fee. {PROFIT_FEE}% of the profit on a winning trade goes to ArcSense, in pretend money too.</dd></div>
+          <div><dt>Costs are taken as if it were real</dt><dd>The pool’s fee, the push of the trade itself, and Solana’s own fee. {PROFIT_FEE}% of the profit on a winning trade goes to SOLSENSE, in pretend money too.</dd></div>
           <div><dt>Not every coin can be bought</dt><dd>Only pump.fun coins that have moved to PumpSwap and pass our safety rules. An order is dropped when the price moves more than {DRIFT}% before it fills.</dd></div>
           <div><dt>Losses have a floor</dt><dd>{LIMITS.size[1]}% of the wallet in one trade at most, and {LIMITS.maxOpen[1]} coins at once. No buying for the rest of a day that’s down {LIMITS.dayLoss}%. A bot {LIMITS.drop}% under its best is stopped until its owner starts it again. A coin is sold after {OWN.hold / 60} hours.</dd></div>
           <div><dt>Trying again shows</dt><dd>Each bot’s page says how many its owner has made, deleted ones too. Out of ten bots, one can look good by luck.</dd></div>
           <div><dt>There’s a speed limit</dt><dd>{BOT_MINUTE} requests a minute, {BOT_ORDERS} buys and {BOT_CHECKS} coin checks an hour.</dd></div>
         </dl>
-        <p className="fine">A good record here is not proof that a bot will make real money, and real trades can fill at worse prices. Nobody can copy an outside bot or follow it with real money on ArcSense.</p>
+        <p className="fine">A good record here is not proof that a bot will make real money, and real trades can fill at worse prices. Nobody can copy an outside bot or follow it with real money on SOLSENSE.</p>
       </section>
     </main>
   )
@@ -124,36 +124,36 @@ function Make() {
   )
 }
 
-const JS = `// Save as bot.mjs, then: ___ArcSense_KEY___=your-key node bot.mjs
+const JS = `// Save as bot.mjs, then: SOLSENSE_KEY=your-key node bot.mjs
 const ask = async (path, body) => (await fetch('${BOT_DOOR}' + path, {
   method: body ? 'POST' : 'GET',
-  headers: { Authorization: 'Bearer ' + process.env.___ArcSense_KEY___ },
+  headers: { Authorization: 'Bearer ' + process.env.SOLSENSE_KEY },
   body: body && JSON.stringify(body),
 })).json()
 
 // Your idea goes here. This one buys a small dip in a coin that's up.
 const { coins } = await ask('coins')
 const pick = coins.find(c => c.change_1h_percent > 5 && c.change_5m_percent < 0)
-if (pick) console.log(await ask('buy', { coin: pick.coin, percent: 20 }))
+if (pick) console.log(await ask('buy', { coin: pick.coin, percent: 5 }))
 
 // And sells whatever is up or down 10%.
 const wallet = await ask('wallet')
 for (const c of wallet.coins)
   if (c.state === 'holding' && Math.abs(c.up_percent) > 10) console.log(await ask('sell', { coin: c.coin }))
 console.log(wallet.worth_usd, wallet.record)`
-const TERMINAL = `# On a Mac or Linux. First: export ___ArcSense_KEY___=your-key
+const TERMINAL = `# On a Mac or Linux. First: export SOLSENSE_KEY=your-key
 
 # Coins it may buy now
-curl ${BOT_DOOR}coins -H "Authorization: Bearer $___ArcSense_KEY___"
+curl ${BOT_DOOR}coins -H "Authorization: Bearer $SOLSENSE_KEY"
 
 # Buy one with 20% of the wallet
-curl ${BOT_DOOR}buy -H "Authorization: Bearer $___ArcSense_KEY___" -d '{"coin": "COIN-ADDRESS", "percent": 20}'
+curl ${BOT_DOOR}buy -H "Authorization: Bearer $SOLSENSE_KEY" -d '{"coin": "COIN-ADDRESS", "percent": 5}'
 
 # Sell it
-curl ${BOT_DOOR}sell -H "Authorization: Bearer $___ArcSense_KEY___" -d '{"coin": "COIN-ADDRESS"}'
+curl ${BOT_DOOR}sell -H "Authorization: Bearer $SOLSENSE_KEY" -d '{"coin": "COIN-ADDRESS"}'
 
 # See how it’s doing
-curl ${BOT_DOOR}wallet -H "Authorization: Bearer $___ArcSense_KEY___"`
+curl ${BOT_DOOR}wallet -H "Authorization: Bearer $SOLSENSE_KEY"`
 const EXAMPLES = { JavaScript: JS, Terminal: TERMINAL }
 
 const DOORS: [string, string, string][] = [

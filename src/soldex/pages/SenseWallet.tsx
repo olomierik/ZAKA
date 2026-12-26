@@ -1,6 +1,6 @@
-// SOLSENSE Wallet: the signed-in wallet's pages under one row of tabs (components/WalletTabs.tsx). Coins and Send are Portfolio.tsx and Withdraw.tsx;
+// SENSE Wallet: the signed-in wallet's pages under one row of tabs (components/WalletTabs.tsx). Coins and Send are Portfolio.tsx and Withdraw.tsx;
 // Receive and Swap are here, and the quantum-safe key is Quantum.tsx. The wallet itself is Privy's or the person's own.
-import { useAction, useQuery } from 'convex/react'
+import { useAction } from 'convex/react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
@@ -15,7 +15,7 @@ import { price, short } from '../lib/format'
 import { usePoll, useTitle } from '../lib/hooks'
 
 export function Receive() {
-  useTitle('Receive | SOLSENSE Wallet')
+  useTitle('Receive | SENSE Wallet')
   const { wallet, signedIn, restoring } = useAccount()
   const address = wallet?.address ?? ''
   const [qr, setQr] = useState('')
@@ -39,11 +39,10 @@ export function Receive() {
 }
 
 export function Swap() {
-  useTitle('Swap | SOLSENSE Wallet')
+  useTitle('Swap | SENSE Wallet')
   const { wallet } = useAccount()
-  const official = useQuery(api.settings.officialToken, {})
   const [params, setParams] = useSearchParams()
-  const asked = params.get('coin') ?? '', mint = isAddress(asked) && asked !== SOL_MINT ? asked : official ?? ''
+  const asked = params.get('coin') ?? '', mint = isAddress(asked) && asked !== SOL_MINT ? asked : ''
   const [text, setText] = useState(''), [bad, setBad] = useState(false)
 
   const holdings = useAction(api.wallet.holdings), prices = useAction(api.market.tokens), load = useAction(api.market.token)
@@ -63,9 +62,9 @@ export function Swap() {
       <form className="swap-pick" onSubmit={e => { e.preventDefault(); const m = text.trim(); if (isAddress(m) && m !== SOL_MINT) pick(m); else setBad(true) }}>
         <label className="field"><span>Coin to swap with SOL</span>
           <select value={mint} onChange={e => pick(e.target.value)}>
-            {official && <option value={official}>SENSE</option>}
-            {mine.filter(c => c.mint !== official).map(c => <option key={c.mint} value={c.mint}>{c.symbol} ({short(c.mint)})</option>)}
-            {mint && mint !== official && !mine.some(c => c.mint === mint) && <option value={mint}>{coin?.symbol ?? 'Coin'} ({short(mint)})</option>}
+            {!mint && <option value="">Choose a coin</option>}
+            {mine.map(c => <option key={c.mint} value={c.mint}>{c.symbol} ({short(c.mint)})</option>)}
+            {mint && !mine.some(c => c.mint === mint) && <option value={mint}>{coin?.symbol ?? 'Coin'} ({short(mint)})</option>}
           </select>
         </label>
         <label className="field"><span>Or paste a coin’s address</span><input value={text} spellCheck={false} autoComplete="off" autoCapitalize="off" placeholder="Solana coin address" onChange={e => { setText(e.target.value); setBad(false) }} /></label>

@@ -143,7 +143,7 @@ export function validateBroker(draft: BrokerDraft): { ok: boolean; why: string }
   if (draft.kind === 'robinhood') {
     if (account && !/^0x[a-fA-F0-9]{40}$/.test(account)) return { ok: false, why: 'That is not a Robinhood Chain wallet address.' }
     if (secret) return { ok: false, why: 'A Robinhood Chain wallet connection does not take a private key.' }
-    return { ok: true, why: 'Robinhood Chain wallet format is fine. The wallet itself signs; ArcSense never holds the key.' }
+    return { ok: true, why: 'Robinhood Chain wallet format is fine. The wallet itself signs; SOLSENSE never holds the key.' }
   }
   if (needsServer(platform) && server.length < 3) return { ok: false, why: 'Enter the broker server name. Presets are listed for this broker.' }
   if ((draft.kind === 'mt4' || draft.kind === 'mt5') && server.length < 3) return { ok: false, why: 'A generic MT4/MT5 broker needs its own server name.' }
@@ -202,7 +202,7 @@ export function routeDecision(conn: BrokerConnection, want: BrokerEnv, proofOk: 
   if (!proofOk) return { ok: false, why: 'Live order routing is locked until the proof gate passes.' }
   if (conn.env !== 'live') return { ok: false, why: 'This connection is still on Demo / Practice.' }
   if (!conn.liveRouting) return { ok: false, why: 'Live routing is off for this connection.' }
-  return { ok: true, why: 'Proof passed. Live routing is enabled for this connection. ArcSense still does not hold the keys.' }
+  return { ok: true, why: 'Proof passed. Live routing is enabled for this connection. SOLSENSE still does not hold the keys.' }
 }
 
 export function saveConnection(state: BrokerState, draft: BrokerDraft, test: BrokerConnection['lastTest'] = null): { state: BrokerState; connection: BrokerConnection | null; why: string } {

@@ -21,7 +21,7 @@ type Show = NonNullable<FunctionReturnType<typeof api.tournament.show>>
 type Mine = NonNullable<FunctionReturnType<typeof api.tournament.mine>>
 
 export function Tournament() {
-  useTitle('Agent tournament | ArcSense')
+  useTitle('Agent tournament | SOLSENSE')
   const { synced } = useAccount()
   const t = useQuery(api.tournament.show, {})
   const mine = useQuery(api.tournament.mine, synced ? {} : 'skip')
@@ -107,7 +107,7 @@ function Standings({ t, now, mine }: { t: Show; now: number; mine?: string }) {
       ) : (
         <li key={r.agent} className={r.agent === mine ? 'mine' : ''}>
           <b className="place">{r.place ?? '–'}</b>
-          <Link to={`/agents/${r.agent}`}><Face n={r.face} size={34} /><span>{r.name}{r.house && <small>ArcSense</small>}{r.agent === mine && <small>Yours</small>}</span></Link>
+          <Link to={`/agents/${r.agent}`}><Face n={r.face} size={34} /><span>{r.name}{r.house && <small>SOLSENSE</small>}{r.agent === mine && <small>Yours</small>}</span></Link>
           <span className="bar" aria-hidden><i className={r.percent < 0 ? 'neg' : ''} style={{ width: `${(Math.abs(r.percent) / most) * 50}%` }} /></span>
           <span className="res"><Change n={r.percent} /></span>
           <small className="won">{r.won} of {r.trades} won</small>
@@ -118,7 +118,7 @@ function Standings({ t, now, mine }: { t: Show; now: number; mine?: string }) {
         <h3>Not placed yet</h3>
         <ul className="waiting">{waiting.map(r => <li key={r.agent} className={r.agent === mine ? 'mine' : ''}>{r.gone ? <span><Face n={r.face} size={26} />{r.name}</span> : <Link to={`/agents/${r.agent}`}><Face n={r.face} size={26} />{r.name}</Link>}<small>{r.gone ? 'Deleted by its owner' : `${r.trades} of ${PLACE} trades`}</small><Change n={r.percent} /></li>)}</ul>
       </>}
-      <p className="fine">ArcSense’s own agents are here to compare with. They can’t win.</p>
+      <p className="fine">SOLSENSE’s own agents are here to compare with. They can’t win.</p>
     </section>
   )
 }

@@ -1,4 +1,4 @@
-// ArcSense's market logic, with no Convex or network in it, so scripts/test-soldex.ts can test it directly.
+// SOLSENSE's market logic, with no Convex or network in it, so scripts/test-soldex.ts can test it directly.
 
 export const SOL_MINT = 'So11111111111111111111111111111111111111112'
 /** Quote assets: they are what coins are priced in, not coins to list. */

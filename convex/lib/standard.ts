@@ -1,4 +1,4 @@
-// The ArcSense standard: what a newly launched coin has to show, on every chain, and how its report is judged.
+// The SOLSENSE standard: what a newly launched coin has to show, on every chain, and how its report is judged.
 // One set of rules, read from here by the checker, the published page (/check/standard) and the tests, so what we say and
 // what we do can't drift apart. No network in here.
 //

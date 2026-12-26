@@ -1,8 +1,6 @@
-import { useQuery } from 'convex/react'
 import { ArrowRight } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../../../convex/_generated/api'
 import { Address, Change, Icon, Pressure } from '../components/Bits'
 import { HeatMap } from '../components/HeatMap'
 import { Search } from '../components/Search'
@@ -11,14 +9,16 @@ import { compact, price, usd } from '../lib/format'
 import { useBoard, useTitle } from '../lib/hooks'
 import { BUYBACK_PERCENT, FEE_PERCENT } from '../lib/claim'
 import { FRAMES, NO_FILTERS, screen, type Frame } from '../lib/screen'
+import { explorerToken } from '../../core/tokenConfig'
+import { useOfficial } from '../lib/official'
 import { X_HANDLE, X_URL } from '../lib/social'
 
 export function Landing() {
-  useTitle('ArcSense: live Solana coin screener')
+  useTitle('SOLSENSE: live Solana coin screener')
   // Sign-in opens by itself for someone who arrives here.
   useEffect(greet, [])
   const board = useBoard()
-  const official = useQuery(api.settings.officialToken, {})
+  const official = useOfficial()
   const [frame, setFrame] = useState<Frame>('h24')
   const rows = useMemo(() => board?.rows ?? [], [board])
   const top = useMemo(() => screen(rows, { key: 'heat', dir: 'desc' }, 'h1', NO_FILTERS).slice(0, 6), [rows])
@@ -29,14 +29,14 @@ export function Landing() {
     <main className="landing">
       <section className="hero">
         <div className="hero-copy">
-          <h1>A desk you can watch think.</h1>
-          <p>Seven local agents scan Solana coins, forex and crypto majors, refuse what fails a safety check, and only then size a paper trade. No model API. Live money stays locked until a strategy beats Sense Luck.</p>
+          <h1>Watch Solana move.</h1>
+          <p>Live prices for the coins people are trading on Solana right now, from every major launchpad. Buy and sell them here with your own wallet, or sign in with your email and get one.</p>
           <Search hero />
           <div className="hero-actions">
-            <Link className="btn primary" to="/agents">Open the desk <ArrowRight size={16} /></Link>
-            <Link className="btn" to="/screener">Open the screener</Link>
+            <Link className="btn primary" to="/screener">Open the screener <ArrowRight size={16} /></Link>
+            <Link className="btn" to="/agents">Watch the agents</Link>
             <Link className="btn" to="/claim">Find SOL stuck in your wallet</Link>
-            {official && <Link className="btn" to={`/token/${official}`}>SENSE, our official coin</Link>}
+            {official && <a className="btn" href={explorerToken(official)} target="_blank" rel="noopener noreferrer">SENSE, our official coin</a>}
           </div>
           {official && <div className="hero-ca"><span>Official SENSE address</span><Address value={official} full /></div>}
         </div>
@@ -71,14 +71,14 @@ export function Landing() {
         <div>
           <h2>There may be SOL stuck in your wallet</h2>
           <p>Every coin you’ve bought left a small deposit behind, and Solana now asks for less than it used to. SOL Finder shows what you can claim back, on any wallet, without connecting it.</p>
-          <p>Checking is free. If you claim, the fee is {FEE_PERCENT}%. <Link className="link" to="/claim#share">Share your link</Link> and half of that fee is yours on every claim it brings. {BUYBACK_PERCENT}% of what ArcSense keeps goes to buying SOLSENSE ($SENSE) and burning it.</p>
+          <p>Checking is free. If you claim, the fee is {FEE_PERCENT}%. <Link className="link" to="/claim#share">Share your link</Link> and half of that fee is yours on every claim it brings. {BUYBACK_PERCENT}% of what SOLSENSE keeps goes to buying SENSE and burning it, once the coin launches.</p>
         </div>
         <Link className="btn primary" to="/claim">Check a wallet <ArrowRight size={16} /></Link>
       </section>
 
       <section className="finder-call">
         <div>
-          <h2>SOLSENSE Wallet, with a quantum-safe key</h2>
+          <h2>SENSE Wallet, with a quantum-safe key</h2>
           <p>Hold, receive, send and swap Solana coins, and bridge USDC to Base, Ethereum or Arbitrum. Then make a key built to resist quantum computers and link it to your wallet on Solana, in the format Solana’s developers have published. It doesn’t protect coins until Solana supports such keys, which its developers aim for by 31 March 2027.</p>
         </div>
         <Link className="btn primary" to="/quantum">Make a quantum-safe key <ArrowRight size={16} /></Link>
@@ -114,7 +114,7 @@ export function Landing() {
           <div><dt>New</dt><dd>Launched minutes ago, newest first</dd></div>
           <div><dt>About to graduate</dt><dd>More than halfway to a full pool, read from Solana</dd></div>
           <div><dt>Graduated</dt><dd>Trading in an open pool for less than 3 days</dd></div>
-          <div><dt>Your keys</dt><dd>Your wallet signs every trade. ArcSense never holds your coins</dd></div>
+          <div><dt>Your keys</dt><dd>Your wallet signs every trade. SOLSENSE never holds your coins</dd></div>
         </dl>
       </section>
 
@@ -134,17 +134,17 @@ export function Landing() {
       <section className="official" id="token">
         <div>
           <h2>The SOLSENSE ($SENSE) token</h2>
-          <p>{BUYBACK_PERCENT}% of the fees ArcSense collects goes to buying SOLSENSE ($SENSE) and burning it, which takes those coins out of supply for good. Today the fees come from <Link className="link" to="/claim">SOL Finder</Link>. We buy and burn by hand.</p>
+          <p>{BUYBACK_PERCENT}% of the fees SOLSENSE collects goes to buying SENSE and burning it, which takes those coins out of supply for good. That starts once the coin launches. Today the fees come from <Link className="link" to="/claim">SOL Finder</Link>. We buy and burn by hand.</p>
           {official ? (
             <p>This is the only official address. Check it character by character before you buy.</p>
           ) : official === undefined ? (
             <p role="status">Loading the official address…</p>
           ) : (
-            <p>The address isn’t published yet. When it is, it will appear here. Until then, any coin using the SENSE or SOLSENSE name is not ours.</p>
+            <p>It’s launching on Robinhood Chain through PONS, and its address isn’t published yet. When it is, it will appear here. Until then, any coin using the SENSE or SOLSENSE name is not ours.</p>
           )}
           <p>Our only X account is <a className="link" href={X_URL} target="_blank" rel="noopener noreferrer">@{X_HANDLE}</a>.</p>
         </div>
-        {official && <div className="official-actions"><Address value={official} full /><Link className="btn primary" to={`/token/${official}`}>View the token <ArrowRight size={16} /></Link></div>}
+        {official && <div className="official-actions"><Address value={official} full /><a className="btn primary" href={explorerToken(official)} target="_blank" rel="noopener noreferrer">View the token <ArrowRight size={16} /></a></div>}
       </section>
     </main>
   )

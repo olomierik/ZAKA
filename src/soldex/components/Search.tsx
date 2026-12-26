@@ -59,7 +59,7 @@ export function Search({ hero }: { hero?: boolean }) {
       <SearchIcon size={16} aria-hidden />
       <input
         ref={input} value={q} placeholder="Search a coin or paste an address" spellCheck={false} autoComplete="off"
-        role="combobox" aria-label="Search Robinhood Chain coins" aria-expanded={showing} aria-controls={id} aria-activedescendant={showing && rows[at] ? `${id}-${at}` : undefined}
+        role="combobox" aria-label="Search Solana coins" aria-expanded={showing} aria-controls={id} aria-activedescendant={showing && rows[at] ? `${id}-${at}` : undefined}
         onChange={e => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={keys}
       />
       {q ? <button className="icon-btn" aria-label="Clear search" onClick={() => { setQ(''); input.current?.focus() }}><X size={15} /></button> : <kbd>/</kbd>}

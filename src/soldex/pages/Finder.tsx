@@ -19,7 +19,7 @@ import { useDid, useTried } from '../lib/visit'
 const sol = (lamports: number) => (lamports / 1e9).toFixed(lamports >= 1e10 ? 2 : 4)
 
 export function Finder() {
-  useTitle('SOL Finder: claim back SOL from your wallet | ArcSense')
+  useTitle('SOL Finder: claim back SOL from your wallet | SOLSENSE')
   const { wallet, signedIn } = useAccount()
   const look = useAction(api.wallet.claimable), token = useAction(api.market.token)
   const price = usePoll('sol-usd', async () => (await detailFirst(token({ mint: SOL_MINT }), SOL_MINT))?.price ?? 0, 60_000).data ?? 0
@@ -145,8 +145,8 @@ export function Finder() {
         <dl>
           <div><dt>Empty accounts</dt><dd>When you sell all of a coin, its account stays open and keeps the deposit. Closing it returns everything. If you buy that coin again, a new deposit of about 0.0008 SOL is taken.</dd></div>
           <div><dt>Coins you still hold</dt><dd>Solana cut the deposit in September and December 2026. Accounts opened before then hold more than they need, and the extra can come out without touching your coins.</dd></div>
-          <div><dt>The fee</dt><dd>{FEE_PERCENT}% of what you claim, taken inside each claim, so there’s nothing to pay if there’s nothing to claim. If you came through someone’s link, half of it goes to their wallet. {BUYBACK_PERCENT}% of what ArcSense keeps goes to buying SOLSENSE ($SENSE) and burning it. Your wallet will show our part going to <a className="link" href={`https://solscan.io/account/${FEE_WALLET}`} target="_blank" rel="noopener noreferrer">{short(FEE_WALLET)}</a>.</dd></div>
-          <div><dt>How it stays safe</dt><dd>The SOL goes to your own wallet, and only the fee leaves it. Each claim is tried out on Solana first, and Solana won’t close an account that still has coins in it. Nobody needs your recovery phrase for this, and ArcSense will never ask for it.</dd></div>
+          <div><dt>The fee</dt><dd>{FEE_PERCENT}% of what you claim, taken inside each claim, so there’s nothing to pay if there’s nothing to claim. If you came through someone’s link, half of it goes to their wallet. {BUYBACK_PERCENT}% of what SOLSENSE keeps goes to buying SENSE and burning it. Your wallet will show our part going to <a className="link" href={`https://solscan.io/account/${FEE_WALLET}`} target="_blank" rel="noopener noreferrer">{short(FEE_WALLET)}</a>.</dd></div>
+          <div><dt>How it stays safe</dt><dd>The SOL goes to your own wallet, and only the fee leaves it. Each claim is tried out on Solana first, and Solana won’t close an account that still has coins in it. Nobody needs your recovery phrase for this, and SOLSENSE will never ask for it.</dd></div>
         </dl>
       </section>
     </main>

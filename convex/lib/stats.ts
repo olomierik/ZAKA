@@ -4,7 +4,7 @@ import { FEE_PERCENT, FEE_WALLET, OLD_FEE_PERCENT, SHARER_PERCENT } from './clai
 const BUDGET = 'ComputeBudget111111111111111111111111111111'
 const TOKENS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb']
 
-export type Claimed = { signature: string; wallet: string; lamports: number; /** What reached ArcSense. */ fee: number; accounts: number; at: number; /** Whose link it came through, and what they got. */ sharer?: string; shared?: number }
+export type Claimed = { signature: string; wallet: string; lamports: number; /** What reached SOLSENSE. */ fee: number; accounts: number; at: number; /** Whose link it came through, and what they got. */ sharer?: string; shared?: number }
 
 type Instruction = { programId?: string; data?: string; parsed?: { type?: string; info?: Record<string, unknown> } }
 export type RawTx = {
@@ -17,7 +17,7 @@ export type RawTx = {
 const takesOut = (x: Instruction) => TOKENS.includes(x.programId ?? '') && (/^(closeAccount|withdrawExcessLamports)$/.test(x.parsed?.type ?? '') || (!x.parsed && (x.data === 'A' || x.data === 'f')))
 
 /**
- * The claim a transaction made, or null when it isn't one. Each claim pays ArcSense its share, so someone else's shows up
+ * The claim a transaction made, or null when it isn't one. Each claim pays SOLSENSE its share, so someone else's shows up
  * on the fee wallet; the share has to match what came out, so an ordinary payment to that wallet isn't taken for a claim.
  */
 export function toClaim(signature: string, tx: RawTx): Claimed | null {

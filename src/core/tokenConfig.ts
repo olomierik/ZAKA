@@ -1,4 +1,4 @@
-/** Official ArcSense coin: SOLSENSE ($SENSE). One place to drop in the PONS contract once it launches. */
+/** Official coin: SOLSENSE ($SENSE). One place to drop in the PONS contract once it launches. */
 export const TOKEN = {
   name: 'SOLSENSE',
   chainId: 4663,

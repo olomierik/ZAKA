@@ -45,7 +45,7 @@ export function CopyVaults({
           <h2>Copy a vault in one click</h2>
           <p>Each vault follows the same seven-agent desk. Paper fills are mirrored in proportion to your allocation, with the desk’s fee and slippage. A performance fee is charged only when your equity makes a new high.</p>
         </div>
-        <p className="copy-pro"><Link className="link" to="/">Live chart and floor</Link> · <Link className="link" to="/brokers">Broker hub</Link></p>
+        <p className="copy-pro"><Link className="link" to="/desk">Live chart and floor</Link> · <Link className="link" to="/brokers">Broker hub</Link></p>
       </section>
 
       <ul className="copy-cards">
@@ -178,7 +178,7 @@ export function CopyVaults({
 
       <section className="copy-live">
         <h2>Live copy</h2>
-        <p>Live copy-trading is non-custodial. Funds stay in your own Robinhood Chain wallet or exchange account. ArcSense never holds your coins or keys.</p>
+        <p>Live copy-trading is non-custodial. Funds stay in your own Robinhood Chain wallet or exchange account. SOLSENSE never holds your coins or keys.</p>
         <p className="note">SOLSENSE ($SENSE) launches on PONS. After the Proof Gate, the coin can discount performance fees, open Pro agent slots, and unlock vault access.</p>
         <p className="note">{live ? 'Live copy can be considered after you connect your own account.' : 'Paper copy is open now. Live copy waits on the desk proof gate.'}</p>
       </section>

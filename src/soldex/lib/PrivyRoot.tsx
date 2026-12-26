@@ -12,13 +12,13 @@ const CONFIG: PrivyClientConfig = {
     theme: '#191d29',
     accentColor: '#ffc53d',
     logo: `${location.origin}/solsense-mark.png`,
-    landingHeader: 'Sign in to ArcSense',
+    landingHeader: 'Sign in to SOLSENSE',
     loginMessage: 'New to Solana? Use your email and we’ll make you a wallet.',
     walletChainType: 'solana-only',
     walletList: ['detected_solana_wallets', 'phantom', 'solflare', 'backpack', 'okx_wallet', 'jupiter'],
   },
   legal: { termsAndConditionsUrl: `${location.origin}/terms`, privacyPolicyUrl: `${location.origin}/privacy` },
-  // Someone who brings a wallet keeps using it; anyone else gets one. ArcSense checks and simulates each trade before
+  // Someone who brings a wallet keeps using it; anyone else gets one. SOLSENSE checks and simulates each trade before
   // it asks for a signature (lib/swap.ts).
   embeddedWallets: { ethereum: { createOnLogin: 'off' }, solana: { createOnLogin: 'users-without-wallets' }, showWalletUIs: false },
   externalWallets: { solana: { connectors: toSolanaWalletConnectors({ shouldAutoConnect: true }) } },
@@ -57,7 +57,7 @@ function Bridge() {
   const key = mine.map(m => `${m.w.address}:${m.made}:${m.trading}`).join()
   const held = useMemo<Held[]>(() => latest.current.mine.map(({ w, made, trading }) => ({
     address: w.address, made, trading,
-    name: trading ? 'Trading wallet' : made ? 'ArcSense wallet' : w.standardWallet.name,
+    name: trading ? 'Trading wallet' : made ? 'SOLSENSE wallet' : w.standardWallet.name,
     icon: made ? '/solsense.svg' : w.standardWallet.icon,
     sign: async tx => {
       const wallet = latest.current.mine.find(m => m.w.address === w.address)?.w

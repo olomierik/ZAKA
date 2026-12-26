@@ -184,7 +184,7 @@ export const receive = httpAction(async (ctx, request) => {
   if (request.method !== 'POST') return reply(problem(405, -32600, `This link is for an AI app, not a page. See ${SITE}/agents/connect`), { Allow: 'POST' })
   // After the question mark, because Convex writes the path of every request into its logs.
   const secret = new URL(request.url).searchParams.get('key') ?? ''
-  const gone = () => reply(problem(404, -32001, `This ArcSense link is switched off, or isn’t complete. Make a new one at ${SITE}/agents/connect`))
+  const gone = () => reply(problem(404, -32001, `This SOLSENSE link is switched off, or isn’t complete. Make a new one at ${SITE}/agents/connect`))
   const hash = SECRET.test(secret) ? await fingerprint(secret) : ''
   // A person's link to their agents, or one bot's key to its own wallet.
   const bot = !!hash && !(await ctx.runQuery(internal.connector.isOn, { hash }))

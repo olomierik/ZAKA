@@ -7,7 +7,7 @@ import {
 } from '../../core'
 import type { CoordinationEvent, DeskFill, Position, Quote } from '../../core/types'
 
-const UP = '#2cd4a7', DOWN = '#ef4444'
+const UP = '#2fd08a', DOWN = '#ff5a6a'
 const PILLS = [
   ['ema', 'EMA 9 / 21'],
   ['vwap', 'VWAP'],
@@ -113,11 +113,11 @@ function ChartCanvas({ model, on, onPick }: { model: ReplayResult | null; on: Re
   useEffect(() => {
     const c = createChart(box.current!, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: '#14120f' }, textColor: '#cfc6b8', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11 },
-      grid: { vertLines: { color: '#2a261f' }, horzLines: { color: '#2a261f' } },
-      rightPriceScale: { borderColor: '#3a3428' },
-      timeScale: { borderColor: '#3a3428', timeVisible: true, secondsVisible: false },
-      crosshair: { vertLine: { color: '#8a8070', labelBackgroundColor: '#2a2418' }, horzLine: { color: '#8a8070', labelBackgroundColor: '#2a2418' } },
+      layout: { background: { type: ColorType.Solid, color: '#0b0d14' }, textColor: '#b3bacb', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11 },
+      grid: { vertLines: { color: '#222838' }, horzLines: { color: '#222838' } },
+      rightPriceScale: { borderColor: '#343c52' },
+      timeScale: { borderColor: '#343c52', timeVisible: true, secondsVisible: false },
+      crosshair: { vertLine: { color: '#8b93a7', labelBackgroundColor: '#191d29' }, horzLine: { color: '#8b93a7', labelBackgroundColor: '#191d29' } },
     })
     const series = c.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN })
     chart.current = c
@@ -145,14 +145,14 @@ function ChartCanvas({ model, on, onPick }: { model: ReplayResult | null; on: Re
       s.setData(pts.map(p => ({ time: sec(p.t), value: p.value })))
       lines.current.push(s)
     }
-    if (on.ema) { add(model.indicators.emaFast, '#e8a645'); add(model.indicators.emaSlow, '#2cd4a7') }
-    if (on.vwap) add(model.indicators.vwap, '#f4efe4')
-    if (on.bb) { add(model.indicators.bbUpper, '#2cd4a7'); add(model.indicators.bbLower, '#2cd4a7') }
-    if (on.session) { add(model.indicators.sessionHigh, '#e8a645'); add(model.indicators.sessionLow, '#e8a645') }
+    if (on.ema) { add(model.indicators.emaFast, '#ffc53d'); add(model.indicators.emaSlow, '#2fd08a') }
+    if (on.vwap) add(model.indicators.vwap, '#edf0f7')
+    if (on.bb) { add(model.indicators.bbUpper, '#2fd08a'); add(model.indicators.bbLower, '#2fd08a') }
+    if (on.session) { add(model.indicators.sessionHigh, '#ffc53d'); add(model.indicators.sessionLow, '#ffc53d') }
     marks.current?.setMarkers(model.trades.map(t => ({
       time: sec(t.at),
       position: t.side === 'buy' ? 'belowBar' : 'aboveBar',
-      color: t.side === 'buy' ? UP : t.action === 'partial' ? '#f0b429' : DOWN,
+      color: t.side === 'buy' ? UP : t.action === 'partial' ? '#ffc53d' : DOWN,
       shape: t.side === 'buy' ? 'arrowUp' : 'arrowDown',
       text: t.side === 'buy' ? 'BUY' : 'SELL',
     })))
@@ -163,10 +163,10 @@ function ChartCanvas({ model, on, onPick }: { model: ReplayResult | null; on: Re
       const tag = model.open ? '' : 'Last '
       const mk = (price: number, title: string, color: string) => series.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true })
       priceLines.current = [
-        mk(linesAt.entry, `${tag}Entry`, '#e8a645'),
+        mk(linesAt.entry, `${tag}Entry`, '#ffc53d'),
         mk(linesAt.stop, `${tag}Stop`, DOWN),
         mk(linesAt.takeProfit, `${tag}Take profit`, UP),
-        mk(linesAt.trail, `${tag}Trail`, '#2cd4a7'),
+        mk(linesAt.trail, `${tag}Trail`, '#2fd08a'),
       ]
     }
     c.timeScale().fitContent()

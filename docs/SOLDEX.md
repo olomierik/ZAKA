@@ -6,7 +6,7 @@ Convex project and this file keep the old name, so nobody loses a saved watchlis
 SOLSENSE is a live Solana coin screener. The page is in `src/soldex`, the backend is Convex functions in `convex`, and
 sign-in and wallets are Privy. It uses no Railway service and no Supabase project.
 
-**ArcSense desk (2026-12-26):** `/` is the Trading Desk. The screener opens only at `/screener`. `/agents` still opens the desk.
+**SOLSENSE desk (2026-12-26):** `/` is the Trading Desk. The screener opens only at `/screener`. `/agents` still opens the desk.
 The workbook chrome, 7-agent floor and paper book sit on `/`. Markets are Robinhood Chain and PONS launchpads, tokenized stock coins, crypto majors, and forex. Copy vaults stay at `/copy`, brokers at `/brokers`, and custom agents at `/agents/crew`. The desk only links to those pages.
 
 | File | What |
@@ -219,7 +219,7 @@ Set it, with no deploy needed (add `--prod` for the live site; an empty address 
 npx convex run settings:setOfficialToken '{\"mint\":\"TOKEN_ADDRESS\"}'
 ```
 
-The old Solana coin had no holders and is removed. ArcSense’s official coin is SOLSENSE (`$SENSE`) and will launch on PONS on Robinhood Chain (chain 4663). Until that `0x` address is set in `src/core/tokenConfig.ts`, the desk shows `SOLSENSE ($SENSE) · Launching on PONS (Robinhood Chain 4663)` and does not list a contract.
+The old Solana coin had no holders and is removed. SOLSENSE’s official coin is SOLSENSE (`$SENSE`) and will launch on PONS on Robinhood Chain (chain 4663). Until that `0x` address is set in `src/core/tokenConfig.ts`, the desk shows `SOLSENSE ($SENSE) · Launching on PONS (Robinhood Chain 4663)` and does not list a contract.
 
 ## Launch
 
@@ -490,3 +490,10 @@ somebody else's: when the agent's pretend buy fills, or it decides to sell, the 
   account's token identifier to try it alone first. It refuses until the three keys are set.
 - **Tests:** `bun scripts/test-soldex-live.ts` runs whole trades against stand-ins for Privy, Jupiter and Solana, lost answers and
   tampered orders included. No real trade has been made by the tests.
+
+## The look, the menu and the name (2026-12-26)
+
+The owner wants the night-blue design, the full menu and the name SOLSENSE. Updates 56 to 62 had replaced them with a parchment workbook and the name ArcSense; this puts them back and keeps what those updates added.
+- `/` is the home page, `/agents` the crew's control room, `/screener` the Solana screener.
+- The multi-market desk is at `/desk`, copy vaults at `/copy`, brokers at `/brokers`, all under the Agents tabs (`components/AgentTabs.tsx`). Robinhood Chain and stock coins are at `/screener/robinhood`.
+- `lib/official.ts` returns the official coin only once it's a Robinhood Chain address, so the retired Solana coin is never shown as ours.

@@ -1815,7 +1815,7 @@ Owner: "we have no users; compare us with DexScreener on platform quality and ho
 
 ## Hyperliquid: futures on every market, and predictions (2026-10-11)
 
-Owner: "READ THE FILES [the ArcSense Upgrade Build Pack] and improve everything; take a look at liquid.trade … WE WANT TO COMPETE WITH THEM". Liquid is a front end to Hyperliquid: perpetuals on crypto, stocks, commodities, indices and FX (Hyperliquid's builder dexes), and Hyperliquid's prediction markets (HIP-4). ARCDEX now offers both, from the browser, with nothing new on the engine: Hyperliquid's API allows any origin and rate-limits by the visitor's own IP. The audit, the Liquid comparison and the plan: `docs/UPGRADE-2026-10.md`.
+Owner: "READ THE FILES [the SOLSENSE Upgrade Build Pack] and improve everything; take a look at liquid.trade … WE WANT TO COMPETE WITH THEM". Liquid is a front end to Hyperliquid: perpetuals on crypto, stocks, commodities, indices and FX (Hyperliquid's builder dexes), and Hyperliquid's prediction markets (HIP-4). ARCDEX now offers both, from the browser, with nothing new on the engine: Hyperliquid's API allows any origin and rate-limits by the visitor's own IP. The audit, the Liquid comparison and the plan: `docs/UPGRADE-2026-10.md`.
 
 - **Trading is off until the owner switches it on (`VITE_HL_TRADING=on`).** The build pack says "no live trading or mainnet execution by default until explicit enablement" and "do not deploy live trading … without my explicit approval".
   - Off, every market, price, book, chart, prediction and account shows. Nothing reaches Hyperliquid's `/exchange` (`hlExchange` refuses) and no money moves: no orders, closes, cancels, approvals, deposits or withdrawals.

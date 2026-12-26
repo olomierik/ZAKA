@@ -1,12 +1,12 @@
 {
-  "name": "ArcSense",
-  "short_name": "ArcSense",
-  "description": "ArcSense trading desk. Official coin: SOLSENSE ($SENSE).",
+  "name": "SOLSENSE",
+  "short_name": "SOLSENSE",
+  "description": "Live coin prices, coin checks and trading agents.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f5f0e6",
-  "theme_color": "#f5f0e6",
+  "background_color": "#0b0d14",
+  "theme_color": "#0b0d14",
   "icons": [{ "src": "/solsense.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }, { "src": "/solsense-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
 }
