@@ -245,6 +245,8 @@ SENSE token" badge.
      contacts. Change them when that changes. They haven't been checked by a lawyer.
 4. **Netlify variables:** `CONVEX_DEPLOY_KEY` (secret, from the Convex production deployment). `VITE_CLERK_PUBLISHABLE_KEY`
    is no longer read.
+   - Previews of pull requests and branches don't get the deploy key, on purpose: it would let an unapproved change reach
+     the live backend. They build the pages only and read the test copy's backend (`netlify.toml`).
 5. Merge to `main`. **Netlify then replaces the site now at arcsense.site with SOLSENSE.**
 
 ## Every old key, and where it goes
