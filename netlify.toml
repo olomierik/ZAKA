@@ -20,6 +20,18 @@
   SECRETS_SCAN_OMIT_KEYS = "VITE_PRIVY_APP_ID"
   SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "pk_live_hirbpu0cVcLHrjktC9l7fbc9ctjv0SL,pk_test_fqWjXZMSFwloh7orvJsRfjiUHXJqFzI"
 
+# Previews of a pull request or a branch build the pages only. They get no Convex deploy key, and must not: with it, a
+# change nobody has approved yet would be deployed to the live backend. Their pages read the test copy's backend instead
+# (docs/SOLDEX.md), so something new in the backend shows there only once it's on the test copy.
+[context.deploy-preview]
+  command = "bun run build"
+[context.deploy-preview.environment]
+  VITE_CONVEX_URL = "https://intent-puffin-826.convex.cloud"
+[context.branch-deploy]
+  command = "bun run build"
+[context.branch-deploy.environment]
+  VITE_CONVEX_URL = "https://intent-puffin-826.convex.cloud"
+
 # arcdex.online and www.arcdex.online open the same page on arcsense.site, the primary domain (owner, 2026-10-04).
 [[redirects]]
   from = "https://arcdex.online/*"
