@@ -27,6 +27,8 @@ export type DeskState = {
   regimes: { at: number; regime: string; symbol: string }[]
   feeds: Record<MarketKind, FeedStatus>
   counts: Record<Role, { pass: number; block: number }>
+  startCash: number
+  marks: Record<string, number>
 }
 
 const blank = (cash: number): Book => ({
@@ -46,6 +48,8 @@ export function openDesk(cash = 10_000): DeskState {
       major: { mode: 'replay', source: 'replay', at: 0 },
     },
     counts: emptyCounts(),
+    startCash: cash,
+    marks: {},
   }
 }
 
@@ -62,13 +66,28 @@ function note(desk: DeskState, q: Quote, role: CoordinationEvent['role'], action
   else if (status === 'approved' || status === 'active') desk.counts[role].pass++
 }
 
-function closePart(book: Book, p: Position, q: Quote, share: number) {
+const EXIT_WORDS: Record<string, string> = {
+  stop: 'stop-loss', target: 'take-profit', partial: 'take-profit', partial2: 'take-profit',
+  trail: 'trailing stop', time: 'time stop', 'pool drain': 'pool drain',
+}
+
+function recordClose(book: Book, p: Position, q: Quote, proceeds: number, cost: number, fee: number, slipBps: number, exit: number, reason: string, at: number) {
+  const pnl = proceeds - cost
+  book.closed.push({
+    symbol: p.symbol, market: p.market, strategy: p.strategy, side: 'buy',
+    pnl, pct: cost ? (pnl / cost) * 100 : 0, at,
+    entry: p.entry, exit, size: cost, fee, slipBps, reason: EXIT_WORDS[reason] ?? reason,
+  })
+}
+
+function closePart(book: Book, p: Position, q: Quote, share: number, reason: string) {
   const sold = p.qty * share
   const fill = route(q, sold * q.price, 'sell')
   const proceeds = fill.ok ? sold * fill.price - fill.fee : 0
   const cost = p.cost * share
+  const at = q.bars[q.bars.length - 1]?.t ?? Date.now()
   book.cash += proceeds
-  book.closed.push({ symbol: p.symbol, strategy: p.strategy, pnl: proceeds - cost, pct: cost ? ((proceeds - cost) / cost) * 100 : 0, at: q.bars[q.bars.length - 1]?.t ?? Date.now() })
+  recordClose(book, p, q, proceeds, cost, fill.fee, fill.slipBps, fill.price || q.price, reason, at)
   p.qty -= sold
   p.cost -= cost
 }
@@ -77,15 +96,15 @@ function manage(book: Book, q: Quote, now: number) {
   const keep: Position[] = []
   for (const p of book.positions.filter(x => x.symbol === q.symbol)) {
     p.high = Math.max(p.high, q.price)
-    const why = exitOf(p, q.price, q.liquidity, now)
+    const why = exitOf(p, q.price, q.liquidity, Date.now())
     if (!why) { keep.push(p); continue }
-    if (why === 'partial') { closePart(book, p, q, 0.4); p.taken = 1; keep.push(p); continue }
-    if (why === 'partial2') { closePart(book, p, q, 0.5); p.taken = 2; keep.push(p); continue }
+    if (why === 'partial') { closePart(book, p, q, 0.4, why); p.taken = 1; keep.push(p); continue }
+    if (why === 'partial2') { closePart(book, p, q, 0.5, why); p.taken = 2; keep.push(p); continue }
     const fill = route(q, p.qty * q.price, 'sell')
     const proceeds = fill.ok ? p.qty * fill.price - fill.fee : 0
     const pnl = proceeds - p.cost
     book.cash += proceeds
-    book.closed.push({ symbol: p.symbol, strategy: p.strategy, pnl, pct: p.cost ? (pnl / p.cost) * 100 : 0, at: now })
+    recordClose(book, p, q, proceeds, p.cost, fill.fee, fill.slipBps, fill.price || q.price, why, now)
     book.recent.push({ symbol: p.symbol, at: now })
     if (pnl < 0) { book.losses++; book.lastLossAt = now } else book.losses = 0
   }
@@ -93,7 +112,8 @@ function manage(book: Book, q: Quote, now: number) {
 }
 
 export function step(desk: DeskState, quotes: Quote[], seed: number): DeskState {
-  const prices = Object.fromEntries(quotes.map(q => [q.symbol, q.price]))
+  const prices = { ...desk.marks, ...Object.fromEntries(quotes.map(q => [q.symbol, q.price])) }
+  desk.marks = prices
   const now = quotes[0]?.bars[quotes[0].bars.length - 1]?.t ?? Date.now()
   for (const q of quotes) {
     const feed = q.feed ?? 'replay'
@@ -159,7 +179,7 @@ function tryOpen(book: Book, q: Quote, strategy: StrategyId, now: number, notion
   const fill = route(q, notional, 'buy')
   if (!fill.ok) return
   book.cash -= notional
-  book.positions.push({ id: `${q.symbol}-${now}`, symbol: q.symbol, market: q.market, strategy, qty: fill.qty, entry: fill.price, cost: notional, opened: now, high: fill.price, poolThen: q.liquidity, taken: 0, ...plan })
+  book.positions.push({ id: `${q.symbol}-${now}`, symbol: q.symbol, market: q.market, strategy, qty: fill.qty, entry: fill.price, cost: notional, opened: Date.now(), high: fill.price, poolThen: q.liquidity, taken: 0, ...plan })
 }
 
 /** Synthetic bars for the desk replay. Deterministic from the seed. */
@@ -178,6 +198,33 @@ export function tape(kind: MarketKind, symbol: string, n: number, seed: number, 
     bars.push({ t: t0 + i * 60_000, o, h: Math.max(o, px) * 1.002, l: Math.min(o, px) * 0.998, c: px, v: 1000 + rand() * 5000 })
   }
   return bars
+}
+
+/** One continuous replay tape per symbol, so paper positions are not re-priced by a new random path each step. */
+export function nextReplay(hist: Map<string, Bar[]>, kind: MarketKind | 'all', stepN: number, shock: boolean, scenario: Scenario = shock ? 'shock' : 'none'): Quote[] {
+  const kinds: MarketKind[] = kind === 'all' ? ['meme', 'forex', 'major'] : [kind]
+  const out: Quote[] = []
+  for (const k of kinds) {
+    const symbols = k === 'meme' ? ['BONK/SOL', 'WIF/SOL'] : k === 'forex' ? ['EUR/USD', 'GBP/USD', 'USD/JPY', 'XAU/USD'] : ['BTC/USD', 'ETH/USD', 'SOL/USD']
+    for (const [i, symbol] of symbols.entries()) {
+      const key = `${k}:${symbol}`
+      let bars = hist.get(key)
+      if (!bars?.length) bars = tape(k, symbol, 80, 1000 + i * 17, false)
+      else {
+        const prev = bars[bars.length - 1]
+        const seed = 1000 + i * 17 + stepN * 13
+        const wobble = Math.sin(stepN / 9 + i) * (k === 'meme' ? 0.006 : 0.0012)
+        const shockMove = shock && i === 0 ? (k === 'meme' ? -0.4 : -0.05) : 0
+        const c = Math.max(prev.c * 0.2, prev.c * (1 + wobble + shockMove + ((seed % 7) - 3) * (k === 'meme' ? 0.0015 : 0.00025)))
+        bars = [...bars.slice(-119), { t: prev.t + 60_000, o: prev.c, h: Math.max(prev.c, c) * 1.001, l: Math.min(prev.c, c) * 0.999, c, v: 1200 + (seed % 4000) }]
+      }
+      hist.set(key, bars)
+      const safety = k === 'meme' ? (shock && i === 0 ? { ...PASSING, freeze: 'person' as const } : PASSING) : undefined
+      const q = quoteFromBars(k, symbol, bars, { safety, buys: 16, sells: 7, buys5: 14, sells5: 6, buyers5: 9, change5: k === 'meme' ? -0.4 : undefined, change60: k === 'meme' ? 3.2 : undefined, volume: k === 'meme' ? 40_000 : undefined, feed: 'replay', source: 'replay' })
+      out.push(scenario === 'none' ? q : scenarioQuote(q, i === 0 ? scenario : 'none'))
+    }
+  }
+  return out
 }
 
 export function quotesFor(kind: MarketKind | 'all', stepN: number, shock: boolean, scenario: Scenario = shock ? 'shock' : 'none'): Quote[] {

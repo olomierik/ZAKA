@@ -121,6 +121,22 @@ export type Shadow = {
   why: string
 }
 
+export type ClosedTrade = {
+  symbol: string
+  market: MarketKind
+  strategy: StrategyId
+  side: 'buy'
+  pnl: number
+  pct: number
+  at: number
+  entry: number
+  exit: number
+  size: number
+  fee: number
+  slipBps: number
+  reason: string
+}
+
 export type Book = {
   cash: number
   equity: number
@@ -128,7 +144,7 @@ export type Book = {
   dayStart: number
   day: string
   positions: Position[]
-  closed: { symbol: string; strategy: StrategyId; pnl: number; pct: number; at: number }[]
+  closed: ClosedTrade[]
   recent: { symbol: string; at: number }[]
   losses: number
   lastLossAt: number

@@ -7,7 +7,7 @@ import { exitOf, protections, sizeOf, RISK, planOf } from '../src/core/risk'
 import { freshArm, judge, observe, weigh } from '../src/core/allocator'
 import { proofGate } from '../src/core/proof'
 import { expectancy, kelly, profitFactor, sharpe, sortino } from '../src/core/math'
-import { openDesk, quotesFor, step, tape } from '../src/core/engine'
+import { nextReplay, openDesk, quotesFor, step, tape } from '../src/core/engine'
 import { coinbaseBars, coinbaseFx, coinbaseTicker, dexPairs, factsSafety, frankfurterFx, goldSpot, jupiterSafety, krakenTicker, scenarioQuote } from '../src/core/feeds'
 import { propose } from '../src/core/strategies'
 import { atr, bollinger, donchian } from '../src/core/indicators'
@@ -97,6 +97,17 @@ check(desk.events.some(e => e.role === 'ingest') && desk.events.some(e => e.role
 step(desk, quotesFor('meme', 2, true), 6)
 check(desk.events.some(e => e.role === 'guard' && e.status === 'blocked'), 'a shock is refused by the guard, not traded')
 check(desk.equity.length >= 2 && desk.counts.ingest.pass > 0, 'the desk keeps an equity curve and pass counters')
+check(desk.startCash === 10_000, 'the paper book records its starting capital')
+const held = openDesk()
+const replayHist = new Map()
+for (let i = 0; i < 6; i++) step(held, nextReplay(replayHist, 'all', i, false), 40 + i)
+check(held.book.positions.length > 0, 'a continuous replay keeps paper positions open')
+const dropped = nextReplay(replayHist, 'meme', 7, false).map(q => {
+  const bars = q.bars.map((b, i) => i === q.bars.length - 1 ? { ...b, c: b.c * 0.88, l: b.c * 0.88 } : b)
+  return { ...q, bars, price: bars[bars.length - 1].c, bid: bars[bars.length - 1].c * 0.999, ask: bars[bars.length - 1].c * 1.001, change5: -12 }
+})
+step(held, dropped, 48)
+check(held.book.closed.length > 0 && !!held.book.closed[0].reason && held.book.closed[0].entry > 0 && held.book.closed[0].exit > 0, 'a closed paper trade keeps entry, exit and the exit reason')
 check(quotesFor('forex', 1, false).length === 4 && quotesFor('major', 1, false).some(x => x.symbol === 'ETH/USD'), 'replay covers every forex pair and major')
 
 console.log(fails ? `\n${fails} failed` : '\nAll passed')

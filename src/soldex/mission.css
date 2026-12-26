@@ -69,6 +69,17 @@
 .mission-weights i { display: block; height: 8px; background: var(--sun); border-radius: 99px; }
 .mission-weights small { color: var(--down); font-size: 11px; }
 .mission-shadow { display: grid; gap: 6px; color: var(--soft); }
+.mission-paper { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); display: grid; gap: 12px; }
+.mission-paper-head { display: flex; justify-content: space-between; gap: 12px; align-items: end; flex-wrap: wrap; }
+.mission-paper h2, .mission-paper h3 { margin: 0; }
+.mission-paper p { color: var(--soft); }
+.mission-paper-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.mission-paper-stats dt { color: var(--mute); font-size: 12px; }
+.mission-paper-stats dd { font-size: 18px; font-weight: 700; }
+.mission-table-wrap { overflow-x: auto; max-width: 100%; }
+.mission-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mission-table th, .mission-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.mission-table th { color: var(--mute); font-weight: 600; }
 @media (max-width: 800px) {
   .mission-head, .mission-cols, .mission-charts, .mission-feeds { grid-template-columns: 1fr; display: grid; }
   .mission-node { width: 132px; }
@@ -76,4 +87,5 @@
   .mission-feeds li { min-width: 0; }
   .mission-weights li { grid-template-columns: 1fr 42px; }
   .mission-weights i { grid-column: 1 / -1; }
+  .mission-paper-stats { grid-template-columns: 1fr 1fr; }
 }

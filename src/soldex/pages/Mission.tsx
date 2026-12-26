@@ -5,8 +5,8 @@ import { Link } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import type { Facts } from '../../../convex/lib/standard'
 import {
-  expectancy, maxDrawdown, metricsOf, openDesk, profitFactor, proofGate, quotesFor, runWalkForward, sharpe, step,
-  STRATEGY_LABEL, type CoordinationEvent, type MarketKind, type Role, type Scenario, type StrategyId,
+  expectancy, maxDrawdown, metricsOf, nextReplay, openDesk, profitFactor, proofGate, runWalkForward, sharpe, step,
+  STRATEGY_LABEL, type ClosedTrade, type CoordinationEvent, type MarketKind, type Position, type Role, type Scenario, type StrategyId,
 } from '../../core'
 import { scenarioQuote } from '../../core/feeds'
 import { useLaunches, useTitle } from '../lib/hooks'
@@ -28,8 +28,15 @@ type Verdict = 'all' | 'approved' | 'blocked' | 'adapting'
 
 export function Mission() {
   useTitle('Mission control | SOLSENSE')
-  const desk = useRef(openDesk())
   const hist = useRef(new Map<string, Bar[]>())
+  const replayHist = useRef(new Map<string, Bar[]>())
+  const desk = useRef(openDesk())
+  const warmed = useRef(false)
+  if (!warmed.current) {
+    warmed.current = true
+    for (let i = 0; i < 4; i++) step(desk.current, nextReplay(replayHist.current, 'all', i, false), 40 + i)
+  }
+  const [bookTab, setBookTab] = useState<'all' | 'open' | 'closed'>('all')
   const launches = useLaunches()
   const [tick, setTick] = useState(0)
   const [run, setRun] = useState(true)
@@ -72,7 +79,7 @@ export function Mission() {
         loadMemes(hist.current, launches?.rows, checks),
       ])
       if (gone) return
-      const replay = quotesFor(market, tick, false, scenario)
+      const replay = nextReplay(replayHist.current, market, tick, false)
       const live = [...maj.quotes, ...fx.quotes, ...meme.quotes]
       const merged: Quote[] = []
       for (const kind of ['meme', 'forex', 'major'] as MarketKind[]) {
@@ -90,9 +97,18 @@ export function Mission() {
   }, [tick, market, scenario, launches?.updatedAt, c0, c1, c2])
 
   useEffect(() => {
-    const quotes = liveQuotes?.length ? liveQuotes : quotesFor(market, tick, false, 'none')
+    const quotes = liveQuotes?.length ? liveQuotes : nextReplay(replayHist.current, market, tick, false)
+    const held = desk.current.book.positions
+    const carried = desk.current.last.filter(q => held.some(p => p.symbol === q.symbol) && !quotes.some(x => x.symbol === q.symbol))
+    const mergedQuotes = quotes.map(q => {
+      const p = held.find(x => x.symbol === q.symbol)
+      const prev = desk.current.last.find(x => x.symbol === q.symbol)
+      if (p && prev && p.entry > 0 && Math.abs(q.price / p.entry - 1) > 0.25) return prev
+      return q
+    })
+    const bookQuotes = carried.length ? [...mergedQuotes, ...carried] : mergedQuotes
     const shock = pendingShock.current
-    const shocked = shock === 'none' ? quotes : quotes.map(q => {
+    const shocked = shock === 'none' ? bookQuotes : bookQuotes.map(q => {
       if (shock === 'rug') return q.market === 'meme' ? scenarioQuote(q, 'rug') : q
       if (shock === 'spread') return q.market === 'forex' || q.market === 'major' ? scenarioQuote(q, 'spread') : q
       return scenarioQuote(q, 'shock')
@@ -134,9 +150,9 @@ export function Mission() {
         <div>
           <p className="mission-kicker">Local desk · no model API</p>
           <h1>Mission control</h1>
-          <p>Seven agents hand the work on: ingest, guard, regime, strategy, risk, fill, then the allocator. Live money stays locked until proof beats Sense Luck.</p>
+          <p>Paper trading is active on this desk as soon as it opens. No agent setup is needed. Seven agents hand the work on: ingest, guard, regime, strategy, risk, fill, then the allocator. Live money stays locked until proof beats Sense Luck.</p>
         </div>
-        <div className="mission-live" role="status"><i className={run ? 'on' : ''} />{run ? 'Desk running' : 'Paused'} · step {tick}</div>
+        <div className="mission-live" role="status"><i className={run ? 'on' : ''} />Paper trading active · {run ? 'running' : 'paused'} · step {tick}</div>
       </header>
 
       <ul className="mission-feeds" aria-label="Feed status">
@@ -156,6 +172,8 @@ export function Mission() {
         <label className="mission-speed">Speed <input type="range" min={1} max={4} value={speed} onChange={e => setSpeed(Number(e.target.value))} /></label>
         <Link className="link" to="/agents/crew">Solana crew</Link>
       </div>
+
+      <PaperBook book={d.book} marks={d.marks} start={d.startCash} tab={bookTab} onTab={setBookTab} />
 
       <section className="mission-lab" aria-label="Scenario lab">
         <h2>Scenario lab</h2>
@@ -269,6 +287,111 @@ export function Mission() {
       </section>
     </main>
   )
+}
+
+const MARKET_NAME: Record<MarketKind, string> = { major: 'Majors', forex: 'Forex', meme: 'Solana' }
+
+function money(n: number) {
+  const sign = n > 0 ? '+' : ''
+  return `${sign}${n.toFixed(2)}`
+}
+
+function PaperBook({ book, marks, start, tab, onTab }: {
+  book: { cash: number; equity: number; positions: Position[]; closed: ClosedTrade[] }
+  marks: Record<string, number>
+  start: number
+  tab: 'all' | 'open' | 'closed'
+  onTab: (t: 'all' | 'open' | 'closed') => void
+}) {
+  const exposure = book.positions.reduce((s, p) => s + p.qty * (marks[p.symbol] ?? p.entry), 0)
+  const unreal = book.positions.reduce((s, p) => s + p.qty * (marks[p.symbol] ?? p.entry) - p.cost, 0)
+  const realized = book.closed.reduce((s, t) => s + t.pnl, 0)
+  const wins = book.closed.filter(t => t.pnl > 0).length
+  const winRate = book.closed.length ? (wins / book.closed.length) * 100 : 0
+  const closed = [...book.closed].reverse().slice(0, 24)
+  return (
+    <section className="mission-paper" aria-label="Paper portfolio">
+      <div className="mission-paper-head">
+        <div>
+          <h2>Paper portfolio</h2>
+          <p>Pretend money, filled by this desk. Live capital stays locked until the proof gate passes.</p>
+        </div>
+        <div className="seg" role="group" aria-label="Paper book view">
+          {([['all', 'All'], ['open', 'Open'], ['closed', 'Closed']] as const).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => onTab(id)}>{label}</button>
+          ))}
+        </div>
+      </div>
+      <dl className="mission-paper-stats">
+        <div><dt>Starting capital</dt><dd>{start.toFixed(0)}</dd></div>
+        <div><dt>Cash available</dt><dd>{book.cash.toFixed(0)}</dd></div>
+        <div><dt>Open exposure</dt><dd>{exposure.toFixed(0)}</dd></div>
+        <div><dt>Total equity</dt><dd>{book.equity.toFixed(0)}</dd></div>
+        <div><dt>Unrealized PnL</dt><dd className={unreal >= 0 ? 'up' : 'down'}>{money(unreal)} · {start ? money((unreal / start) * 100) : '0.00'}%</dd></div>
+        <div><dt>Realized PnL</dt><dd className={realized >= 0 ? 'up' : 'down'}>{money(realized)} · {start ? money((realized / start) * 100) : '0.00'}%</dd></div>
+        <div><dt>Closed trades</dt><dd>{book.closed.length}</dd></div>
+        <div><dt>Win rate</dt><dd>{book.closed.length ? `${winRate.toFixed(0)}%` : '—'}</dd></div>
+      </dl>
+      {tab !== 'closed' && (
+        <>
+          <h3>Open paper positions</h3>
+          {book.positions.length ? (
+            <div className="mission-table-wrap">
+              <table className="mission-table">
+                <thead><tr><th>Symbol</th><th>Market</th><th>Strategy</th><th>Side</th><th>Size</th><th>Entry</th><th>Now</th><th>Stop / high</th><th>Unrealized</th></tr></thead>
+                <tbody>
+                  {book.positions.map(p => {
+                    const px = marks[p.symbol] ?? p.entry
+                    const pnl = p.qty * px - p.cost
+                    const pct = p.cost ? (pnl / p.cost) * 100 : 0
+                    const stop = p.entry * (1 - (p.stopPct ?? 8) / 100)
+                    return (
+                      <tr key={p.id}>
+                        <td>{p.symbol}</td><td>{MARKET_NAME[p.market]}</td><td>{STRATEGY_LABEL[p.strategy]}</td><td>Buy</td>
+                        <td>{p.cost.toFixed(0)}</td><td>{fmtPx(p.entry)}</td><td>{fmtPx(px)}</td>
+                        <td>{fmtPx(stop)} / {fmtPx(p.high)}{p.tp1 != null ? ` · TP ${p.tp1.toFixed(1)}%` : ''}</td>
+                        <td className={pnl >= 0 ? 'up' : 'down'}>{money(pnl)} · {money(pct)}%</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="note">Waiting for next approved entry...</p>}
+        </>
+      )}
+      {tab !== 'open' && (
+        <>
+          <h3>Closed paper trades</h3>
+          {closed.length ? (
+            <div className="mission-table-wrap">
+              <table className="mission-table">
+                <thead><tr><th>Time</th><th>Symbol</th><th>Market</th><th>Strategy</th><th>Entry → exit</th><th>Size</th><th>Fees + slip</th><th>Realized</th><th>Exit</th></tr></thead>
+                <tbody>
+                  {closed.map((t, i) => (
+                    <tr key={`${t.symbol}-${t.at}-${i}`}>
+                      <td>{new Date(t.at).toISOString().slice(11, 19)}</td>
+                      <td>{t.symbol}</td><td>{MARKET_NAME[t.market]}</td><td>{STRATEGY_LABEL[t.strategy]}</td>
+                      <td>{fmtPx(t.entry)} → {fmtPx(t.exit)}</td>
+                      <td>{t.size.toFixed(0)}</td>
+                      <td>{t.fee.toFixed(2)} · {t.slipBps.toFixed(1)} bp</td>
+                      <td className={t.pnl >= 0 ? 'up' : 'down'}>{money(t.pnl)} · {money(t.pct)}%</td>
+                      <td>{t.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="note">No paper trade has closed yet.</p>}
+        </>
+      )}
+    </section>
+  )
+}
+
+function fmtPx(n: number) {
+  if (!(n > 0)) return '—'
+  return n >= 100 ? n.toFixed(2) : n >= 1 ? n.toFixed(4) : n.toPrecision(4)
 }
 
 function Equity({ desk, luck }: { desk: number[]; luck: number[] }) {

@@ -1,4 +1,4 @@
-export { openDesk, quotesFor, step, tape } from './engine'
+export { openDesk, quotesFor, nextReplay, step, tape } from './engine'
 export { guard } from './guard'
 export { detect } from './regime'
 export { protections, sizeOf, exitOf, planOf, RISK } from './risk'
@@ -9,4 +9,4 @@ export { sharpe, sortino, profitFactor, expectancy, kelly, maxDrawdown } from '.
 export { coinbaseTicker, coinbaseBars, coinbaseFx, frankfurterFx, goldSpot, dexPairs, jupiterSafety, factsSafety, scenarioQuote, applyTick, quoteFromBars } from './feeds'
 export { runWalkForward, metricsOf, curveOf } from './walkforward'
 export { STRATEGY_LABEL, FIT, propose } from './strategies'
-export type { CoordinationEvent, Quote, MarketKind, FeedStatus, Scenario, Metrics, Role, StrategyId } from './types'
+export type { CoordinationEvent, Quote, MarketKind, FeedStatus, Scenario, Metrics, Role, StrategyId, ClosedTrade, Position } from './types'
