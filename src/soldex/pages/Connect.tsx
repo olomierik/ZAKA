@@ -129,7 +129,7 @@ function Mine({ link }: { link: Link | null }) {
         </div>
       ))}
       {problem && <p className="problem" role="alert">{problem}</p>}
-      {!!link?.did.length && <><h3>What your AI did</h3><ul className="connect-did">{link.did.map(d => <li key={d.at + d.text}><span>{d.text}</span><small>{age(d.at, now)} ago</small></li>)}</ul><Link to="/agents#make">See your agents</Link></>}
+      {!!link?.did.length && <><h3>What your AI did</h3><ul className="connect-did">{link.did.map(d => <li key={d.at + d.text}><span>{d.text}</span><small>{age(d.at, now)} ago</small></li>)}</ul><Link to="/agents/crew#make">See your agents</Link></>}
     </section>
   )
 }

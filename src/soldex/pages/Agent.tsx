@@ -32,7 +32,7 @@ export function Agent() {
   const box = useArrive('#live')
   useTitle(a ? `${a.name} | SOLSENSE agents` : 'Agent | SOLSENSE')
   if (a === undefined) return <main className="coin coin-wait" role="status" aria-label="Loading the agent"><span /><span /></main>
-  if (a === null) return <main className="empty"><h1>This agent isn’t here</h1><p>Its owner may have deleted it.</p><Link className="btn primary" to="/agents">See the agents</Link></main>
+  if (a === null) return <main className="empty"><h1>This agent isn’t here</h1><p>Its owner may have deleted it.</p><Link className="btn primary" to="/agents/crew">See the agents</Link></main>
   const s = a.settings, own = a.strategy === 'own', plan = a.strategy === 'random' || a.strategy === 'own' ? null : a.strategy, proof = board?.proofs.find(p => p.strategy === a.strategy)
   return (
     <main className="agent">

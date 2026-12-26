@@ -8,15 +8,15 @@
 .wb-pills { justify-content: flex-end; }
 .wb-pill { height: 22px; padding: 0 8px; border: 1px solid #c96f16; background: var(--sun); color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; }
 .wb-pill.ghost { background: #fff; color: var(--text); border-color: var(--line); }
-.wb-nav { height: 30px; display: flex; justify-content: center; gap: 0; overflow-x: auto; background: #f7f1e6; border-bottom: 1px solid var(--line); }
-.wb-nav a { height: 29px; padding: 0 12px; display: flex; align-items: center; font-size: 12px; font-weight: 700; color: var(--text); flex: none; }
+.wb-nav { min-height: 30px; display: flex; justify-content: center; align-items: stretch; gap: 0; overflow-x: auto; overflow-y: hidden; background: #f7f1e6; border-bottom: 1px solid var(--line); }
+.wb-nav a { min-height: 29px; padding: 0 12px; display: flex; align-items: center; font-size: 12px; font-weight: 700; color: var(--text); flex: none; }
 .wb-nav a:hover { background: #efe4d0; }
 .wb-nav a.active { background: var(--sun); color: #fff; }
 .wb-fx { height: 30px; display: flex; align-items: center; background: #fff; border-bottom: 1px solid var(--line); overflow: hidden; }
 .wb-fx .fx { width: 34px; height: 100%; display: grid; place-items: center; font: italic 12px Georgia, serif; color: var(--mute); border-right: 1px solid #e6dccb; flex: none; }
 .wb-fx .eq { padding: 0 10px; font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wb-fx .st { margin-left: auto; padding: 0 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }
-.wb-sheets { height: 24px; display: flex; align-items: center; gap: 12px; padding: 0 8px; overflow-x: auto; background: #ede6d8; border-bottom: 1px solid var(--line); font-size: 10.5px; white-space: nowrap; }
+.wb-sheets { min-height: 24px; display: flex; align-items: center; gap: 12px; padding: 2px 8px; overflow-x: auto; overflow-y: hidden; background: #ede6d8; border-bottom: 1px solid var(--line); font-size: 10.5px; white-space: nowrap; }
 .wb-sheets a { font-weight: 650; color: var(--soft); }
 .wb-sheets a:hover { color: var(--text); text-decoration: underline; }
 .wb-more { display: flex; gap: 10px; margin-left: auto; padding-right: 8px; }
@@ -67,11 +67,8 @@
 .mission-eq .luck { stroke: #e8a645; }
 .agent-chart-canvas { border-radius: 0; border-color: #2a261f; background: #14120f; }
 .agent-chart, .broker-hub, .copy-card, .copy-follows li, .copy-live, .copy-port, .mission-paper, .mission-lab, .mission-inspect { border-radius: 2px; box-shadow: none; }
-.desk-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-.vault-quick { display: grid; gap: 6px; }
-.vault-quick li { display: grid; gap: 4px; padding: 6px 0; border-bottom: 1px solid #e6dccb; }
-.vault-quick b { font-size: 12px; }
-.vault-quick small { color: var(--mute); font-size: 10.5px; }
+.desk-link { margin: 0; padding: 6px 8px; border: 1px solid var(--line); background: #fff; font-size: 11px; color: var(--soft); }
+.desk-link a { font-weight: 700; color: var(--text); }
 
 @media (max-width: 1179px) {
   .desk { grid-template-columns: 1fr 1fr; }
@@ -82,6 +79,7 @@
   .wb-brand { grid-column: 1 / -1; justify-content: center; }
   .wb-brand span, .wb-fx .st, .wb-more { display: none; }
   .wb-nav { justify-content: flex-start; }
+  .wb-nav a { min-height: 36px; }
   .desk { display: flex; flex-direction: column; }
   .eq-grid { grid-template-columns: 1fr; }
   .floor-canvas { height: 240px; }

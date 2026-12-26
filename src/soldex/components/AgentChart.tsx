@@ -65,7 +65,7 @@ export function AgentChart({
         <div>
           <p className="mission-kicker">Plot1 · TradingView execution chart</p>
           <h2>How the agents took the trade</h2>
-          <p>Candles, the desk indicators, and a marker where it bought or sold. Test 200 Bars replays the pair now. Live broker orders stay locked until the proof gate passes.</p>
+          <p>Candles, the desk indicators, and a marker where it bought or sold. Test 200 Bars replays the pair now.</p>
         </div>
         <button type="button" className="btn primary" onClick={test}>Test 200 Bars</button>
       </div>

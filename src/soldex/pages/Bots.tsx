@@ -118,7 +118,7 @@ function Make() {
         <StartWith value={usd} onChange={setUsd} name="bot-usd" />
         {problem && <p className="problem" role="alert">{problem}</p>}
         <button className="btn primary" disabled={busy}>{busy ? 'Making it…' : signedIn ? 'Get its key' : 'Sign in to get its key'}</button>
-        <p className="fine">Bots and agents share your {PER_PERSON} places. Our agents don’t need a program: <Link to="/agents#make">make one of those instead</Link>.</p>
+        <p className="fine">Bots and agents share your {PER_PERSON} places. Our agents don’t need a program: <Link to="/agents/crew#make">make one of those instead</Link>.</p>
       </form>
     </section>
   )

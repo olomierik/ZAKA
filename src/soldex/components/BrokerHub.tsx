@@ -116,7 +116,7 @@ export function BrokerHub({ proofOk, compact }: { proofOk: boolean; compact?: bo
           <button type="submit" className="btn primary">Save connection</button>
         </div>
       </form>
-      <p className="note">{def.needs}. {env === 'demo' ? `${def.demoLabel} is selected.` : `${def.liveLabel} is selected, and live routing stays locked until proof passes.`}</p>
+      <p className="note">{def.needs}. {env === 'demo' ? `${def.demoLabel} is selected.` : `${def.liveLabel} is selected. Live routing stays off until the desk proof gate passes.`}</p>
       {note && <p className="mission-lock" role="status">{note}</p>}
 
       <ul className="broker-saved">
@@ -130,10 +130,10 @@ export function BrokerHub({ proofOk, compact }: { proofOk: boolean; compact?: bo
               <p>Risk: {c.risk.maxLot} lot · {c.risk.maxDailyLossPct}% daily loss · {c.risk.pairs.join(', ')}{c.risk.pauseOnDrawdown ? ' · pauses on drawdown' : ''}</p>
               <div className="mission-bar">
                 <button type="button" className="btn small" onClick={() => setState(setRouting(state, c.id, { demoRouting: !c.demoRouting }, proofOk))}>{c.demoRouting ? 'Demo routing on' : 'Enable demo routing'}</button>
-                <button type="button" className="btn small" disabled={!proofOk || c.env !== 'live'} onClick={() => setState(setRouting(state, c.id, { liveRouting: !c.liveRouting }, proofOk))}>{proofOk ? (c.liveRouting ? 'Live routing on' : 'Enable live routing') : 'Live locked — proof gate'}</button>
+                <button type="button" className="btn small" disabled={!proofOk || c.env !== 'live'} onClick={() => setState(setRouting(state, c.id, { liveRouting: !c.liveRouting }, proofOk))}>{proofOk ? (c.liveRouting ? 'Live routing on' : 'Enable live routing') : 'Live routing off'}</button>
                 <button type="button" className="btn small" onClick={() => setState(removeConnection(state, c.id))}>Remove</button>
               </div>
-              <p className="note">{c.demoRouting ? demo.why : 'Demo routing is off.'} {proofOk ? live.why : 'Live order routing is locked until the proof gate passes.'}</p>
+              <p className="note">{c.demoRouting ? demo.why : 'Demo routing is off.'} {proofOk ? live.why : 'Live routing is off.'}</p>
               <label>Max lot
                 <input type="number" min={0.01} max={50} step={0.01} defaultValue={c.risk.maxLot} onBlur={e => setState(setRisk(state, c.id, { ...c.risk, maxLot: Number(e.target.value) }))} />
               </label>

@@ -11,8 +11,8 @@ const SHEETS = [
   ['Desk1 Agent Floor', '#desk1'],
   ['Eq1 Equations', '#eq1'],
   ['Log1 Paper Book', '#log1'],
-  ['Vaults', '#vaults'],
-  ['Brokers', '#brokers'],
+  ['Plot4 Equity', '#plot4'],
+  ['Eq2 Allocator', '#eq2'],
 ] as const
 
 export function WorkbookChrome({ official }: { official?: string | null }) {
@@ -32,9 +32,6 @@ export function WorkbookChrome({ official }: { official?: string | null }) {
         </div>
         <Link to="/" className="wb-brand" aria-label="ZAKA desk">ZAKA <span>ZAKA · agentic trading desk</span></Link>
         <div className="wb-pills">
-          <span className="wb-pill">Paper Active</span>
-          <Link className="wb-pill" to="/copy">Copy Vaults</Link>
-          <Link className="wb-pill" to="/brokers">Connect Broker</Link>
           <AccountButton />
         </div>
       </div>

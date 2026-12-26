@@ -6,13 +6,12 @@ import { api } from '../../../convex/_generated/api'
 import type { Facts } from '../../../convex/lib/standard'
 import {
   expectancy, kelly, maxDrawdown, metricsOf, nextReplay, openDesk, profitFactor, proofGate, runWalkForward, sharpe, step,
-  STRATEGY_LABEL, VAULTS, startFollow, regimeWord, type ClosedTrade, type CoordinationEvent, type MarketKind, type Position, type Role, type Scenario, type StrategyId,
+  STRATEGY_LABEL, regimeWord, type ClosedTrade, type CoordinationEvent, type MarketKind, type Position, type Role, type Scenario, type StrategyId,
   loadCopy, mirrorDesk, saveCopy, type CopyState,
 } from '../../core'
 import { scenarioQuote } from '../../core/feeds'
 import { AgentChart } from '../components/AgentChart'
 import { AgentFloor } from '../components/AgentFloor'
-import { BrokerHub } from '../components/BrokerHub'
 import { CopyVaults } from '../components/CopyVaults'
 import { useLaunches, useTitle } from '../lib/hooks'
 import { loadForex, loadMajors, loadMemes, replaySlice } from '../lib/deskFeeds'
@@ -190,7 +189,6 @@ export function Mission() {
           quotes={d.last}
           deskCash={d.startCash}
         />
-        <BrokerHub proofOk={gate.passed} compact />
       </main>
     )
   }
@@ -201,12 +199,7 @@ export function Mission() {
         <section className="win" id="overview">
           <div className="win-title"><strong>ZAKA</strong><span>Desk overview</span><small>paper</small></div>
           <div className="win-body">
-            <p>Seven local agents scan forex, gold, crypto majors and Solana coins, refuse what fails a check, then size a paper trade. Live money stays locked until proof beats Sense Luck.</p>
-            <div className="desk-actions">
-              <Link className="btn small" to="/copy">Copy Vaults</Link>
-              <Link className="btn small" to="/brokers">Connect Broker</Link>
-              <button type="button" className="btn small primary" onClick={() => setTestNonce(n => n + 1)}>Test 200 Bars</button>
-            </div>
+            <p>Seven local agents scan forex, gold, crypto majors and Solana coins, refuse what fails a check, then size a paper trade.</p>
             <table className="wb-stats">
               <tbody>
                 <tr><th>Paper Equity</th><td>${d.book.equity.toFixed(0)}</td></tr>
@@ -278,7 +271,6 @@ export function Mission() {
             <button type="button" className="win-mini" onClick={() => shock('rug')}>Rug-pull drain</button>
             <button type="button" className="win-mini" onClick={() => shock('spread')}>Spread spike</button>
             <button type="button" className="win-mini" onClick={() => shock('shock')}>Volatility shock</button>
-            <button type="button" className="win-mini" onClick={() => setTestNonce(n => n + 1)}>Test 200 Bars</button>
             <button type="button" className="win-mini" onClick={() => setRun(r => !r)}>{run ? 'Pause' : 'Run'}</button>
             <label className="mission-speed">Speed <input aria-label="Floor speed" type="range" min={1} max={4} value={speed} onChange={e => setSpeed(Number(e.target.value))} /> {speed}x</label>
           </div>
@@ -317,7 +309,7 @@ export function Mission() {
               <article className="eq-card"><header>Profit Factor <span>(3)</span></header><code className="tex">PF = Σ wins / |Σ losses|</code><p className="live">PF = {profitFactor(pnls).toFixed(2)}</p></article>
               <article className="eq-card"><header>Expectancy vs Sense Luck <span>(4)</span></header><code className="tex">Δ_luck = E[desk] − E[luck]</code><p className="live">desk {expectancy(pnls).toFixed(2)} · luck {expectancy(luck).toFixed(2)} · Δ {stats.luckDelta.toFixed(2)}</p></article>
               <article className="eq-card"><header>Max Drawdown <span>(5)</span></header><code className="tex">DD = max (peak − equity) / peak</code><p className="live">DD = {maxDrawdown(d.equity).toFixed(1)}%</p></article>
-              <article className="eq-card"><header>Proof Gate Theorem <span>(6)</span></header><code className="tex">PF ≥ 1.2 ∧ DD &lt; 20% ∧ Δ_luck &gt; 0</code><p className="live">{gate.passed ? 'Live can be considered.' : 'Live capital is locked.'} {gate.checks.filter(c => c.ok).length}/{gate.checks.length} checks</p></article>
+              <article className="eq-card"><header>Proof Gate Theorem <span>(6)</span></header><code className="tex">PF ≥ 1.2 ∧ DD &lt; 20% ∧ Δ_luck &gt; 0</code><p className="live">{gate.checks.filter(c => c.ok).length}/{gate.checks.length} checks</p></article>
             </div>
           </div>
         </section>
@@ -358,36 +350,8 @@ export function Mission() {
           </div>
         </section>
 
-        <section className="win" id="vaults">
-          <div className="win-title"><strong>Vaults</strong><span>Copy-Trade Quick Panel</span><small><Link to="/copy">/copy</Link></small></div>
-          <div className="win-body">
-            <ul className="vault-quick">
-              {VAULTS.map(v => {
-                const mine = copy.accounts.find(a => a.vault === v.id && a.status !== 'stopped')
-                return (
-                  <li key={v.id}>
-                    <b>{v.name}</b>
-                    <small>{v.marketLabel} · HWM fee {Math.round(v.feeRate * 100)}%</small>
-                    {mine ? <span className="copy-on">Following · paper</span> : (
-                      <button type="button" className="btn small primary" onClick={() => {
-                        const next = startFollow(copyRef.current, v.id, 5_000, v.maxDrawdown, d.fills.map(f => f.id))
-                        copyRef.current = next; setCopy(next); saveCopy(next)
-                      }}>Copy Vault (Paper)</button>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        </section>
-
-        <section className="win" id="brokers">
-          <div className="win-title"><strong>Brokers</strong><span>Non-Custodial Connections</span><small><Link to="/brokers">/brokers</Link></small></div>
-          <div className="win-body">
-            <p>Exness, OANDA, MT4/MT5 and crypto. Demo first. Live routing stays locked until the Proof Gate passes.</p>
-            <BrokerHub proofOk={gate.passed} compact />
-          </div>
-        </section>
+        <p className="desk-link"><Link to="/copy">Copy vaults</Link> — paper follow of this desk, with allocation and a drawdown cap.</p>
+        <p className="desk-link"><Link to="/brokers">Broker hub</Link> — Demo connections for Exness, MT4/MT5 and crypto. Secrets stay off this page.</p>
       </div>
     </main>
   )
@@ -421,7 +385,7 @@ function PaperBook({ book, marks, start, tab, onTab }: {
       <div className="mission-paper-head">
         <div>
           <h2>Paper portfolio</h2>
-          <p>Pretend money, filled by this desk. Start {start.toFixed(0)}. Live capital stays locked until the proof gate passes.</p>
+          <p>Pretend money, filled by this desk. Start {start.toFixed(0)}.</p>
         </div>
         <div className="seg" role="group" aria-label="Paper book view">
           {([['all', 'All'], ['open', 'Open'], ['closed', 'Closed']] as const).map(([id, label]) => (
