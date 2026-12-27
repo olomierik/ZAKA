@@ -31,6 +31,8 @@ const Swap = lazy(() => import('./pages/SenseWallet').then(m => ({ default: m.Sw
 const Backup = lazy(() => import('./pages/Backup').then(m => ({ default: m.Backup })))
 const Bridge = lazy(() => import('./pages/Bridge').then(m => ({ default: m.Bridge })))
 const Desk = lazy(() => import('./pages/Mission').then(m => ({ default: m.Mission })))
+const AgentsHome = lazy(() => import('./pages/AgentsHome').then(m => ({ default: m.AgentsHome })))
+const Record = lazy(() => import('./pages/Record').then(m => ({ default: m.Record })))
 const Simulation = lazy(() => import('./pages/Simulation').then(m => ({ default: m.Simulation })))
 const SolanaAgents = lazy(() => import('./pages/SolanaAgents').then(m => ({ default: m.SolanaAgents })))
 const Check = lazy(() => import('./pages/Check').then(m => ({ default: m.Check })))
@@ -78,8 +80,8 @@ function Shell() {
         <div className="account"><AccountButton /></div>
       </header>
       {inWallet(pathname) && <WalletTabs />}
-      {inAgents(pathname) && <AgentTabs />}
-      {(pathname === '/agents' || pathname === '/desk') && <DeskBar />}
+      {inAgents(pathname) && pathname !== '/agents' && <AgentTabs />}
+      {pathname === '/desk' && <DeskBar />}
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/screener" element={<Screener />} />
@@ -96,7 +98,8 @@ function Shell() {
         <Route path="/watchlist" element={<Watchlist />} />
         <Route path="/token/:mint" element={<Suspense fallback={<TokenWait />}><Token /></Suspense>} />
         <Route path="/analytics" element={<Suspense fallback={<TokenWait />}><Analytics /></Suspense>} />
-        <Route path="/agents" element={<Suspense fallback={<TokenWait />}><Desk /></Suspense>} />
+        <Route path="/agents" element={<Suspense fallback={<TokenWait />}><AgentsHome /></Suspense>} />
+        <Route path="/agents/record" element={<Suspense fallback={<TokenWait />}><Record /></Suspense>} />
         <Route path="/agents/copy" element={<Suspense fallback={<TokenWait />}><Desk /></Suspense>} />
         <Route path="/copy" element={<Suspense fallback={<TokenWait />}><Desk /></Suspense>} />
         <Route path="/simulation" element={<Suspense fallback={<TokenWait />}><Simulation /></Suspense>} />
@@ -117,7 +120,7 @@ function Shell() {
       <SignInWindow />
       <AccountWindow />
       <footer className="foot">
-        <p>Market data from DexScreener, GeckoTerminal, Coinbase, Yahoo and public FX feeds. Paper trades stay on this desk. Live routing waits on the Proof Gate. SOLSENSE never holds your coins. Official coin: SOLSENSE ($SENSE). New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
+        <p>Market data from DexScreener, GeckoTerminal, Coinbase, Yahoo and public FX feeds. The agents trade pretend money. SOLSENSE never holds your coins. Official coin: SOLSENSE ($SENSE). New coins often lose most of their value, and some are scams. Nothing here is financial advice.</p>
         <nav aria-label="More"><Link to="/quantum">Quantum key</Link><Link to="/analytics">Analytics</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><a href={X_URL} target="_blank" rel="me noopener noreferrer">@{X_HANDLE} on X</a></nav>
       </footer>
     </>

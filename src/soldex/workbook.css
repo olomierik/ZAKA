@@ -137,3 +137,22 @@
 .go-live .field { width: min(260px, 100%); } .go-live .stops { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; } .go-live .stops legend { margin-bottom: 8px; color: var(--soft); }
 .btn.danger { color: var(--down); border-color: color-mix(in oklab, var(--down) 45%, transparent); } .sim-form .problem { color: var(--down); }
 @media (max-width: 800px) { .sim-set { grid-template-columns: minmax(0, 1fr); gap: 32px; } .sim-year { padding: 18px; } }
+/* The simple Agents page */
+.easy { max-width: 760px; gap: 32px; }
+.easy .desk-head { padding-top: 44px; }
+.easy .btn.big { min-height: 52px; padding: 0 24px; font-size: 17px; }
+.easy-start { display: grid; justify-items: start; gap: 16px !important; }
+.easy-start details { width: 100%; } .easy-start summary { width: fit-content; min-height: 32px; color: var(--soft); cursor: pointer; } .easy-start summary:hover { color: var(--text); }
+.easy-start details[open] { display: grid; gap: 24px; } .easy-start fieldset { margin-top: 18px; }
+.easy-worth { display: grid; gap: 6px; font-variant-numeric: tabular-nums; } .easy-worth span { color: var(--soft); font-size: 16px; font-weight: 500; font-stretch: 100%; letter-spacing: 0; }
+.desk-head .easy-made { font-size: 18px; font-weight: 600; } .desk-head .easy-made.up { color: var(--up); } .desk-head .easy-made.down { color: var(--down); }
+.easy-on { display: flex; align-items: center; gap: 10px; color: var(--soft); } .easy-on i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--up); } .easy-on.late { color: var(--down); } .easy-on.late i { background: var(--down); }
+.easy-part { display: grid; align-content: start; justify-items: start; gap: 14px; min-width: 0; } .easy-part > p { max-width: 64ch; color: var(--soft); } .easy-part > p b { color: var(--text); } .easy-part h2 small { margin-left: 10px; color: var(--mute); font-size: 14px; font-weight: 500; } .easy-part h3 { margin-top: 10px; font-size: 16px; } .easy-part > .fine { font-size: 13px; }
+.easy-list { display: grid; width: 100%; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.easy-list li { display: flex; justify-content: space-between; gap: 20px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.easy-list li > div { display: grid; align-content: start; gap: 2px; min-width: 0; } .easy-list li > div:last-child { flex: none; justify-items: end; text-align: right; font-variant-numeric: tabular-nums; } .easy-list span { color: var(--mute); font-size: 14px; }
+.easy .up { color: var(--up); } .easy .down { color: var(--down); }
+.easy-line { width: 100%; margin: 0; } .easy > .easy-line { width: auto; } .easy-line .mission-eq { display: block; height: 140px; } .easy-line .down .desk { stroke: var(--down); } .easy-line figcaption { margin-top: 8px; color: var(--mute); font-size: 13px; }
+.easy-links { display: flex; flex-wrap: wrap; gap: 8px 28px; padding-top: 20px; border-top: 1px solid var(--line); } .easy-links a { padding: 6px 0; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; } .easy-links a:hover { color: var(--text); }
+.easy .sim-end { display: grid; } .easy .mission-paper { width: 100%; }
+.checks { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; } .checks li { display: grid; grid-template-columns: 74px 1fr; } .checks b { color: var(--mute); } .checks .ok b { color: var(--up); } .checks small { color: var(--mute); }

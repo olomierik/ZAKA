@@ -76,7 +76,7 @@ const ALL = ['coin', 'index', 'oil', 'silver', 'currency']
 console.log('Opening and starting')
 {
   const s = new Server(), go = { start: 1000, groups: ALL }
-  check(/isn’t open/.test((await s.as('ann', 'begin', go)).problem) && (await s.as('ann', 'mine')).open === false && await s.as(undefined, 'latest') === null, 'shut until it’s opened')
+  check(/isn’t open/.test((await s.as('ann', 'begin', go)).problem) && (await s.as('ann', 'mine')).open === false && await s.as(undefined, 'latest') === null && await s.as(undefined, 'story') === null, 'shut until it’s opened')
   check((await s.run(fast.known)).on === false && await s.run(wide.waiting) === null, 'and then the practice books don’t run')
   await s.as(undefined, 'open', { to: 'on' })
   check((await s.run(fast.known)).on && (await s.run(wide.waiting)).length === 36, 'opened, they run with nobody’s MT5 needed')
@@ -111,6 +111,14 @@ console.log('Following the agents')
   const seen = JSON.stringify(await s.as('bob', 'mine')) + JSON.stringify(await s.as(undefined, 'latest'))
   check(!/"owner"|ann|_id/.test(seen) && (await s.as('eve', 'mine')).account === null && (await s.as('eve', 'mine')).fills.length === 0, 'nobody sees anybody else’s, or an account’s name')
   check((await s.as(undefined, 'latest')).trades.length === 5, 'anybody can see the agents’ newest trades')
+  const seenNow = await s.as(undefined, 'latest'), sale = seenNow.trades.find((t: Row) => t.side === 'sell' && t.symbol === 'BTC/USD'), rows = s.db.all('practiceFills').filter(r => r.symbol === 'BTC/USD')
+  check(near(sale.made, (rows[1].price / rows[0].price - 1) * 100, 1e-9) && seenNow.trades.find((t: Row) => t.side === 'buy').made === null, 'each sale shows what it made, costs taken off', sale)
+  check(seenNow.held.length === 1 && seenNow.held[0].symbol === 'SOL/USD' && seenNow.held[0].made > 20 && seenNow.held[0].why === 'It’s been climbing for a month' && seenNow.holds[0] === 'SOL/USD', 'what they hold shows how it’s doing', seenNow.held)
+  check(seenNow.at === s.db.all('fastDesk')[0].at, 'and it says when they really last looked')
+  const story = await s.as(undefined, 'story'), all = practiceOf({ start: 10_000, began: story.since, groups: ALL, joined: [] }, story.fills, story.prices, now)
+  check(story.fills.length === 5 && story.since === Math.min(...story.fills.map((x: Row) => x.at)) && all.done.length === 2 && all.held.length === 1 && !/"owner"|_id/.test(JSON.stringify(story)), 'the record page has every trade since the first', all)
+  const kept = JSON.stringify(s.db.all('practices').find(r => r.owner === 'bob'))
+  check((await s.as('bob', 'begin', { start: 100, groups: ['oil'], first: true })).problem === null && JSON.stringify(s.db.all('practices').find(r => r.owner === 'bob')) === kept, 'a page that didn’t know about an account can’t start it over')
   check(!s.db.all('deskRecord').length, 'the public record hears nothing of it')
 
   // Old prices are never joined.

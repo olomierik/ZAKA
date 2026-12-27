@@ -1,17 +1,14 @@
-// The rows above the agents' pages: where to go, and on the desk what it's doing now.
+// The rows above the agents' other pages: the way back to /agents, and on the old desk what it's doing now.
 import { useEffect, useState } from 'react'
-import { NavLink } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { getDeskHud, subscribeDeskHud } from '../lib/deskHud'
 
-const PAGES = [{ to: '/agents', label: 'The desk' }, { to: '/simulation', label: 'My simulation' }, { to: '/copy', label: 'Copy vaults' }, { to: '/brokers', label: 'MT5 robot' }]
+const PAGES = ['/agents', '/simulation', '/copy', '/brokers']
 const PARTS = [['Markets', '#sheet1'], ['Chart', '#plot1'], ['Floor', '#desk1'], ['Equations', '#eq1'], ['Trades', '#log1'], ['Equity', '#plot4'], ['Weights', '#eq2']]
-export const inAgents = (path: string) => path === '/desk' || path.startsWith('/agents/') || PAGES.some(p => p.to === path)
+export const inAgents = (path: string) => path === '/desk' || path.startsWith('/agents/') || PAGES.includes(path)
 
 export const AgentTabs = () => (
-  <nav className="wallet-tabs" aria-label="Agents">
-    <b>Agents</b>
-    <div>{PAGES.map(p => <NavLink key={p.to} to={p.to} end>{p.label}</NavLink>)}</div>
-  </nav>
+  <nav className="wallet-tabs" aria-label="Agents"><div><Link to="/agents">← Back to the agents</Link></div></nav>
 )
 
 export function DeskBar() {

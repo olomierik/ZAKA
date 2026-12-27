@@ -72,14 +72,31 @@ export const mine = query({
   },
 })
 
-/** The agents' newest practice trades, for anybody to see. */
+/** The agents' newest practice trades, what they hold, and when they last looked, for anybody to see. `made`: percent, costs taken off. */
 export const latest = query({
   args: {},
   handler: async ctx => {
     if (!await isOn(ctx)) return null
-    const [fills, b] = await Promise.all([ctx.db.query('practiceFills').withIndex('by_at').order('desc').take(8), booksOf(ctx)])
-    const holds = [b.quick, b.wide].flatMap(r => (r ? unpack(r.state).book.positions.map(p => p.symbol) : []))
-    return { holds, trades: fills.map(({ fill, symbol, side, at, why }) => ({ id: fill, symbol, side, at, why })) }
+    const [fills, b] = await Promise.all([ctx.db.query('practiceFills').withIndex('by_at').order('desc').take(60), booksOf(ctx)])
+    const bought = (symbol: string, i: number) => fills.slice(i).find(f => f.symbol === symbol && f.side === 'buy')
+    const held = [b.quick, b.wide].flatMap((r, i) => (r ? unpack(r.state).book.positions.map(p => {
+      const from = bought(p.symbol, 0)?.price ?? p.entry, price = b.prices[p.symbol]
+      return { symbol: p.symbol, why: whyBuy(p, !i), made: price > 0 ? (price / from - 1) * 100 : 0 }
+    }) : []))
+    return {
+      at: b.quick?.at ?? 0, held, holds: held.map(h => h.symbol), // `holds` is for pages opened before 27 December 2026.
+      trades: fills.slice(0, 8).map(({ fill, symbol, side, at, why, price }, i) => { const from = side === 'sell' ? bought(symbol, i + 1) : null; return { id: fill, symbol, side, at, why, made: from ? (price / from.price - 1) * 100 : null } }),
+    }
+  },
+})
+
+/** The agents' practice trades since they began, the newest `SENT` at most, for the page about how they've done. */
+export const story = query({
+  args: {},
+  handler: async ctx => {
+    if (!await isOn(ctx)) return null
+    const [fills, b] = await Promise.all([ctx.db.query('practiceFills').withIndex('by_at').order('desc').take(SENT), booksOf(ctx)])
+    return { since: fills[fills.length - 1]?.at ?? 0, prices: b.prices, fills: fills.map(({ _id, _creationTime, fill, ...f }): PracticeFill => ({ id: fill, ...f })) }
   },
 })
 
@@ -87,13 +104,15 @@ const need = async (ctx: QueryCtx) => { const owner = await me(ctx); if (!owner)
 
 /** Starts an account, or starts it over. It joins what the agents hold now, at the price of now. */
 export const begin = mutation({
-  args: { start: v.number(), groups: v.array(group) },
-  handler: async (ctx, { start, groups }): Promise<{ problem: string | null }> => {
+  args: { start: v.number(), groups: v.array(group), /** Only if they have none: never starts one over. */ first: v.optional(v.boolean()) },
+  handler: async (ctx, { start, groups, first }): Promise<{ problem: string | null }> => {
     const owner = await need(ctx), picked = GROUPS.filter(g => groups.includes(g)), now = Date.now()
     if (!await isOn(ctx)) return { problem: 'All-day practice isn’t open right now.' }
     if (!Number.isFinite(start) || start < PRACTICE.min || start > PRACTICE.max) return { problem: `Start with $${PRACTICE.min} to $${PRACTICE.max.toLocaleString('en-US')}.` }
     if (!picked.length) return { problem: 'Pick at least one market.' }
-    const row = await rowOf(ctx, owner), b = await booksOf(ctx)
+    const row = await rowOf(ctx, owner)
+    if (row && first) return { problem: null }
+    const b = await booksOf(ctx)
     const from = (state: string | undefined, fresh: number, quick: boolean): Joined[] => {
       if (!state || now - fresh > FRESH) return []
       const { book } = unpack(state)

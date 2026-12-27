@@ -6,7 +6,14 @@ Convex project and this file keep the old name, so nobody loses a saved watchlis
 SOLSENSE is a live Solana coin screener. The page is in `src/soldex`, the backend is Convex functions in `convex`, and
 sign-in and wallets are Privy. It uses no Railway service and no Supabase project.
 
-**The seven agents (owner, 2026-12-26):** the desk in `src/core` is the product. `/agents` (and `/desk`) opens it, with copy vaults at `/copy` and the MT5 robot at `/brokers`.
+**The seven agents (owner, 2026-12-26):** the desk in `src/core` is the product. **The Agents page is one simple page (owner, 2026-12-27: "make this whole agentic trading page simple and working"):**
+- `/agents` (`pages/AgentsHome.tsx`, `components/AllDay.tsx`): one button starts $1,000 of pretend money in every market; then it shows what it's worth, a line, what's held and why, and finished trades. The amount and markets are behind "Change the amount or markets".
+- It says when the agents really last looked, and says they're late after 40 minutes without a look.
+- `/agents/record` (`pages/Record.tsx`): every practice trade, the slower public record, what it must pass before real money, and the tests on past prices.
+- `/simulation` is only for people who already had a once-a-day account, or whom LIVE is open to. Everybody else is sent to `/agents`.
+- **Hidden, not deleted:** the old desk with its chart, floor and formulas at `/desk`, and copy vaults at `/copy`. Nothing links to them. The MT5 robot is at `/brokers`.
+- Keep it this simple: a new feature goes behind a link, not on the page.
+- Known limit: an account is worked out from the newest 2,000 practice trades (about two months), so before then old trades have to be summed up on the server.
 The Solana agents, make-your-own, copying an agent, the tournament, outside bots and the AI connector have no page any more: those addresses open `/agents`.
 Their backend and records are still in `convex`. `npx convex run agents:power '{"on":false}' --prod` stops the minute's work, and `{"on":true}` starts it again.
 `/agents/crew` (linked from the wallet menu for people with a trading wallet) lists a person's old agents and lets them take their money out.
@@ -579,8 +586,8 @@ somebody else's: when the agent's pretend buy fills, or it decides to sell, the 
 ## The look, the menu and the name (2026-12-26)
 
 The owner wants the night-blue design, the full menu and the name SOLSENSE. Updates 56 to 62 had replaced them with a parchment workbook and the name ArcSense; this puts them back and keeps what those updates added.
-- `/` is the home page, `/agents` the seven-agent desk, `/screener` the Solana screener.
-- The desk also opens at `/desk`, copy vaults at `/copy`, brokers at `/brokers`, all under the Agents tabs (`components/AgentTabs.tsx`). Robinhood Chain and stock coins are at `/screener/robinhood`.
+- `/` is the home page, `/agents` the simple Agents page, `/screener` the Solana screener.
+- The old desk is at `/desk`, copy vaults at `/copy`, brokers at `/brokers`, each with a way back to `/agents` (`components/AgentTabs.tsx`). Robinhood Chain and stock coins are at `/screener/robinhood`.
 - `lib/official.ts` returns the official coin only once it's a Robinhood Chain address, so the retired Solana coin is never shown as ours.
 
 **The home page** says what SOLSENSE is now: the agentic trading platform, not a Solana screener (owner, 2026-12-26). `components/Markets.tsx` shows the latest real prices in each market the agents work in. `components/AtWork.tsx` replays the desk's own engine over a market's last 200 real minutes (`lib/atWork.ts`), with the chart filling in and the coin passing between the five agents. It refuses a market with fewer than 200 real minutes or one that's hardly moving, because `runAgentReplay` would fill the gap with invented prices. Test: `bun scripts/test-at-work.ts`.

@@ -2,12 +2,12 @@
 // day and night (convex/desk.ts). LIVE (components/CoinLive.tsx) shows only to those it's open to; everyone else sees what has
 // to happen first.
 import { useMutation, useQuery } from 'convex/react'
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link, Navigate } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
-import { asOf, DAY, proofGate, runDays, scoreOf, type DayDesk } from '../../core'
+import { asOf, DAY, runDays, scoreOf, type DayDesk } from '../../core'
 import type { MarketKind, Quote } from '../../core/types'
-import { AllDay } from '../components/AllDay'
+import { Checks } from '../components/Checks'
 import { EquityChart, PaperBook } from '../components/PaperBook'
 import { CoinLive } from '../components/CoinLive'
 import { MoneySwitch } from '../components/Live'
@@ -42,36 +42,17 @@ function nextOpen(id: Pick, now: number): string {
   return ''
 }
 
-/** All day, or once a day: two practice accounts, side by side. It opens on the one somebody has, or on all day. */
+/** The once-a-day account, for people who have one, or who came for LIVE. Everybody else starts on /agents. */
 export function Simulation() {
-  useTitle('My simulation | SOLSENSE')
+  useTitle('Your once-a-day account | SOLSENSE')
   const { synced, restoring } = useAccount()
-  const sim = useQuery(api.desk.mine, synced ? {} : 'skip'), busy = useQuery(api.practice.mine, {})
-  const [picked, setPicked] = useState<Pace | null>(() => (new URLSearchParams(window.location.search).has('live') ? 'daily' : null))
-  if (restoring || busy === undefined || synced && sim === undefined) return <main className="sim"><p className="note" role="status">Opening your simulation…</p></main>
-  if (!busy.open && !busy.account) return <Daily />
-  const pace = picked ?? (sim && !busy.account ? 'daily' : 'all')
-  const choose = (
-    <div className="seg pace" role="group" aria-label="How often the agents trade">
-      <button type="button" aria-pressed={pace === 'all'} onClick={() => setPicked('all')}>All day</button>
-      <button type="button" aria-pressed={pace === 'daily'} onClick={() => setPicked('daily')}>Once a day</button>
-    </div>
-  )
-  if (pace === 'daily') return <Daily choose={choose} />
-  return (
-    <main className="sim">
-      <header className="desk-head">
-        <h1>{busy.account ? 'My practice account' : 'Watch the agents trade with pretend money'}</h1>
-        <p>{busy.account ? 'You’re in every trade the agents make in your markets, day and night, even with this page closed.' : 'Pick a pretend amount and your markets. You join the trades the agents hold now, and every one they make after that, at real prices.'}</p>
-        {choose}
-      </header>
-      <AllDay mine={busy} />
-    </main>
-  )
+  const sim = useQuery(api.desk.mine, synced ? {} : 'skip'), coins = useQuery(api.coins.mine, synced ? {} : 'skip')
+  if (restoring || synced && (sim === undefined || coins === undefined)) return <main className="sim"><p className="note" role="status">Opening your account…</p></main>
+  if (!sim && !coins?.open && !coins?.live && !coins?.purse) return <Navigate to="/agents" replace />
+  return <Daily />
 }
-type Pace = 'all' | 'daily'
 
-function Daily({ choose }: { choose?: ReactNode }) {
+function Daily() {
   const { signedIn, synced, restoring } = useAccount()
   const sim = useQuery(api.desk.mine, synced ? {} : 'skip')
   const begin = useMutation(api.desk.begin)
@@ -92,13 +73,13 @@ function Daily({ choose }: { choose?: ReactNode }) {
   useEffect(() => { if (wanted && synced && sim !== undefined) { if (sim) setWanted(false); else void start() } }, [wanted, synced, sim])
 
   if (restoring || (synced && sim === undefined)) return <main className="sim"><p className="note" role="status">Opening your simulation…</p></main>
-  if (sim && !again) return <Running sim={sim} choose={choose} onAgain={() => { setPlan({ start: sim.start, markets: sim.markets }); setAgain(true) }} />
+  if (sim && !again) return <Running sim={sim} onAgain={() => { setPlan({ start: sim.start, markets: sim.markets }); setAgain(true) }} />
   return (
     <main className="sim">
       <header className="desk-head">
         <h1>{again ? 'Start over' : 'See the agents trade before you risk a cent'}</h1>
         <p>{again ? 'This closes your simulation and its record, and opens a new one.' : 'Choose a pretend amount and your markets. The seven agents trade it at real prices, day and night, even with this page closed.'}</p>
-        {choose}
+
       </header>
       <div className="sim-set">
         <SetUp plan={plan} onChange={setPlan} onStart={start} busy={busy || wanted && signedIn} problem={problem} signedIn={signedIn} again={again} onBack={() => setAgain(false)} />
@@ -178,7 +159,7 @@ function LastYear({ plan }: { plan: Plan }) {
 }
 
 type Sim = NonNullable<ReturnType<typeof useQuery<typeof api.desk.mine>>>
-export function Running({ sim, onAgain, choose }: { sim: Sim; onAgain: () => void; choose?: ReactNode }) {
+export function Running({ sim, onAgain }: { sim: Sim; onAgain: () => void }) {
   const rest = useMutation(api.desk.rest), days = useDays(), now = useQuery(api.desk.prices, {})
   const [money, setMoney] = useState<'sim' | 'live'>(() => (new URLSearchParams(window.location.search).has('live') ? 'live' : 'sim'))
   const coins = useQuery(api.coins.mine, {}), live = !!coins && (coins.open || !!coins.live || !!coins.purse?.ready)
@@ -189,9 +170,8 @@ export function Running({ sim, onAgain, choose }: { sim: Sim; onAgain: () => voi
     <main className="sim">
       <header className="desk-head sim-top">
         <div>
-          <h1>{money === 'live' ? 'LIVE' : 'My simulation'}</h1>
+          <h1>{money === 'live' ? 'LIVE' : 'Your once-a-day account'}</h1>
           <p>{money === 'live' ? 'Real money, in your own wallet. Your simulation carries on beside it.' : sim.resting ? 'You’ve paused buying. What it holds is still sold when it’s due.' : 'The seven agents are looking after this. They keep going with the page closed.'}</p>
-          {money === 'sim' && choose}
         </div>
         <MoneySwitch value={money} onChange={setMoney} />
       </header>
@@ -224,21 +204,15 @@ export function Running({ sim, onAgain, choose }: { sim: Sim; onAgain: () => voi
   )
 }
 
-/** The Proof Gate's checks (src/core/proof.ts), in the same order, in plain words. */
-const CHECKS = ['300 finished trades', 'The average trade makes money after costs', 'Wins add up to at least 1.2 times the losses', 'Does better than buying at random', 'Never falls 20% from its best']
 /** LIVE, as it is: shut, and what has to happen first. */
 function NotYet({ onBack }: { onBack: () => void }) {
   const record = useQuery(api.desk.record, {}), now = useQuery(api.desk.prices, {})
-  const checks = useMemo(() => {
-    if (!record) return null
-    const d = asOf(record, now?.prices ?? {})
-    return proofGate(d.book.closed.map(t => t.pnl), d.luck.closed.map(t => t.pnl), d.equity).checks
-  }, [record, now])
+  const desk = useMemo(() => (record ? asOf(record, now?.prices ?? {}) : null), [record, now])
   return (
     <section className="sim-live" aria-labelledby="live-h">
       <h2 id="live-h">LIVE isn’t open yet</h2>
-      <p>These agents didn’t make money in the one past year they hadn’t seen, so nobody’s real money goes behind them until their <Link className="link" to="/agents">public record</Link> passes every check:</p>
-      {checks ? <ul>{checks.map((c, i) => <li key={c.what} className={c.ok ? 'ok' : ''}><b>{c.ok ? 'Passed' : 'Not yet'}</b> <span>{CHECKS[i]}{i === 0 && <small> {c.now} so far</small>}</span></li>)}</ul> : <p className="note" role="status">Reading the record…</p>}
+      <p>These agents didn’t make money in the one past year they hadn’t seen, so nobody’s real money goes behind them until their <Link className="link" to="/agents/record">public record</Link> passes every check:</p>
+      {desk ? <Checks desk={desk} /> : <p className="note" role="status">Reading the record…</p>}
       <p>When it opens, you’ll use your own wallet or your own broker account, and choose the amount yourself.</p>
       <button className="btn" onClick={onBack}>Back to my simulation</button>
     </section>

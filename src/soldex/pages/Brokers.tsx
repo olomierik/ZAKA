@@ -55,7 +55,7 @@ const Shut = () => (
     <header className="desk-head">
       <h1>The agents, in your own MT5</h1>
       <p>Not open yet. We’re building a small robot that you install in MetaTrader 5, so the agents can trade your broker’s demo account first, and a real one only after that.</p>
-      <p className="desk-links"><Link className="btn primary" to="/simulation">Try the simulation now</Link></p>
+      <p className="desk-links"><Link className="btn primary" to="/agents">Watch the agents with pretend money</Link></p>
     </header>
     <ul className="broker-ways">
       <li><h2>Your password stays with you</h2><p>You sign in to MT5 as you always do. The robot can’t see your password, and we never ask for it.</p></li>

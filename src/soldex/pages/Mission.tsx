@@ -182,7 +182,7 @@ export function Mission() {
       <header className="desk-head">
         <h1>Seven agents. One trading desk.</h1>
         <p>They share one book of $10,000 in pretend money. They decide once a day, from finished days of real prices, and trade crypto, forex, gold and stocks at the next opening price. Robinhood Chain coins are watched but not traded yet, because there are no past prices to test on.</p>
-        <p className="desk-links"><Link className="btn primary" to="/simulation">Try it with your own pretend money</Link><Link className="btn" to="/copy">Copy vaults</Link></p>
+        <p className="desk-links"><Link className="btn primary" to="/agents">Follow them with pretend money</Link></p>
       </header>
       <div className="desk">
       <div className="desk-col">
