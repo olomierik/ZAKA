@@ -1,49 +1,41 @@
 import { ArrowRight } from 'lucide-react'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { GATE } from '../../core/proof'
-import { Address, Change, Icon, Pressure } from '../components/Bits'
-import { HeatMap } from '../components/HeatMap'
-import { Markets } from '../components/Markets'
-import { Search } from '../components/Search'
-import { greet } from '../lib/account'
-import { compact, price, usd } from '../lib/format'
-import { useBoard, useTitle } from '../lib/hooks'
-import { BUYBACK_PERCENT, FEE_PERCENT } from '../lib/claim'
-import { FRAMES, NO_FILTERS, screen, type Frame } from '../lib/screen'
+import { digitsOf, PAIRS } from '../../core/terminal'
 import { explorerToken } from '../../core/tokenConfig'
+import { Address } from '../components/Bits'
+import { greet } from '../lib/account'
+import { BUYBACK_PERCENT } from '../lib/claim'
+import { usePoll, useTitle } from '../lib/hooks'
+import { nameOf } from '../lib/marketNames'
 import { useOfficial } from '../lib/official'
 import { X_HANDLE, X_URL } from '../lib/social'
+import { loadBoard } from '../lib/terminal'
+import '../terminal.css'
 
 // The chart is a big download, so it comes after the page is up.
 const AtWork = lazy(() => import('../components/AtWork').then(m => ({ default: m.AtWork })))
+const COUNT = (group: string) => PAIRS.filter(p => p.group === group).length
 
 export function Landing() {
-  useTitle('SOLSENSE: the agentic trading platform')
+  useTitle('SOLSENSE: seven agents trading forex and crypto')
   // Sign-in opens by itself for someone who arrives here.
   useEffect(greet, [])
-  const board = useBoard()
   const official = useOfficial()
-  const [frame, setFrame] = useState<Frame>('h24')
-  const rows = useMemo(() => board?.rows ?? [], [board])
-  const top = useMemo(() => screen(rows, { key: 'heat', dir: 'desc' }, 'h1', NO_FILTERS).slice(0, 6), [rows])
-  const volume = rows.reduce((s, r) => s + r.volume.h24, 0)
-  const trades = rows.reduce((s, r) => s + r.buys.h24 + r.sells.h24, 0)
 
   return (
     <main className="landing">
       <section className="hero">
         <div className="hero-copy">
-          <h1>The agentic trading platform.</h1>
-          <p>Seven agents share one trading desk, across crypto, forex, gold and stocks, and they watch Robinhood Chain. Each has one job, and a trade only happens when they all agree. They use pretend money at real prices until they’ve proven themselves.</p>
+          <h1>The forex terminal with seven agents.</h1>
+          <p>Open any pair and hear what each agent makes of it, from reading the price to buying and selling. They work through forex, gold and crypto by themselves, with pretend money at real prices until they’ve proven themselves.</p>
           <div className="hero-actions">
-            <Link className="btn primary" to="/agents">Watch them trade <ArrowRight size={16} /></Link>
-            <Link className="btn" to="/screener">Browse coins</Link>
-            {official && <a className="btn" href={explorerToken(official)} target="_blank" rel="noopener noreferrer">SENSE, our official coin</a>}
+            <Link className="btn primary" to="/agents">Open the terminal <ArrowRight size={16} /></Link>
+            <Link className="btn" to="/agents/record">How they’ve done</Link>
           </div>
-          {official && <div className="hero-ca"><span>Official SENSE address</span><Address value={official} full /></div>}
         </div>
-        <div className="hero-map"><Markets solana={board ? top : undefined} /></div>
+        <div className="hero-map"><Pairs /></div>
       </section>
 
       <Suspense fallback={<section className="at-work at-work-wait" aria-label="Loading the agents" />}><AtWork /></Suspense>
@@ -55,9 +47,9 @@ export function Landing() {
           <Link className="btn primary" to="/agents">Start with pretend money <ArrowRight size={16} /></Link>
         </div>
         <dl>
-          <div><dt><Link to="/agents">Follow their trades</Link></dt><dd>Your pretend amount, in every trade they make, day and night</dd></div>
-          <div><dt><Link to="/agents/record">See how they’ve done</Link></dt><dd>Every trade, wins and losses, and how they did on past prices</dd></div>
-          <div><dt><Link to="/screener/robinhood">See the coins</Link></dt><dd>Robinhood Chain and stock coins the agents look at</dd></div>
+          <div><dt>{COUNT('forex')}</dt><dd>currency pairs, from EUR/USD to USD/ZAR, judged once a day</dd></div>
+          <div><dt>{COUNT('metal')}</dt><dd>metals, gold and silver, once a day</dd></div>
+          <div><dt>{COUNT('crypto')}</dt><dd>crypto pairs you’ll find at forex brokers. Bitcoin and Ether are judged every 15 minutes</dd></div>
         </dl>
       </section>
 
@@ -72,89 +64,6 @@ export function Landing() {
           <div><dt>{GATE.factor}×</dt><dd>as much won as lost, after costs</dd></div>
           <div><dt>{GATE.drop}%</dt><dd>the deepest fall allowed</dd></div>
           <div><dt>Luck</dt><dd>must do worse than the desk</dd></div>
-        </dl>
-      </section>
-
-      <section className="solana-now">
-        <div className="solana-head">
-          <div><h2>Solana, right now</h2><p>The busiest coins from every major launchpad. Size is volume, colour is price.</p></div>
-          <Search hero />
-        </div>
-        <div className="hero-map">
-          <div className="map-head">
-            <Link className="link" to="/screener">Open the screener</Link>
-            <div className="seg" role="group" aria-label="Heat map period">
-              {FRAMES.map(f => <button key={f.id} aria-pressed={f.id === frame} onClick={() => setFrame(f.id)}>{f.label}</button>)}
-            </div>
-          </div>
-          {rows.length ? <HeatMap rows={rows} frame={frame} /> : <div className="heat heat-wait" role="status">Reading the market…</div>}
-        </div>
-      </section>
-
-      {rows.length > 0 && (
-        <dl className="tally">
-          <div><dt>Coins on the board</dt><dd>{rows.length}</dd></div>
-          <div><dt>Their volume, 24h</dt><dd>{usd(volume)}</dd></div>
-          <div><dt>Their trades, 24h</dt><dd>{compact(trades)}</dd></div>
-        </dl>
-      )}
-
-      <section className="finder-call">
-        <div>
-          <h2>Check a coin before you buy it</h2>
-          <p>Paste a coin from Solana, Ethereum, Base, BNB Chain, Arbitrum or Robinhood Chain. We try real holders’ sales on a copy of the chain, see who can change the rules, and go back to the launch to see who grabbed it first. It’s free, and every rule we use is <Link className="link" to="/check/standard">published</Link>.</p>
-        </div>
-        <Link className="btn primary" to="/check">Check a coin <ArrowRight size={16} /></Link>
-      </section>
-
-      <section className="finder-call">
-        <div>
-          <h2>There may be SOL stuck in your wallet</h2>
-          <p>Every coin you’ve bought left a small deposit behind, and Solana now asks for less than it used to. SOL Finder shows what you can claim back, on any wallet, without connecting it.</p>
-          <p>Checking is free. If you claim, the fee is {FEE_PERCENT}%. <Link className="link" to="/claim#share">Share your link</Link> and half of that fee is yours on every claim it brings. {BUYBACK_PERCENT}% of what SOLSENSE keeps goes to buying SENSE and burning it, once the coin launches.</p>
-        </div>
-        <Link className="btn primary" to="/claim">Check a wallet <ArrowRight size={16} /></Link>
-      </section>
-
-      <section className="finder-call">
-        <div>
-          <h2>SENSE Wallet, with a quantum-safe key</h2>
-          <p>Hold, receive, send and swap Solana coins, and bridge USDC to Base, Ethereum or Arbitrum. Then make a key built to resist quantum computers and link it to your wallet on Solana, in the format Solana’s developers have published. It doesn’t protect coins until Solana supports such keys, which its developers aim for by 31 March 2027.</p>
-        </div>
-        <Link className="btn primary" to="/quantum">Make a quantum-safe key <ArrowRight size={16} /></Link>
-      </section>
-
-      <section className="split">
-        <div>
-          <h2>Ranked by trading, not by who paid</h2>
-          <p>Trending counts the last hour’s trades and volume, gives extra weight to the last five minutes, and adds a little for price. Coins that paid for promotion are labelled “Boosted” and get no lift.</p>
-          <Link className="link" to="/screener">See the full list</Link>
-        </div>
-        <ol className="mini">
-          {top.map(r => (
-            <li key={r.mint}>
-              <Link to={`/token/${r.mint}`}>
-                <Icon src={r.icon} symbol={r.symbol} />
-                <span className="coin-names"><span><b>{r.symbol}</b></span><small>{r.name}</small></span>
-                <span className="mini-trades"><small>{compact(r.buys.h1 + r.sells.h1)} trades, 1h</small><Pressure buys={r.buys.h1} sells={r.sells.h1} /></span>
-                <span className="mini-num"><b>{price(r.price)}</b><Change n={r.change.h1} /></span>
-              </Link>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="split keys">
-        <div>
-          <h2>From launch to open market</h2>
-          <p>Follow coins from Pump.fun, Meteora, LaunchLab, LetsBonk, Bags and more, from their first minute to the day they graduate.</p>
-          <Link className="link" to="/launchpads">See the launchpads</Link>
-        </div>
-        <dl>
-          <div><dt>New</dt><dd>Launched minutes ago, newest first</dd></div>
-          <div><dt>About to graduate</dt><dd>More than halfway to a full pool, read from Solana</dd></div>
-          <div><dt>Graduated</dt><dd>Trading in an open pool for less than 3 days</dd></div>
-          <div><dt>Your keys</dt><dd>Your wallet signs every trade. SOLSENSE never holds your coins</dd></div>
         </dl>
       </section>
 
@@ -174,5 +83,24 @@ export function Landing() {
         {official && <div className="official-actions"><Address value={official} full /><a className="btn primary" href={explorerToken(official)} target="_blank" rel="noopener noreferrer">View the token <ArrowRight size={16} /></a></div>}
       </section>
     </main>
+  )
+}
+
+const SHOWN = ['EUR/USD', 'GBP/USD', 'USD/JPY', 'AUD/USD', 'GBP/JPY', 'XAU/USD', 'BTC/USD', 'ETH/USD']
+function Pairs() {
+  const { data, error } = usePoll('terminal', loadBoard, 30_000)
+  return (
+    <ul className="home-pairs" aria-label="Pairs on the terminal">
+      {SHOWN.map(s => {
+        const q = data?.[s], digits = q ? digitsOf(s, q[0]) : 0
+        return (
+          <li key={s}><Link to={`/agents?pair=${s}`}>
+            <b>{s}{nameOf(s) !== s && <small>{nameOf(s)}</small>}</b>
+            <span>{q ? q[0].toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : error ? 'No price' : '…'}</span>
+            <span className={q ? (q[1] < 0 ? 'down' : q[1] > 0 ? 'up' : '') : ''}>{q && `${q[1] > 0 ? '+' : ''}${q[1].toFixed(2)}%`}</span>
+          </Link></li>
+        )
+      })}
+    </ul>
   )
 }

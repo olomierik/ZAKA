@@ -49,6 +49,7 @@ export function Record() {
         ) : <p className="note" role="status">Reading the record…</p>}
         <h3>On past prices</h3>
         <ul className="easy-list">{TESTED.map(t => <li key={t.when}><div><b>{t.when}</b><span>{t.note}. Buying at random: ${t.luck.toLocaleString('en-US')}</span></div><div><b className={tone(t.end - START)}>${t.end.toLocaleString('en-US')}</b><span>from $10,000</span></div></li>)}</ul>
+        <p className="fine">By market, $10,000 from 2022 to 2026 became $9,831 on the 16 currency pairs alone, $12,353 on gold and silver, and $13,985 on Bitcoin and Ether.</p>
         <p className="fine">2026 is the fair test, and they lost a little in it. Costs and overnight fees are counted. Past results don’t promise future ones.</p>
       </section>
     </main>

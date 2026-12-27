@@ -166,6 +166,18 @@ check(room.sims().filter(s => s.resting).length === 1 && room.sims().find(s => s
   check(peeked === 0 && traded > 2, 'one that begins just after a market opened waits for the next opening', [peeked, traded])
 }
 
+// ── The currencies and gold go to the all-day practice accounts too ──
+{
+  const r = new Room(); await r.tick(400)
+  check(!r.db.all('practiceFills').length, 'what the record began with isn’t sent as new trades')
+  while (r.now < SINCE + 330 * DAY) { r.now += 6 * hour; await r.tick() }
+  const d = unpack(r.db.all('deskRecord')[0].state), pairs = ['EUR/USD', 'GBP/USD', 'USD/JPY', 'XAU/USD'], sent = r.db.all('practiceFills'), had = d.fills.filter(f => pairs.includes(f.symbol))
+  check(sent.length > 3 && sent.length === had.length && sent.every((s, i) => s.fill === 'daily ' + had[i].id && s.side === had[i].side && s.price > 0 && (s.side === 'sell' || s.share > 0 && s.share <= 0.25)), 'every one of them, once, and nothing else', [sent.length, had.length])
+  check(sent.every(s => s.group === (s.symbol === 'XAU/USD' ? 'silver' : 'currency') && s.at >= SINCE && !/Bitcoin|coin/.test(s.why)), 'in the right group, with the time it was dealt with')
+  const now = r.db.all('deskNow')[0], held = d.book.positions.filter(p => pairs.includes(p.symbol))
+  check(now.holding.length === held.length && now.holding.every((h: Row, i: number) => h.symbol === held[i].symbol && h.entry === held[i].entry && h.share > 0 && h.share < 0.3), 'what it holds of them is kept beside the prices', now.holding)
+}
+
 // ── Prices that change their mind ──
 const days = ALL[0].bars.slice(0, 5)
 check(JSON.stringify(addDays(days, days)) === JSON.stringify(days), 'the same days again change nothing')

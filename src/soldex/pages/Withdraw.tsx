@@ -3,7 +3,7 @@
 import { useAction } from 'convex/react'
 import { ExternalLink } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import { SOL_MINT } from '../../../convex/lib/market'
 import { openAccount, refused, signIn, signOut, useAccount, type Held } from '../lib/account'
@@ -138,7 +138,7 @@ function Form({ wallet }: { wallet: Held }) {
           {done && <p className={done.ok ? 'success' : 'problem'}>{done.text} {done.ok && <a className="link" href={`https://solscan.io/tx/${done.signature}`} target="_blank" rel="noopener noreferrer">See it on Solscan <ExternalLink size={12} /></a>}</p>}
         </div>
       </section>
-      <p className="note">From {wallet.name}, {short(wallet.address)}. <Link className="link" to="/portfolio">See what it holds</Link></p>
+      <p className="note">From {wallet.name}, {short(wallet.address)}.</p>
     </main>
   )
 }

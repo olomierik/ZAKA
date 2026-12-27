@@ -5,7 +5,7 @@ import type { Bar, CoordinationEvent } from '../src/core/types'
 
 let bad = 0
 const check = (ok: boolean, what: string) => { console.log(ok ? '  ok ' : 'FAIL ', what); if (!ok) bad++ }
-const btc = SHOWS[0], T = 1_798_000_000_000
+const btc = SHOWS.find(s => s.symbol === 'BTC/USD')!, T = 1_798_000_000_000
 const bars = (n: number, move = 1): Bar[] => Array.from({ length: n }, (_, i) => {
   const c = 50_000 + move * (Math.sin(i / 9) * 300 + i * 4 + Math.sin(i * 1.7) * 25), o = 50_000 + move * (Math.sin((i - 1) / 9) * 300 + (i - 1) * 4 + Math.sin((i - 1) * 1.7) * 25)
   return { t: T + i * 86_400_000, o, h: Math.max(o, c) + move * 5, l: Math.min(o, c) - move * 5, c, v: 10 }

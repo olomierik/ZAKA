@@ -2,7 +2,6 @@
 import { useAction, useQuery } from 'convex/react'
 import { ExternalLink } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
 import { amountProblem, bridge, BridgeError, costOf, delivery, getQuote, keepLast, KEEP, NETWORKS, readAddress, readLast, RECORD, STOP, symbolOut, trial, USDC, viaCircle, WARN, type Ask, type Delivery, type Last, type Quote, type Step } from '../lib/bridge'
 import { openAccount, refused, signIn, signOut, useAccount, type Held } from '../lib/account'
@@ -124,7 +123,7 @@ function Form({ wallet, all }: { wallet: Held; all: boolean }) {
         )}
         {problem && <p className="problem" role="alert">{problem}</p>}
       </section>
-      <p className="note">{!all && <>Only have SOL? <Link className="link" to="/wallet/swap">Swap some to USDC</Link> first. </>}Only out of Solana for now. SOLSENSE adds no fee.</p>
+      <p className="note">Only out of Solana for now. SOLSENSE adds no fee.</p>
     </main>
   )
 }

@@ -18,7 +18,7 @@ export function Privacy() {
     <main className="legal">
       <h1>Privacy policy</h1>
       <p className="legal-date">Last updated {UPDATED}</p>
-      <p>SOLSENSE shows live prices for coins on Solana and lets you trade them from your own wallet. You can look around without an account; trading needs you to sign in. This page says what we collect, why, and who else is involved.</p>
+      <p>SOLSENSE is a trading terminal for forex, gold and crypto pairs, where seven agents trade pretend money. You can look around without an account; following the agents needs you to sign in. This page says what we collect, why, and who else is involved.</p>
 
       <h2>In short</h2>
       <ul>
@@ -29,7 +29,7 @@ export function Privacy() {
 
       <h2>If you sign in</h2>
       <p>Sign-in and wallets are run for us by <Out to="https://www.privy.io/privacy-policy">Privy</Out>. It keeps your email address if you give one, the public address of each wallet you connect, your sign-in history, and details of the device and connection you signed in from.</p>
-      <p>If you sign in by email and don’t have a wallet, Privy makes one for you and protects its key. We never receive that key. You can export it under Wallet, Backup; anyone who has it can take your coins.</p>
+      <p>If you sign in by email and don’t have a wallet, Privy makes one for you and protects its key. We never receive that key. You can export it from your account window, under “Back up or export key”; anyone who has it can take your coins.</p>
       <p>We use these details only to create your account, sign you in, let you trade and keep your account secure. We don’t use them for advertising, sell them, or pass them to anyone except the services that run SOLSENSE.</p>
       <p>The coins you star are saved to your account in our database, which is hosted by <Out to="https://www.convex.dev/legal/privacy">Convex</Out>.</p>
 
@@ -100,7 +100,7 @@ export function Terms() {
       <p>By using SOLSENSE you agree to these terms. If you don’t agree, please don’t use it.</p>
 
       <h2>What SOLSENSE is</h2>
-      <p>SOLSENSE is a website that shows market data for coins on Solana and helps you trade them from your own wallet. It isn’t a bank, broker, exchange or investment adviser. We don’t hold your money or coins, and we only buy or sell for you if you set up the robot or LIVE trading below.</p>
+      <p>SOLSENSE is a website that shows prices for forex, gold and crypto pairs, and what seven agents make of them. It isn’t a bank, broker, exchange or investment adviser. We don’t hold your money or coins, and we only buy or sell for you if you set up the robot or LIVE trading below.</p>
 
       <h2>Who can use it</h2>
       <p>You must be 18 or over, and allowed to use services like this where you live. You may not use SOLSENSE if you are subject to sanctions, or where trading these coins is against the law. Checking that is up to you.</p>
@@ -148,7 +148,7 @@ export function Terms() {
       <p>Linking a quantum-safe key records it on Solana. It doesn’t protect your coins today, Solana may never accept it or may change its format, and nobody independent has audited it. We don’t promise that anything is safe from quantum computers. Keep your backup: we can’t recover it.</p>
 
       <h2>Market data</h2>
-      <p>Data comes from DexScreener, GeckoTerminal, Jupiter and Solana. It may be delayed, wrong or unavailable. Some coins carry a “boosted” mark because someone paid DexScreener to promote them. That doesn’t affect their place in our lists.</p>
+      <p>Prices on the terminal come from Yahoo and Coinbase. Coin data comes from DexScreener, GeckoTerminal, Jupiter and Solana. Any of it may be delayed, wrong or unavailable, and your broker’s prices will differ. Signals on the chart are what our rules say about past prices. They aren’t advice, or a promise of what comes next.</p>
 
       <h2>Fair use</h2>
       <p>Don’t break the law with SOLSENSE, try to get into accounts or systems that aren’t yours, overload the site, or copy its data in bulk with automated tools. We may block access or close accounts that do.</p>

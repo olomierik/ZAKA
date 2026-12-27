@@ -189,7 +189,7 @@ function Report({ f, at, now, reading, late, again }: { f: Facts; at: number; no
           <div><dt>Age</dt><dd>{f.createdAt ? age(f.createdAt, now) : 'Not known'}</dd></div>
         </dl>
         <div className="report-links">
-          {f.chain === 'solana' && f.pair && <Link className="btn small" to={`/token/${f.address}`}>See its chart <ArrowRight size={14} /></Link>}
+          {f.chain === 'solana' && f.pair && <a className="btn small" href={`https://dexscreener.com/solana/${f.address}`} target="_blank" rel="noopener noreferrer">See its chart <ExternalLink size={14} /></a>}
           <a className="link" href={to + f.address} target="_blank" rel="noreferrer">{explorer} <ExternalLink size={13} /></a>
         </div>
         {f.links.length > 0 && <p className="fine">Links its creator gave, which we haven’t checked: {f.links.map((l, i) => <span key={l.url + i}>{i ? ', ' : ''}<a className="link" href={l.url} target="_blank" rel="noreferrer nofollow">{l.label}</a></span>)}</p>}

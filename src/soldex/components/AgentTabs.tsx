@@ -8,7 +8,7 @@ const PARTS = [['Markets', '#sheet1'], ['Chart', '#plot1'], ['Floor', '#desk1'],
 export const inAgents = (path: string) => path === '/desk' || path.startsWith('/agents/') || PAGES.includes(path)
 
 export const AgentTabs = () => (
-  <nav className="wallet-tabs" aria-label="Agents"><div><Link to="/agents">← Back to the agents</Link></div></nav>
+  <nav className="wallet-tabs" aria-label="Agents"><div><Link to="/agents">← Back to the terminal</Link></div></nav>
 )
 
 export function DeskBar() {

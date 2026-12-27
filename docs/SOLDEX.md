@@ -3,7 +3,7 @@
 **Renamed on 2026-12-24:** SOLDEX became SOLSENSE, and its coin will be SENSE. Folders, commands, browser storage keys, the
 Convex project and this file keep the old name, so nobody loses a saved watchlist. The logo files are in `brand/`.
 
-SOLSENSE is a live Solana coin screener. The page is in `src/soldex`, the backend is Convex functions in `convex`, and
+SOLSENSE is a forex terminal where seven agents trade pretend money (since 2026-12-27; before that, a Solana coin screener). The page is in `src/soldex`, the backend is Convex functions in `convex`, and
 sign-in and wallets are Privy. It uses no Railway service and no Supabase project.
 
 **Staying inside Convex's free plan (2026-12-27):** it was over on one thing only, database reading and writing (1.03 of 1 GB, 24 to 27 December). It counts every byte of every document read or written, across the live site and the test copy together, and starts again each month.
@@ -13,8 +13,18 @@ sign-in and wallets are Privy. It uses no Railway service and no Supabase projec
 - **To see what uses it:** `npx convex logs --prod --jsonl --success --history 5000` has `usageStats` for every run. Convex's own page is Team settings, Usage, Database I/O, Group by: Function.
 - **Watch next:** each call from an MT5 robot costs about 9 KB, so one robot left on all month is about 275 MB. Make that smaller before opening the robot to everybody.
 
+**The forex terminal (owner, 2026-12-27: "concentrate on forex pairs only… I want the Agents to be seen on the terminal"; and "see how the indicators works and signals to buy and sell"):**
+- **The page:** `/agents` (`pages/Terminal.tsx`, `terminal.css`; a pair is `?pair=EUR/USD`). Pairs on the left, the chart in the middle, the seven agents on the right, each saying what it makes of the pair on screen. Then what makes them buy, and under it the person's own pretend money (`AllDay.tsx`).
+- **Pairs (`src/core/terminal.ts` `PAIRS`):** 16 currency pairs, gold and silver, and 12 crypto pairs that forex brokers offer. They're the ones the agents already traded, with the same rules. No stocks, indexes or oil on the page; the agents still trade those in the public record and the older practice accounts.
+- **What the agents say (`brief`):** worked out in the browser from the desk's own rules, as if the candle still going ended now. It never decides a trade.
+- **Signals (`signalsOf`, `gaugesOf`):** green and red arrows are where the rules would have bought and sold. `scripts/test-soldex-terminal.ts` checks they match the agents' engine day for day. White "Bought" and "Sold" are trades the agents really made.
+- **Prices:** `/desk/fx` (`netlify/soldex-edge/desk-fx.ts`), which asks Yahoo: `?board=1` for every pair at once, `?pair=…&days=1` or `&frame=15m|1h` for candles. Netlify keeps each answer 15 to 60 seconds, and Convex isn't used for them. The dev server runs the same file.
+- **The main pairs in practice accounts:** EUR/USD, GBP/USD, USD/JPY and gold trade in the daily record (`desk.ts`), and those trades are now kept in `practiceFills` too. What the record holds of them is in `deskNow.holding`.
+- **Tested on forex and crypto alone** (present rules, broker costs, $10,000 from 2022 to 2026): 3 main currency pairs $9,976; all 16 $9,831; gold and silver $12,353; Bitcoin and Ether $13,985; everything on the terminal $13,558, with a worst fall of 22%. In 2026 alone, everything on the terminal: $8,895. So there's no proven profit, and on currencies nothing at all.
+- **Taken off:** both screeners, launchpads, coin pages, the watchlist, and the wallet's Coins, Receive and Swap pages. Old links open the terminal (`GONE` in `main.tsx`), and the files are still there. Send, Bridge out and Back up stay, reached from the account window, so nobody loses the way to their own money.
+
 **The seven agents (owner, 2026-12-26):** the desk in `src/core` is the product. **The Agents page is one simple page (owner, 2026-12-27: "make this whole agentic trading page simple and working"):**
-- `/agents` (`pages/AgentsHome.tsx`, `components/AllDay.tsx`): one button starts $1,000 of pretend money in every market; then it shows what it's worth, a line, what's held and why, and finished trades. The amount and markets are behind "Change the amount or markets".
+- Under the terminal (`components/AllDay.tsx`): one button starts $1,000 of pretend money in every pair; then it shows what it's worth, a line, what's held and why, and finished trades. The amount and markets are behind "Change the amount or markets".
 - It says when the agents really last looked, and says they're late after 40 minutes without a look.
 - `/agents/record` (`pages/Record.tsx`): every practice trade, the slower public record, what it must pass before real money, and the tests on past prices.
 - `/simulation` is only for people who already had a once-a-day account, or whom LIVE is open to. Everybody else is sent to `/agents`.

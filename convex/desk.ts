@@ -5,9 +5,11 @@
 import { v } from 'convex/values'
 import { advance, daysOf, addDays, openDays, pack, SINCE, TRADED, unpack, type History } from '../src/core/daily'
 import { coinbaseBars, yahooBars } from '../src/core/feeds'
+import { practiceGroupOf } from '../src/core/terminal'
 import type { Bar, MarketKind } from '../src/core/types'
 import { internal } from './_generated/api'
 import { internalAction, internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
+import { keep } from './practice'
 
 const DAY = 86_400_000
 /** Days kept for each market. The longest rule needs 200, and every number is worked out from at most 400. */
@@ -87,7 +89,7 @@ export const take = internalMutation({
       else await ctx.db.insert('deskBars', doc)
     }
     const row = {
-      prices: { ...now?.prices, ...Object.fromEntries(feeds.map(f => [f.symbol, f.price])) }, traded: { ...now?.traded, ...Object.fromEntries(feeds.map(f => [f.symbol, f.at])) }, last, at: Date.now(),
+      prices: { ...now?.prices, ...Object.fromEntries(feeds.map(f => [f.symbol, f.price])) }, traded: { ...now?.traded, ...Object.fromEntries(feeds.map(f => [f.symbol, f.at])) }, last, at: Date.now(), ...(now?.holding ? { holding: now.holding } : {}),
     }
     if (now) await ctx.db.replace(now._id, row)
     else await ctx.db.insert('deskNow', row)
@@ -101,6 +103,11 @@ export const take = internalMutation({
     if (record && dealt) await ctx.db.patch(record._id, { state: pack(desk), at: Date.now() })
     if (!record) await ctx.db.insert('deskRecord', { state: pack(desk), at: Date.now() })
     await ctx.scheduler.runAfter(0, internal.desk.people, { cursor: null })
+    // Its currencies and gold go to the all-day practice accounts too. What it holds of them is kept beside the prices, so those pages needn't read the whole record.
+    const pairs = (x: { market: MarketKind; symbol: string }) => x.market === 'forex' && !!practiceGroupOf(x.symbol)
+    if (record) await keep(ctx, desk, fresh.filter(pairs), worth, () => Date.now())
+    const beside = await ctx.db.query('deskNow').first()
+    if (beside) await ctx.db.patch(beside._id, { holding: desk.book.positions.filter(pairs).map(p => ({ symbol: p.symbol, strategy: p.strategy, entry: p.entry, share: p.cost / desk.book.equity })) })
     // The same trades, as shares of an account, for the robots in people's own MT5.
     const passed = fresh.map(f => ({ id: f.id, symbol: f.symbol, market: f.market as (typeof MARKETS)[number], side: f.side, at: f.at, share: f.side === 'buy' ? f.notional / worth : 0 }))
     if (passed.length) await ctx.scheduler.runAfter(0, internal.robot.follow, { trades: passed })

@@ -1,11 +1,13 @@
-// All-day practice accounts: pretend money in the app, following the agents' practice trades (fast.ts and wide.ts). An
+// All-day practice accounts: pretend money in the app, following the agents' practice trades (fast.ts and wide.ts), and the
+// public record's trades in the main currency pairs and gold (desk.ts), so an account has every pair on the terminal. An
 // account here is only how it began; src/core/follow.ts works out the rest from the trades kept in `practiceFills`.
 //
 // Shut until it's opened: npx convex run practice:open '{"to":"on"}'. While it's on, the two practice books are kept
 // running, so somebody who starts joins what the agents hold at that moment.
 import { v } from 'convex/values'
-import { unpack, type DayDesk } from '../src/core/daily'
+import { unpack, usualNights, type DayDesk } from '../src/core/daily'
 import type { Joined, PracticeFill, PracticeGroup } from '../src/core/follow'
+import { practiceGroupOf } from '../src/core/terminal'
 import type { DeskFill } from '../src/core/types'
 import { groupOf, wideNights } from '../src/core/wide'
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
@@ -36,9 +38,9 @@ export const open = internalMutation({
   },
 })
 
-const kindOf = (symbol: string): PracticeGroup => groupOf(symbol) ?? 'coin'
+const kindOf = (symbol: string): PracticeGroup => practiceGroupOf(symbol) ?? 'coin'
 /** Bitcoin and Ether trade by the quarter hour and cost nothing to hold in a wallet. The rest pays what a broker charges. */
-const nightOf = (symbol: string) => (groupOf(symbol) ? wideNights(symbol, 'major', 0) : 0)
+const nightOf = (symbol: string) => (groupOf(symbol) ? wideNights(symbol, 'major', 0) : practiceGroupOf(symbol) ? usualNights(symbol, 'forex', 0) : 0)
 const whyBuy = (f: Pick<DeskFill, 'strategy' | 'market'>, quick: boolean) => f.strategy === 'breakout'
   ? quick ? 'It’s been climbing for hours' : 'It’s been climbing for a month'
   : f.market === 'stock' ? 'A short dip while it’s going up' : 'A sharp drop while it’s going up'
@@ -49,13 +51,13 @@ export async function keep(ctx: MutationCtx, desk: DayDesk, fresh: DeskFill[], w
   for (const f of fresh) {
     const buy = f.side === 'buy', price = quick ? quick(f) * (1 + (buy ? QUICK_COST : -QUICK_COST)) : buy ? f.notional / f.qty : f.price - f.fee / f.qty
     const why = buy ? whyBuy(f, !!quick) : SOLD[desk.book.closed.find(c => c.symbol === f.symbol && c.at === f.at)?.reason ?? ''] ?? 'The agents sold'
-    await ctx.db.insert('practiceFills', { fill: `${quick ? 'fast' : 'wide'} ${f.id}`, symbol: f.symbol, group: kindOf(f.symbol), side: f.side, price, share: buy ? f.notional / worth : 0, night: nightOf(f.symbol), at: time(f), why })
+    await ctx.db.insert('practiceFills', { fill: `${quick ? 'fast' : groupOf(f.symbol) ? 'wide' : 'daily'} ${f.id}`, symbol: f.symbol, group: kindOf(f.symbol), side: f.side, price, share: buy ? f.notional / worth : 0, night: nightOf(f.symbol), at: time(f), why })
   }
 }
 
 const booksOf = async (ctx: QueryCtx) => {
   const [quick, wide, now] = await Promise.all([ctx.db.query('fastDesk').first(), ctx.db.query('wideDesk').first(), ctx.db.query('deskNow').first()])
-  return { quick, wide, prices: { ...now?.prices, ...wide?.prices } as Record<string, number>, freshest: { quick: Math.min(quick?.at ?? 0, now?.at ?? 0), wide: wide?.at ?? 0 } }
+  return { quick, wide, daily: now?.holding ?? [], prices: { ...now?.prices, ...wide?.prices } as Record<string, number>, freshest: { quick: Math.min(quick?.at ?? 0, now?.at ?? 0), wide: wide?.at ?? 0, daily: now?.at ?? 0 } }
 }
 const me = async (ctx: QueryCtx) => (await ctx.auth.getUserIdentity())?.tokenIdentifier ?? null
 const rowOf = (ctx: QueryCtx, owner: string) => ctx.db.query('practices').withIndex('by_owner', q => q.eq('owner', owner)).unique()
@@ -79,13 +81,14 @@ export const latest = query({
     if (!await isOn(ctx)) return null
     const [fills, b] = await Promise.all([ctx.db.query('practiceFills').withIndex('by_at').order('desc').take(60), booksOf(ctx)])
     const bought = (symbol: string, i: number) => fills.slice(i).find(f => f.symbol === symbol && f.side === 'buy')
-    const held = [b.quick, b.wide].flatMap((r, i) => (r ? unpack(r.state).book.positions.map(p => {
+    const shown = (p: { symbol: string; entry: number } & Parameters<typeof whyBuy>[0], quick: boolean) => {
       const from = bought(p.symbol, 0)?.price ?? p.entry, price = b.prices[p.symbol]
-      return { symbol: p.symbol, why: whyBuy(p, !i), made: price > 0 ? (price / from - 1) * 100 : 0 }
-    }) : []))
+      return { symbol: p.symbol, why: whyBuy(p, quick), strategy: p.strategy, from, made: price > 0 ? (price / from - 1) * 100 : 0 }
+    }
+    const held = [...[b.quick, b.wide].flatMap((r, i) => (r ? unpack(r.state).book.positions.map(p => shown(p, !i)) : [])), ...b.daily.map(p => shown({ ...p, market: 'forex' }, false))]
     return {
       at: b.quick?.at ?? 0, held, holds: held.map(h => h.symbol), // `holds` is for pages opened before 27 December 2026.
-      trades: fills.slice(0, 8).map(({ fill, symbol, side, at, why, price }, i) => { const from = side === 'sell' ? bought(symbol, i + 1) : null; return { id: fill, symbol, side, at, why, made: from ? (price / from.price - 1) * 100 : null } }),
+      trades: fills.map(({ fill, symbol, side, at, why, price }, i) => { const from = side === 'sell' ? bought(symbol, i + 1) : null; return { id: fill, symbol, side, at, why, price, made: from ? (price / from.price - 1) * 100 : null } }),
     }
   },
 })
@@ -118,7 +121,8 @@ export const begin = mutation({
       const { book } = unpack(state)
       return book.positions.flatMap(p => { const price = b.prices[p.symbol]; return price > 0 ? [{ symbol: p.symbol, group: kindOf(p.symbol), price: price * (1 + (quick ? QUICK_COST : JOINING)), share: Math.min(0.25, p.cost / book.equity), night: nightOf(p.symbol), why: whyBuy(p, quick) }] : [] })
     }
-    const joined = [...from(b.quick?.state, b.freshest.quick, true), ...from(b.wide?.state, b.freshest.wide, false)].filter(j => picked.includes(j.group))
+    const daily = now - b.freshest.daily > FRESH ? [] : b.daily.flatMap((p): Joined[] => { const price = b.prices[p.symbol]; return price > 0 ? [{ symbol: p.symbol, group: kindOf(p.symbol), price: price * (1 + JOINING), share: Math.min(0.25, p.share), night: nightOf(p.symbol), why: whyBuy({ ...p, market: 'forex' }, false) }] : [] })
+    const joined = [...from(b.quick?.state, b.freshest.quick, true), ...from(b.wide?.state, b.freshest.wide, false), ...daily].filter(j => picked.includes(j.group))
     const doc = { owner, start: Math.round(start * 100) / 100, groups: picked, joined, began: now, restarts: row ? row.restarts + 1 : 0 }
     if (row) await ctx.db.replace(row._id, doc)
     else await ctx.db.insert('practices', doc)

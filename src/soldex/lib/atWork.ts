@@ -2,11 +2,11 @@
 import { openDesk, runDays, scoreOf, WARMUP } from '../../core'
 import type { Bar, CoordinationEvent, DeskFill, MarketKind, Quote } from '../../core/types'
 import { loadForex, loadMajors, loadStocks } from './deskFeeds'
-import { price } from './format'
+import { digitsOf } from '../../core/terminal'
 
 export const SHOWS = [
-  { symbol: 'BTC/USD', name: 'Bitcoin', short: 'BTC', market: 'major' }, { symbol: 'ETH/USD', name: 'Ethereum', short: 'ETH', market: 'major' },
-  { symbol: 'XAU/USD', name: 'Gold', short: 'GOLD', market: 'forex' }, { symbol: 'NVDA', name: 'NVIDIA', short: 'NVDA', market: 'stock' },
+  { symbol: 'XAU/USD', name: 'Gold', short: 'GOLD', market: 'forex' }, { symbol: 'EUR/USD', name: 'EUR/USD', short: 'EUR', market: 'forex' }, { symbol: 'GBP/USD', name: 'GBP/USD', short: 'GBP', market: 'forex' },
+  { symbol: 'BTC/USD', name: 'Bitcoin', short: 'BTC', market: 'major' }, { symbol: 'ETH/USD', name: 'Ether', short: 'ETH', market: 'major' },
 ] as const satisfies readonly { symbol: string; name: string; short: string; market: MarketKind }[]
 export type Show = (typeof SHOWS)[number]
 
@@ -17,7 +17,7 @@ export type Tape = { show: Show; bars: Bar[]; frames: (Frame | null)[]; summary:
 
 export const START_CASH = openDesk().startCash
 export const cash = (n: number) => `${n < 0 ? '−' : '+'}$${Math.abs(n).toFixed(2)}`
-export const quote = (show: Show, n: number) => (show.market !== 'stock' ? '$' + n.toLocaleString('en-US', { maximumFractionDigits: n > 10_000 ? 0 : 2 }) : price(n))
+export const quote = (show: Show, n: number) => (show.name === show.symbol ? n.toFixed(digitsOf(show.symbol, n)) : '$' + n.toLocaleString('en-US', { maximumFractionDigits: n > 10_000 ? 0 : 2 }))
 
 const REGIMES: Record<string, string> = { TRENDING: 'It’s going up', RANGING: 'It isn’t going up' }
 /** The engine's strategies, in words anyone knows. */

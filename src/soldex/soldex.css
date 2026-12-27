@@ -325,6 +325,7 @@ button:disabled { cursor: not-allowed; }
 .at-work-head p { margin-top: 12px; }
 .at-work-pick { display: flex; flex-wrap: wrap; gap: 10px; }
 .at-work-pick .btn { min-width: 88px; }
+.at-work-pick .seg { flex-wrap: wrap; max-width: 100%; }
 .at-work-chart { position: relative; display: grid; height: 330px; border-block: 1px solid var(--line); background: var(--panel); }
 .at-work-chart > p[role=status] { place-self: center; padding: 0 var(--pad); }
 .at-work-canvas { min-width: 0; height: 100%; }

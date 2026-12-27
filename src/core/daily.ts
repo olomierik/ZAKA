@@ -30,7 +30,7 @@ export const ruleOf = (p: Pick<Position, 'strategy' | 'market'>): Rule => (p.str
 export const rulesFor = (m: MarketKind): Rule[] => (m === 'major' ? ['trend', 'drop'] : m === 'stock' ? ['dip'] : m === 'forex' ? ['drop'] : [])
 export const RULE_NAME: Record<Rule, string> = { trend: '30-day trend', dip: 'Short dip', drop: 'Sharp drop' }
 
-const average = (b: Bar[], n: number) => { let s = 0; for (let i = b.length - n; i < b.length; i++) s += b[i].c; return s / n }
+export const average = (b: Bar[], n: number) => { let s = 0; for (let i = b.length - n; i < b.length; i++) s += b[i].c; return s / n }
 /** How one-sided the last two days were, 0 to 100. Under 10 is a sharp little dip. */
 function rsi2(b: Bar[]) {
   let up = 0, down = 0
@@ -38,7 +38,7 @@ function rsi2(b: Bar[]) {
   return down === 0 ? 100 : 100 - 100 / (1 + up / down)
 }
 /** An ordinary day's movement, in price. */
-function usual(b: Bar[], n = 14) {
+export function usual(b: Bar[], n = 14) {
   let a = 0
   b.forEach((q, i) => { const p = b[i - 1]?.c ?? q.o, r = Math.max(q.h - q.l, Math.abs(q.h - p), Math.abs(q.l - p)); a = i < n ? (a * i + r) / (i + 1) : (a * (n - 1) + r) / n })
   return a

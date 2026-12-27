@@ -3,17 +3,17 @@ import { useMutation, useQuery } from 'convex/react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { practiceOf, type Done, type PracticeGroup } from '../../core/follow'
+import { pairOf } from '../../core/terminal'
 import { signIn, useAccount } from '../lib/account'
 import { nameOf } from '../lib/marketNames'
 
 const GROUPS: { id: PracticeGroup; name: string; what: string }[] = [
-  { id: 'coin', name: 'Crypto', what: 'Bitcoin and Ether every 15 minutes, ten more coins once a day' },
-  { id: 'index', name: 'Stock indexes', what: 'US, Europe, Japan, Australia and Hong Kong' },
-  { id: 'oil', name: 'Oil', what: 'US and UK' },
-  { id: 'silver', name: 'Silver', what: '' },
-  { id: 'currency', name: 'Currencies', what: 'Thirteen pairs, like AUD/USD and EUR/JPY' },
+  { id: 'currency', name: 'Forex', what: 'Sixteen pairs, once a day' },
+  { id: 'silver', name: 'Gold and silver', what: 'Once a day' },
+  { id: 'coin', name: 'Crypto', what: 'Bitcoin and Ether every 15 minutes, ten more once a day' },
 ]
-const NAME = Object.fromEntries(GROUPS.map(g => [g.id, g.name])) as Record<PracticeGroup, string>
+/** Indexes and oil aren't on the terminal any more, but accounts from before may still follow them. */
+const NAME: Record<PracticeGroup, string> = { currency: 'Forex', silver: 'Gold and silver', coin: 'Crypto', index: 'Stock indexes', oil: 'Oil' }
 const AMOUNTS = [100, 1_000, 10_000]
 const QUARTER = 900_000
 /** With no look for this long, something's wrong, and the page says so. */
@@ -23,7 +23,9 @@ const whole = (n: number) => '$' + n.toLocaleString('en-US', { maximumFractionDi
 const signed = (n: number) => `${n < 0 ? '-' : '+'}${dollars(Math.abs(n))}`
 const percent = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(2)}%`
 const tone = (n: number) => (n < 0 ? 'down' : n > 0 ? 'up' : '')
-const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+/** When they next look at the pairs they deal with all day. */
+export const NEXT = (now: number) => (Math.floor(now / QUARTER) + 1) * QUARTER
+export const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 const when = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? clock(t) : new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))
 const useNow = () => { const [now, set] = useState(() => Date.now()); useEffect(() => { const t = setInterval(() => set(Date.now()), 15_000); return () => clearInterval(t) }, []); return now }
 
@@ -46,7 +48,7 @@ export function AllDay({ mine }: { mine: AllDayData }) {
   }
   // Pressed Start before signing in: it starts by itself once they have, unless they have one already.
   useEffect(() => { if (wanted && synced) { if (mine.account) setWanted(false); else void start() } }, [wanted, synced, mine])
-  if (mine.account && !again) return <AllDayRunning mine={mine} latest={latest} onAgain={() => { setPlan({ start: mine.account!.start, groups: mine.account!.groups }); setAgain(true) }} />
+  if (mine.account && !again) return <AllDayRunning mine={mine} onAgain={() => { const had = mine.account!.groups.filter(g => GROUPS.some(x => x.id === g)); setPlan({ start: mine.account!.start, groups: had.length ? had : GROUPS.map(g => g.id) }); setAgain(true) }} />
   return <AllDayStart plan={plan} open={mine.open} latest={latest} onChange={setPlan} onStart={() => void start()} busy={busy || wanted && signedIn} problem={problem} again={again} onBack={() => setAgain(false)} />
 }
 
@@ -58,8 +60,8 @@ export function AllDayStart({ plan, open, latest, onChange, onStart, busy, probl
   return (
     <>
       <header className="desk-head">
-        <h1>{again ? 'Start over' : 'Watch seven agents trade'}</h1>
-        <p>{again ? 'This closes the account you have and opens a new one.' : 'They buy and sell by themselves, day and night, at real prices. Follow them with pretend money and see how you’d do.'}</p>
+        <h2>{again ? 'Start over' : 'Follow them with pretend money'}</h2>
+        <p>{again ? 'This closes the account you have and opens a new one.' : 'They buy and sell by themselves, at real prices. Your pretend money goes into the same trades, so you see how you’d do.'}</p>
       </header>
       {open ? (
         <form className="easy-start sim-form" onSubmit={(e: FormEvent) => { e.preventDefault(); onStart() }}>
@@ -89,50 +91,49 @@ export function AllDayStart({ plan, open, latest, onChange, onStart, busy, probl
 }
 
 /** Whether the agents are at work, from when they really last looked. */
-function Working({ at }: { at: number }) {
+export function Working({ at }: { at: number }) {
   const now = useNow(), late = now - at > LATE
-  return <p className={`easy-on${late ? ' late' : ''}`} role="status"><i aria-hidden /> {late ? `The agents are late. They last looked ${when(at)}.` : `Working. Last look ${clock(at)}, next look ${clock((Math.floor(now / QUARTER) + 1) * QUARTER)}.`}</p>
+  return <p className={`easy-on${late ? ' late' : ''}`} role="status"><i aria-hidden /> {late ? `The agents are late. They last looked ${when(at)}.` : `Working. Last look ${clock(at)}, next look ${clock(NEXT(now))}.`}</p>
 }
 
 /** What the agents are doing, for somebody without an account. */
 function Latest({ latest }: { latest: Now }) {
   if (!latest) return null
+  const held = latest.held.filter(h => pairOf(h.symbol)), trades = latest.trades.filter(t => pairOf(t.symbol))
   return (
     <section className="easy-part" aria-labelledby="now-h">
       <h2 id="now-h">What they’re doing now</h2>
-      <Working at={latest.at} />
-      {!latest.held.length && <p>No good trade right now, so they hold nothing.</p>}
+      {!held.length && <p>No good trade right now, so they hold nothing.</p>}
       <ul className="easy-list">
-        {latest.held.map(h => <li key={h.symbol}><div><b>Holding {nameOf(h.symbol)}</b><span>{h.why}</span></div><div><b className={tone(h.made)}>{percent(h.made)}</b><span>so far</span></div></li>)}
-        {latest.trades.slice(0, 5).map(t => <li key={t.id}><div><b>{t.side === 'buy' ? 'Bought' : 'Sold'} {nameOf(t.symbol)}</b><span>{t.why}</span></div><div>{t.made !== null && <b className={tone(t.made)}>{percent(t.made)}</b>}<span>{when(t.at)}</span></div></li>)}
+        {held.map(h => <li key={h.symbol}><div><b>Holding {nameOf(h.symbol)}</b><span>{h.why}</span></div><div><b className={tone(h.made)}>{percent(h.made)}</b><span>so far</span></div></li>)}
+        {trades.slice(0, 5).map(t => <li key={t.id}><div><b>{t.side === 'buy' ? 'Bought' : 'Sold'} {nameOf(t.symbol)}</b><span>{t.why}</span></div><div>{t.made !== null && <b className={tone(t.made)}>{percent(t.made)}</b>}<span>{when(t.at)}</span></div></li>)}
       </ul>
     </section>
   )
 }
 
-export function AllDayRunning({ mine, latest, onAgain }: { mine: AllDayData; latest: Now; onAgain: () => void }) {
+export function AllDayRunning({ mine, onAgain }: { mine: AllDayData; onAgain: () => void }) {
   const a = mine.account!, now = useNow(), stop = useMutation(api.practice.stop), [sure, setSure] = useState(false)
   const p = useMemo(() => practiceOf(a, mine.fills, mine.prices, Math.max(now, a.began)), [a, mine.fills, mine.prices, now])
   const won = p.done.filter(d => d.made > 0).length, coin = a.groups.includes('coin')
   return (
     <>
       <header className="desk-head">
-        <h1 className="easy-worth"><span>Your pretend money</span>{dollars(p.worth)}</h1>
+        <h2 className="easy-worth"><span>Your pretend money</span>{dollars(p.worth)}</h2>
         <p className={`easy-made ${tone(p.made)}`}>{signed(p.made)} ({percent((p.worth / a.start - 1) * 100)}) since you started</p>
       </header>
-      {latest && coin && <Working at={latest.at} />}
       {p.held.length + p.done.length > 0 && <Line values={p.line} />}
       <section className="easy-part" aria-labelledby="held-h">
         <h2 id="held-h">In a trade now</h2>
         {p.held.length ? <ul className="easy-list">{p.held.map(h => <li key={h.id}><div><b>{nameOf(h.symbol)}</b><span>{h.why}. {dollars(h.put)} put in {h.joined ? 'when you started' : when(h.at)}</span></div><div><b className={tone(h.made)}>{signed(h.made)}</b><span>so far</span></div></li>)}</ul>
-          : <p>No good trade right now. {coin ? `They look again at ${clock((Math.floor(now / QUARTER) + 1) * QUARTER)}.` : 'They look at your markets each time one opens, and none open at weekends.'}</p>}
+          : <p>No good trade right now. {coin ? `They look again at ${clock(NEXT(now))}.` : 'They look at your pairs once a day, and forex is shut at weekends.'}</p>}
       </section>
       <section className="easy-part" aria-labelledby="done-h">
         <h2 id="done-h">Finished trades{p.done.length > 0 && <small>{won} of {p.done.length} won</small>}</h2>
         {p.done.length ? <Finished done={p.done} /> : <p>None yet. You’ll see each one here when the agents sell.</p>}
       </section>
       <section className="sim-end">
-        <p>You started {when(a.began)} with {whole(a.start)}{a.restarts > 0 && `, after starting over ${a.restarts === 1 ? 'once' : `${a.restarts} times`}`}. {a.groups.length === GROUPS.length ? 'All markets' : a.groups.map(g => NAME[g]).join(', ')}. Real prices, with trading costs and overnight fees taken off. In our tests these trades lost money, so this is for watching, not for profit.</p>
+        <p>You started {when(a.began)} with {whole(a.start)}{a.restarts > 0 && `, after starting over ${a.restarts === 1 ? 'once' : `${a.restarts} times`}`}. {a.groups.map(g => NAME[g]).join(', ')}. Real prices, with trading costs and overnight fees taken off. In our tests these trades lost money, so this is for watching, not for profit.</p>
         <div className="row">
           {sure ? <><button className="btn small danger" onClick={() => void stop()}>Yes, close it</button><button className="btn small" onClick={() => setSure(false)}>Keep it</button></>
             : <><button className="btn small" onClick={onAgain}>Change it or start over</button><button className="btn small" onClick={() => setSure(true)}>Close this account</button></>}

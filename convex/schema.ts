@@ -73,7 +73,7 @@ export default defineSchema({
   settings: defineTable({ key: v.string(), value: v.string() }).index('by_key', ['key']),
   // The seven agents (convex/desk.ts). `bars` is each market's finished days and today's open, as JSON; `deskNow` the latest prices, and the newest day kept.
   deskBars: defineTable({ market: v.string(), symbol: v.string(), bars: v.string() }).index('by_symbol', ['symbol']),
-  deskNow: defineTable({ prices: v.record(v.string(), v.number()), traded: v.record(v.string(), v.number()), last: v.record(v.string(), v.number()), at: v.number() }),
+  deskNow: defineTable({ prices: v.record(v.string(), v.number()), traded: v.record(v.string(), v.number()), last: v.record(v.string(), v.number()), at: v.number(), /** The currencies and gold the record holds, for the practice accounts. */ holding: v.optional(v.array(v.object({ symbol: v.string(), strategy: v.union(v.literal('breakout'), v.literal('reversion'), v.literal('orderflow'), v.literal('session'), v.literal('luck')), entry: v.number(), share: v.number() }))) }),
   // The public record: one book, kept as JSON by src/core/daily.ts.
   deskRecord: defineTable({ state: v.string(), at: v.number() }),
   /** The practice pace's own book (convex/fast.ts). Never part of the record. */
