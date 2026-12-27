@@ -179,7 +179,7 @@ export const pace = internalMutation({
     // The first one on starts the practice book afresh, so its trades and the account's begin together.
     const others = (await ctx.db.query('robots').withIndex('by_on', q => q.eq('on', true)).collect()).some(r => r.fast && r._id !== row._id), book = await ctx.db.query('fastDesk').first()
     const more = await ctx.db.query('wideDesk').first()
-    if (fast && !others && !await kept(ctx)) for (const b of [book, more]) if (b) await ctx.db.delete(b._id)
+    if (fast && !others && !await kept(ctx)) for (const b of [book, more, await ctx.db.query('leases').withIndex('by_key', q => q.eq('key', 'fast-quarter')).unique()]) if (b) await ctx.db.delete(b._id)
     await ctx.db.patch(row._id, { fast: fast || undefined })
     if (fast) for (const f of [internal.fast.tick, internal.wide.tick]) await ctx.scheduler.runAfter(0, f, {})
     return fast ? 'every 15 minutes' : 'once a day'
@@ -304,7 +304,8 @@ export const hello = internalMutation({
     }
     const money = row.real ? workingMoney(limit, a.equity, made) : a.equity
 
-    const ours: Record<string, number> = { ...(await ctx.db.query('deskNow').first())?.prices, ...(extras ? (await ctx.db.query('wideDesk').first())?.prices : {}) }, live = !row.real || await realOpen(ctx, 'mt5', row.owner), may = !problem && !row.resting && !halted && !silent && live && plan.ok && h.version >= OLDEST && await openTo(ctx, row.owner)
+    // The extra markets' prices are only read while one of them is wanted or held: this runs every few seconds.
+    const ours: Record<string, number> = { ...(await ctx.db.query('deskNow').first())?.prices, ...(extras && orders.some(o => groupOf(o.symbol)) ? (await ctx.db.query('wideDesk').first())?.prices : {}) }, live = !row.real || await realOpen(ctx, 'mt5', row.owner), may = !problem && !row.resting && !halted && !silent && live && plan.ok && h.version >= OLDEST && await openTo(ctx, row.owner)
     // A unit of what's held, in dollars. With no price for it now, its last one is used.
     const worthOf = (o: Doc<'robotOrders'>) => { const p = h.prices[offered.find(k => k.symbol === o.symbol)?.name ?? '']; return quoteOfExtra(o.symbol) !== 'USD' && p ? unitAt(o.symbol, p) : unitUsd(o.symbol, ours[o.symbol] ?? o.price ?? 0) }
     let used = orders.filter(o => ['sent', 'open', 'selling'].includes(o.state)).reduce((s, o) => s + (o.units ?? 0) * worthOf(o), 0), waiting = false

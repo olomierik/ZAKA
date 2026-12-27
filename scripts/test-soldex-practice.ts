@@ -132,6 +132,13 @@ console.log('After a bad run')
   const row = s.db.all('fastDesk')[0], d = unpack(row.state); d.book.halted = 'down 20%'; d.book.cash = 7_900; d.book.equity = 7_900; await s.db.patch(row._id, { state: pack(d) })
   now += Q; const r = await s.run(fast.take, { feeds: quarters() }); check(/buy BTC/.test(r), 'the practice book starts again after its 20% stop, once it has sold everything', r)
   check(openDays().book.halted === null, 'and a new book isn’t stopped')
+  // What's read every quarter stays small, and finding out what's dealt with doesn't read the book.
+  const lease = s.db.all('leases').find(r => r.key === 'fast-quarter')!, done = (await s.run(fast.known)).day, kept = unpack(s.db.all('fastDesk')[0].state).done
+  check(lease.count === done && done === kept['BTC/USD'] && done === kept['ETH/USD'], 'the quarter dealt with is kept on its own', [lease, done, kept])
+  for (let i = 0; i < 130; i++) { now += Q; await s.run(fast.take, { feeds: quarters(i % 3 ? 0 : 8) }) }
+  const state = s.db.all('fastDesk')[0].state as string, d2 = unpack(state)
+  check(d2.equity.length <= 96 && d2.fills.length <= 24 && state.length < 24_000 && s.db.all('practiceFills').length > 96, 'after 130 more, the book is still small and every trade is kept elsewhere', [Object.entries(JSON.parse(state)).map(([k, x]) => k + JSON.stringify(x).length), s.db.all('practiceFills').length])
+  check((await s.run(fast.known)).day === Math.floor(now / Q), 'and it’s up to date')
 }
 
 Date.now = realNow

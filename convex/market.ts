@@ -1,10 +1,12 @@
 // Market data: the shared board every visitor watches, and per-coin reads cached for a few seconds.
 import { v } from 'convex/values'
 import { internal } from './_generated/api'
+import type { Id } from './_generated/dataModel'
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx } from './_generated/server'
 import { createUpstream } from '../api/_geckoterminal'
 import { originsOf, jupiter } from './launches'
 import { jupiterRow } from './lib/launch'
+import { packRows, rowsOf } from './lib/packed'
 import { row } from './schema'
 import {
   bestPairs, heat, isAddress, listable, QUOTE_MINTS, TIMEFRAMES, toCandles, toRow, toTrades,
@@ -20,8 +22,9 @@ const gecko = createUpstream(process.env.COINGECKO_API_KEY, ((url: string, init?
   return fetch(url, { ...init, headers })
 }) as typeof fetch)
 
-/** The board is refreshed at most this often, and only while someone has SOLSENSE open (see `touch`). */
-const REFRESH_MS = 45_000
+/** How often the coin lists are refreshed at most, and only while someone has one open (see `touch`). They're the largest thing
+ *  Convex reads and writes for us, and the free plan counts it. The test copy waits longer: LIST_MINUTES in its environment. */
+export const listEvery = () => (Number(process.env.LIST_MINUTES) || 3) * 60_000 - 5_000
 const BOARD_SIZE = 200
 /** Upstream calls a minute that visitors' pages may cause, all together. The free APIs refuse more. */
 const CALLS_PER_MINUTE = 150
@@ -52,17 +55,17 @@ export const board = query({
   args: {},
   handler: async ctx => {
     const doc = await ctx.db.query('boards').withIndex('by_key', q => q.eq('key', 'main')).unique()
-    return doc ? { rows: doc.rows, updatedAt: doc.updatedAt } : null
+    return doc ? { rows: rowsOf<Row>(doc), updatedAt: doc.updatedAt } : null
   },
 })
 
-/** Open pages call this. The first call after REFRESH_MS starts a refresh; the rest do nothing. */
+/** Open pages call this. The first call after `listEvery` starts a refresh; the rest do nothing. */
 export const touch = mutation({
   args: {},
   handler: async ctx => {
     const now = Date.now()
     const lease = await ctx.db.query('leases').withIndex('by_key', q => q.eq('key', 'board')).unique()
-    if (lease && now - lease.at < REFRESH_MS) return
+    if (lease && now - lease.at < listEvery()) return
     if (lease) await ctx.db.patch(lease._id, { at: now })
     else await ctx.db.insert('leases', { key: 'board', at: now, count: 0 })
     await ctx.scheduler.runAfter(0, internal.market.refresh, {})
@@ -101,8 +104,8 @@ export const refresh = internalAction({
       }
     }
     // Coins already on the board stay candidates, so the list builds up instead of flickering with its sources.
-    const before = await ctx.runQuery(internal.market.boardMints, {})
-    before.forEach(add)
+    const before = await ctx.runQuery(internal.market.boardBefore, {}), was = new Map(before.coins.map(c => [c.mint, c]))
+    before.coins.forEach(c => add(c.mint))
 
     const pairs = await dexPairs([...mints].slice(0, 330))
 
@@ -113,28 +116,29 @@ export const refresh = internalAction({
       console.error(`board refresh kept the old board: only ${rows.length} coins came back`)
       return
     }
-    const origins = await originsOf(ctx, rows.map(r => r.mint))
-    await ctx.runMutation(internal.market.saveBoard, { rows: rows.map(r => {
-      const from = origins.get(r.mint)
-      return { ...r, ...(from?.launchpad ? { launchpad: from.launchpad } : {}), ...(!r.icon && from?.icon ? { icon: from.icon } : {}) }
+    // A coin's launchpad never changes, so only the ones the last board didn't name are looked up.
+    const origins = await originsOf(ctx, rows.map(r => r.mint).filter(m => !was.get(m)?.launchpad))
+    await ctx.runMutation(internal.market.saveBoard, { id: before.id, rows: rows.map(r => {
+      const from = origins.get(r.mint) ?? was.get(r.mint), icon = r.icon ?? from?.icon
+      return { ...r, ...(from?.launchpad ? { launchpad: from.launchpad } : {}), ...(icon ? { icon } : {}) }
     }) })
   },
 })
 
-export const boardMints = internalQuery({
+/** The last board, read once a refresh: its coins, and where to save the next one. */
+export const boardBefore = internalQuery({
   args: {},
-  handler: async (ctx): Promise<string[]> => {
+  handler: async (ctx): Promise<{ id?: Id<'boards'>; coins: { mint: string; launchpad?: string; icon?: string }[] }> => {
     const doc = await ctx.db.query('boards').withIndex('by_key', q => q.eq('key', 'main')).unique()
-    return doc?.rows.map(r => r.mint) ?? []
+    return { id: doc?._id, coins: rowsOf<Row>(doc).map(({ mint, launchpad, icon }) => ({ mint, launchpad, icon })) }
   },
 })
 
 export const saveBoard = internalMutation({
-  args: { rows: v.array(row) },
-  handler: async (ctx, { rows }) => {
-    const doc = await ctx.db.query('boards').withIndex('by_key', q => q.eq('key', 'main')).unique()
-    const value = { key: 'main', rows, updatedAt: Date.now() }
-    if (doc) await ctx.db.replace(doc._id, value)
+  args: { rows: v.array(row), id: v.optional(v.id('boards')) },
+  handler: async (ctx, { rows, id }) => {
+    const value = { key: 'main', packed: packRows(rows), updatedAt: Date.now() }
+    if (id) await ctx.db.replace(id, value)
     else await ctx.db.insert('boards', value)
   },
 })

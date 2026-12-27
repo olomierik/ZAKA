@@ -6,6 +6,13 @@ Convex project and this file keep the old name, so nobody loses a saved watchlis
 SOLSENSE is a live Solana coin screener. The page is in `src/soldex`, the backend is Convex functions in `convex`, and
 sign-in and wallets are Privy. It uses no Railway service and no Supabase project.
 
+**Staying inside Convex's free plan (2026-12-27):** it was over on one thing only, database reading and writing (1.03 of 1 GB, 24 to 27 December). It counts every byte of every document read or written, across the live site and the test copy together, and starts again each month.
+- **What used it:** the Screener's and Launchpads' lists, read and written whole every 30 to 45 seconds while a page was open, mostly on the test copy. Not the retired Solana agents: they only cost calls.
+- **Now:** the lists are packed to half the size (`convex/lib/packed.ts`), refreshed at most every 3 minutes, and read once a refresh instead of three times. The 15-minute book keeps only its newest day (`KEPT`, `TRADES` in `fast.ts`), and the quarter dealt with is a small `leases` row (`fast-quarter`). Retired timers are gone from `crons.ts`.
+- **The test copy** refreshes its lists every 15 minutes (`LIST_MINUTES` in its Convex environment).
+- **To see what uses it:** `npx convex logs --prod --jsonl --success --history 5000` has `usageStats` for every run. Convex's own page is Team settings, Usage, Database I/O, Group by: Function.
+- **Watch next:** each call from an MT5 robot costs about 9 KB, so one robot left on all month is about 275 MB. Make that smaller before opening the robot to everybody.
+
 **The seven agents (owner, 2026-12-26):** the desk in `src/core` is the product. **The Agents page is one simple page (owner, 2026-12-27: "make this whole agentic trading page simple and working"):**
 - `/agents` (`pages/AgentsHome.tsx`, `components/AllDay.tsx`): one button starts $1,000 of pretend money in every market; then it shows what it's worth, a line, what's held and why, and finished trades. The amount and markets are behind "Change the amount or markets".
 - It says when the agents really last looked, and says they're late after 40 minutes without a look.
@@ -56,7 +63,7 @@ Their backend and records are still in `convex`. `npx convex run agents:power '{
 
 | File | What |
 |---|---|
-| `convex/market.ts` | The board (one shared document, refreshed at most every 45 seconds while someone has SOLSENSE open), coin pages, search, candles and trades |
+| `convex/market.ts` | The board (one shared document, refreshed at most every 3 minutes while someone has it open), coin pages, search, candles and trades |
 | `convex/lib/market.ts` | Reading market data and ranking coins; tested by `bun scripts/test-soldex.ts` |
 | `convex/launches.ts`, `convex/lib/launch.ts` | The launchpad lists (New, About to graduate, Graduated) and which launchpad each coin came from |
 | `convex/wallet.ts` | What a wallet holds, for the portfolio page |

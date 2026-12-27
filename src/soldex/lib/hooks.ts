@@ -50,7 +50,7 @@ function useTouch(touch: (args: Record<string, never>) => Promise<unknown>) {
   useEffect(() => {
     const ask = () => { if (!document.hidden) touch({}).catch(e => console.warn('refresh not started', e)) }
     ask()
-    const timer = setInterval(ask, 15_000)
+    const timer = setInterval(ask, 60_000)
     document.addEventListener('visibilitychange', ask)
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', ask) }
   }, [touch])

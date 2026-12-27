@@ -36,6 +36,7 @@ import type * as lib_launch from "../lib/launch.js";
 import type * as lib_live from "../lib/live.js";
 import type * as lib_market from "../lib/market.js";
 import type * as lib_mcp from "../lib/mcp.js";
+import type * as lib_packed from "../lib/packed.js";
 import type * as lib_plan from "../lib/plan.js";
 import type * as lib_quantum from "../lib/quantum.js";
 import type * as lib_robot from "../lib/robot.js";
@@ -92,6 +93,7 @@ declare const fullApi: ApiFromModules<{
   "lib/live": typeof lib_live;
   "lib/market": typeof lib_market;
   "lib/mcp": typeof lib_mcp;
+  "lib/packed": typeof lib_packed;
   "lib/plan": typeof lib_plan;
   "lib/quantum": typeof lib_quantum;
   "lib/robot": typeof lib_robot;

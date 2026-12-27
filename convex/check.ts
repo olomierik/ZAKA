@@ -8,6 +8,7 @@ import { addressIn, copyOf, matches, poolOf, short, type Match } from './lib/che
 import { again, readSolana, type Ask, type Step } from './lib/checkSol'
 import { isAddress } from './lib/market'
 import { CHAINS, isChain, judge, VERSION, type Chain, type Facts, type Verdict } from './lib/standard'
+import { GRADUATES } from './launches'
 import { DEX, getGecko, getJson, through } from './market'
 import { SOL_RPC_SERVER } from '../api/_solCore'
 
@@ -295,8 +296,8 @@ export const sample = internalAction({
   handler: async ctx => {
     if (!(await ctx.runQuery(internal.check.sampling, {}))) return
     const picks: { chain: Chain; address: string }[] = []
-    const fresh: { mint: string }[] = await ctx.runQuery(internal.check.graduates, {})
-    picks.push(...fresh.slice(0, 1).map(r => ({ chain: 'solana' as const, address: r.mint })))
+    const fresh: string | null = await ctx.runMutation(internal.check.graduate, {})
+    if (fresh) picks.push({ chain: 'solana', address: fresh })
     const raw = await getJson(`${DEX}/token-profiles/latest/v1`).catch(() => [])
     const others = (Array.isArray(raw) ? raw : []).flatMap((p: { chainId?: string; tokenAddress?: string }) => { const c = clean(p.chainId ?? '', p.tokenAddress ?? ''); return c && c.chain !== 'solana' ? [c] : [] })
     const unseen: { chain: Chain; address: string }[] = await ctx.runQuery(internal.check.unseen, { coins: others.slice(0, 30) })
@@ -314,12 +315,16 @@ export const setSampling = internalMutation({
   },
 })
 export const sampling = internalQuery({ args: {}, handler: async ctx => (await ctx.db.query('settings').withIndex('by_key', q => q.eq('key', 'check-sample')).unique())?.value === 'on' })
-export const graduates = internalQuery({
+/** Takes the newest graduated coin nobody has checked. Ones already checked leave the short list, so they aren't read again. */
+export const graduate = internalMutation({
   args: {},
-  handler: async ctx => {
-    const rows = (await ctx.db.query('launches').first())?.rows ?? [], out: { mint: string }[] = []
-    for (const r of rows.filter(x => x.stage === 'graduated').sort((a, b) => (b.graduatedAt ?? 0) - (a.graduatedAt ?? 0)).slice(0, 20)) if (!(await ctx.db.query('checks').withIndex('by_coin', q => q.eq('chain', 'solana').eq('address', r.mint)).unique())) out.push({ mint: r.mint })
-    return out
+  handler: async (ctx): Promise<string | null> => {
+    const doc = await ctx.db.query('cache').withIndex('by_key', q => q.eq('key', GRADUATES)).unique(), left: string[] = doc ? JSON.parse(doc.json) : []
+    if (!doc || !left.length) return null
+    let found: string | null = null
+    while (left.length && !found) { const mint = left.shift()!; if (!(await ctx.db.query('checks').withIndex('by_coin', q => q.eq('chain', 'solana').eq('address', mint)).unique())) found = mint }
+    await ctx.db.patch(doc._id, { json: JSON.stringify(left) })
+    return found
   },
 })
 export const unseen = internalQuery({

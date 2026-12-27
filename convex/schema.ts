@@ -53,9 +53,10 @@ const deskMarket = v.union(v.literal('major'), v.literal('stock'), v.literal('fo
 
 export default defineSchema({
   // The whole screener is one document, so every visitor shares one cached read of it.
-  boards: defineTable({ key: v.string(), rows: v.array(row), updatedAt: v.number() }).index('by_key', ['key']),
+  // `packed` (lib/packed.ts) took the place of `rows` on 27 December 2026.
+  boards: defineTable({ key: v.string(), rows: v.optional(v.array(row)), packed: v.optional(v.string()), updatedAt: v.number() }).index('by_key', ['key']),
   // The three launchpad lists, one document.
-  launches: defineTable({ rows: v.array(launchRow), updatedAt: v.number() }),
+  launches: defineTable({ rows: v.optional(v.array(launchRow)), packed: v.optional(v.string()), updatedAt: v.number() }),
   origins: defineTable({ mint: v.string(), launchpad: v.string(), graduatedAt: v.number(), holders: v.number(), icon: v.optional(v.string()), at: v.number() })
     .index('by_mint', ['mint'])
     .index('by_at', ['at']),

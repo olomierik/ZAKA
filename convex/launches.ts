@@ -2,14 +2,17 @@
 import { v } from 'convex/values'
 import { readCurves, SOL_RPC_SERVER } from '../api/_solCore'
 import { internal } from './_generated/api'
+import type { Id } from './_generated/dataModel'
 import { internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx } from './_generated/server'
-import { curveName, DEX_VENUES, geckoRows, jupiterRow, PAD_VENUES, pickLaunches, toLaunch, toOrigin, type Origin } from './lib/launch'
+import { curveName, DEX_VENUES, geckoRows, jupiterRow, PAD_VENUES, pickLaunches, toLaunch, toOrigin, type LaunchRow, type Origin } from './lib/launch'
 import { bestPairs, isAddress, QUOTE_MINTS, toRow, type Row } from './lib/market'
-import { dexPairs, getGecko, getJson, poolMints, through, DEX } from './market'
+import { packRows, rowsOf } from './lib/packed'
+import { dexPairs, getGecko, getJson, listEvery, poolMints, through, DEX } from './market'
 import { launchRow, origin } from './schema'
 
-const REFRESH_MS = 30_000
 const JUP = 'https://api.jup.ag/tokens/v2'
+/** The newest graduated coins nobody has checked yet, in `cache`. */
+export const GRADUATES = 'launches:graduates'
 /** Jupiter's own rate limit when JUPITER_API_KEY is set in Convex; its free allowance (a few calls every ten seconds) otherwise. */
 export const jupiter = (path: string): Promise<unknown> => {
   const key = process.env.JUPITER_API_KEY?.trim()
@@ -22,17 +25,17 @@ export const board = query({
   args: {},
   handler: async ctx => {
     const doc = await ctx.db.query('launches').first()
-    return doc ? { rows: doc.rows, updatedAt: doc.updatedAt } : null
+    return doc ? { rows: rowsOf<LaunchRow>(doc), updatedAt: doc.updatedAt } : null
   },
 })
 
-/** Open launchpad pages call this; the first call after REFRESH_MS starts a refresh. */
+/** Open launchpad pages call this; the first call after `listEvery` starts a refresh. */
 export const touch = mutation({
   args: {},
   handler: async ctx => {
     const now = Date.now()
     const lease = await ctx.db.query('leases').withIndex('by_key', q => q.eq('key', 'launches')).unique()
-    if (lease && now - lease.at < REFRESH_MS) return
+    if (lease && now - lease.at < listEvery()) return
     const turn = lease ? lease.count + 1 : 0
     if (lease) await ctx.db.patch(lease._id, { at: now, count: turn })
     else await ctx.db.insert('leases', { key: 'launches', at: now, count: turn })
@@ -42,15 +45,20 @@ export const touch = mutation({
 
 export const known = internalQuery({
   args: {},
-  handler: async (ctx): Promise<Row[]> => (await ctx.db.query('launches').first())?.rows ?? [],
+  handler: async (ctx): Promise<{ id?: Id<'launches'>; rows: Row[] }> => { const doc = await ctx.db.query('launches').first(); return { id: doc?._id, rows: rowsOf(doc) } },
 })
 
 export const save = internalMutation({
-  args: { rows: v.array(launchRow) },
-  handler: async (ctx, { rows }) => {
-    const doc = await ctx.db.query('launches').first()
-    if (doc) await ctx.db.replace(doc._id, { rows, updatedAt: Date.now() })
-    else await ctx.db.insert('launches', { rows, updatedAt: Date.now() })
+  args: { rows: v.array(launchRow), id: v.optional(v.id('launches')) },
+  handler: async (ctx, { rows, id }) => {
+    const value = { packed: packRows(rows), updatedAt: Date.now() }
+    if (id) await ctx.db.replace(id, value)
+    else await ctx.db.insert('launches', value)
+    // The newest graduates on their own, so the coin checker doesn't read the whole list for them (check.ts).
+    const json = JSON.stringify(rows.filter(r => r.stage === 'graduated').sort((a, b) => (b.graduatedAt ?? 0) - (a.graduatedAt ?? 0)).slice(0, 20).map(r => r.mint))
+    const kept = await ctx.db.query('cache').withIndex('by_key', q => q.eq('key', GRADUATES)).unique(), next = { key: GRADUATES, json, expiresAt: Date.now() + 30 * 86_400_000 }
+    if (kept) await ctx.db.replace(kept._id, next)
+    else await ctx.db.insert('cache', next)
   },
 })
 
@@ -140,7 +148,7 @@ export const refresh = internalAction({
     const found = searches.flatMap(s => (s.status === 'fulfilled' ? asList((s.value as { pairs?: unknown }).pairs) : []))
     // Every venue's last answer, not only the one read this time.
     const gecko = new Map((await Promise.all(pads.map(p => venueRows(ctx, p, false)))).flat().map(r => [r.mint, r]))
-    const before: Row[] = await ctx.runQuery(internal.launches.known, {})
+    const { id, rows: before }: { id?: Id<'launches'>; rows: Row[] } = await ctx.runQuery(internal.launches.known, {})
     const mints = [...new Set([...young.keys(), ...gecko.keys(), ...before.map(r => r.mint), ...newMints, ...fresh.filter(o => o.graduatedAt > Date.now() - 3 * 86_400_000).map(o => o.mint), ...profiles])]
       .filter((m): m is string => typeof m === 'string' && isAddress(m) && !QUOTE_MINTS.has(m))
       .slice(0, 390)
@@ -162,7 +170,7 @@ export const refresh = internalAction({
       console.error(`launch refresh kept the old lists: only ${launches.length} coins came back`)
       return
     }
-    await ctx.runMutation(internal.launches.save, { rows: launches })
+    await ctx.runMutation(internal.launches.save, { rows: launches, id })
   },
 })
 
@@ -178,7 +186,7 @@ async function venueRows(ctx: ActionCtx, venue: string, ask: boolean): Promise<R
 export const byMint = internalQuery({
   args: { mint: v.string() },
   handler: async (ctx, { mint }): Promise<Row | null> => {
-    const r = (await ctx.db.query('launches').first())?.rows.find(x => x.mint === mint)
+    const r = rowsOf<LaunchRow>(await ctx.db.query('launches').first()).find(x => x.mint === mint)
     return r?.pair ? { ...toBare(r), launchpad: r.launchpad } : null
   },
 })
