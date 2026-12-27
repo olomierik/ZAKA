@@ -11,7 +11,8 @@ const STOCKS = new Set(['NVDA', 'TSLA', 'AAPL', 'SPY', 'MSFT', 'AMZN', 'META', '
 const nameOf = (pair: string) => (STOCKS.has(pair) ? pair : NAMES[pair] ?? `${pair}=X`)
 const FRAMES: Record<string, string> = { '15m': 'interval=15m&range=1mo', '1h': 'interval=60m&range=6mo', days: 'interval=1d&range=2y', today: 'interval=1m&range=1d' }
 
-const headers = (seconds: number) => ({ 'content-type': 'application/json', 'cache-control': `public, max-age=${Math.min(seconds, 15)}`, 'netlify-cdn-cache-control': `public, max-age=${seconds}` })
+/** Kept by the browser only. Netlify's own cache mustn't keep these: for an edge function it keeps one answer per path and ignores the question, so charts got the price list (27 December 2026). `x-desk` says what the answer is for, and the pages check it. */
+const headers = (seconds: number, what: string) => ({ 'content-type': 'application/json', 'cache-control': `private, max-age=${seconds}`, 'x-desk': what })
 const no = (status: number, error: string) => new Response(JSON.stringify({ error }), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
 const ask = async (path: string) => {
   for (const host of ['query1', 'query2']) {
@@ -41,14 +42,14 @@ export default async (req: Request) => {
   try {
     if (q.get('board') === '1') {
       const prices = await board()
-      return Object.keys(prices).length ? new Response(JSON.stringify(prices), { headers: headers(20) }) : no(502, 'no prices')
+      return Object.keys(prices).length ? new Response(JSON.stringify(prices), { headers: headers(15, 'board') }) : no(502, 'no prices')
     }
     const pair = (q.get('pair') ?? 'EURUSD').toUpperCase().replace('/', '')
     if (!PAIRS.includes(pair) && !STOCKS.has(pair)) return no(400, 'unknown pair')
     const frame = q.get('days') === '1' ? 'days' : q.get('frame') ?? 'today'
     if (!Object.keys(FRAMES).includes(frame)) return no(400, 'unknown frame')
-    return new Response(await (await ask(`/v8/finance/chart/${encodeURIComponent(nameOf(pair))}?${FRAMES[frame]}`)).text(), { headers: headers(frame === 'today' ? 15 : 60) })
+    return new Response(await (await ask(`/v8/finance/chart/${encodeURIComponent(nameOf(pair))}?${FRAMES[frame]}`)).text(), { headers: headers(15, `${pair} ${frame}`) })
   } catch { return no(502, 'fx upstream failed') }
 }
 
-export const config = { path: '/desk/fx', cache: 'manual' }
+export const config = { path: '/desk/fx' }

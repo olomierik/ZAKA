@@ -4,6 +4,7 @@ import { DAY, daysOf, oneADay, quoteDay } from '../../core/daily'
 import { applyTick, coinbaseBars, coinbaseTicker, dexPairs, geckoPairs, isStockSymbol, krakenBars, launchQuote, pairSafety, yahooBars } from '../../core/feeds'
 import type { Bar, FeedStatus, MarketKind, Quote } from '../../core/types'
 import type { DexPair } from '../../core/feeds'
+import { get as askDesk } from './terminal'
 
 const MAJORS = [
   { symbol: 'BTC/USD', coinbase: 'BTC-USD', kraken: 'XXBTZUSD' },
@@ -68,7 +69,7 @@ export function isClosed(q: Quote, now = Date.now()): boolean {
 }
 
 const yahooDays = (market: MarketKind, symbols: readonly string[]) => Promise.all(symbols.map(async symbol => {
-  const got = yahooBars(await getJson(`/desk/fx?pair=${slash(symbol)}&days=1`).catch(() => null)), bars = daysOf(market, symbol, got?.bars ?? [])
+  const got = yahooBars(await askDesk(`pair=${slash(symbol)}&days=1`, `${slash(symbol)} days`).catch(() => null)), bars = daysOf(market, symbol, got?.bars ?? [])
   return bars.length > 1 ? [quoteDay({ market, symbol }, bars, { source: 'Yahoo', at: got!.at })] : []
 })).then(x => x.flat())
 

@@ -45,7 +45,7 @@ async function daysFrom(m: (typeof TRADED)[number], all: boolean): Promise<{ bar
   const ask = (host: string) => getJson(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(m.asks)}?interval=1d&range=${all ? '2y' : '1mo'}`)
   // Yahoo turns some servers away. SOLSENSE's own page asks the same thing, so its answer does as well.
   const raw = await ask('query1').catch(() => ask('query2')).catch(() => getJson(`${SITE}/desk/fx?pair=${m.symbol.replace('/', '')}&days=1`))
-  const got = yahooBars(raw), bars = daysOf(m.market, m.symbol, got?.bars ?? [])
+  const got = yahooBars(raw, m.asks), bars = daysOf(m.market, m.symbol, got?.bars ?? [])
   return got && bars.length ? { bars, price: got.price, at: got.at ?? bars[bars.length - 1].t } : null
 }
 

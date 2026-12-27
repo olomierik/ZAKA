@@ -11,7 +11,7 @@ const deskPrices: Plugin = {
       const { default: answer } = await server.ssrLoadModule('/netlify/soldex-edge/desk-fx.ts') as { default: (r: Request) => Promise<Response> }
       const r = await answer(new Request('http://desk.local' + req.url))
       res.statusCode = r.status
-      res.setHeader('content-type', 'application/json')
+      r.headers.forEach((v, k) => res.setHeader(k, v))
       res.end(await r.text())
     })
   },

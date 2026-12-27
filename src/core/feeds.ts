@@ -84,10 +84,12 @@ export function goldSpot(raw: unknown): number {
   return num(obj(raw).price)
 }
 
-export function yahooBars(raw: unknown): { price: number; bars: Bar[]; at?: number } | null {
+/** `name`: Yahoo's own name for the market asked about. Prices of any other market are refused. */
+export function yahooBars(raw: unknown, name?: string): { price: number; bars: Bar[]; at?: number } | null {
   const chart = obj(obj(raw).chart)
   const first = obj(Array.isArray(chart.result) ? chart.result[0] : null)
   const meta = obj(first.meta)
+  if (name && meta.symbol !== name) return null
   const ts = Array.isArray(first.timestamp) ? first.timestamp as unknown[] : []
   const quote = obj(Array.isArray(obj(first.indicators).quote) ? (obj(first.indicators).quote as unknown[])[0] : {})
   const close = Array.isArray(quote.close) ? quote.close as unknown[] : []

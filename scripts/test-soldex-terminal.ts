@@ -4,7 +4,8 @@ import { lineOf, read, runDays, TRADED, WARMUP } from '../src/core/daily'
 import { brief, digitsOf, forexOpen, gaugesOf, joined, PAIRS, pairOf, practiceGroupOf, signalsOf, type Pair } from '../src/core/terminal'
 import type { Bar } from '../src/core/types'
 import { EXTRA } from '../src/core/wide'
-import { loadBoard } from '../src/soldex/lib/terminal'
+import { yahooBars } from '../src/core/feeds'
+import { loadBars, loadBoard } from '../src/soldex/lib/terminal'
 
 let bad = 0
 const check = (ok: boolean, what: string, saw?: unknown) => { console.log(ok ? '  ok ' : 'FAIL ', what, ok || saw === undefined ? '' : JSON.stringify(saw)); if (!ok) bad++ }
@@ -74,8 +75,15 @@ check(PAIRS.every(p => p.symbol === 'NZD/USD' || board[p.symbol.replace('/', '')
 check((await at('pair=EURUSD;x')).status === 400 && (await at('pair=TSLAX')).status === 400 && (await at('pair=EURUSD&frame=toString')).status === 400 && asked.length === 2, 'anything else is refused before Yahoo is asked')
 await at('pair=XAUUSD&frame=15m'); await at('pair=btcusd&days=1')
 check(/GC%3DF\?interval=15m/.test(asked[2]) && /BTC-USD\?interval=1d&range=2y/.test(asked[3]), 'the right market and candle', asked.slice(2))
-globalThis.fetch = (async () => new Response(JSON.stringify({ EURUSD: [1.1, 0, 5], GBPUSD: [0, 0, 5], FAKE: [1, 1, 1], USDJPY: 'x', XAUUSD: [1, null, 2] }))) as unknown as typeof fetch
+globalThis.fetch = (async () => new Response(JSON.stringify({ EURUSD: [1.1, 0, 5], GBPUSD: [0, 0, 5], FAKE: [1, 1, 1], USDJPY: 'x', XAUUSD: [1, null, 2] }), { headers: { 'x-desk': 'board' } })) as unknown as typeof fetch
 check(Object.keys(await loadBoard()).join() === 'EUR/USD', 'the page takes only whole, known prices')
+// What went wrong on the first evening: a shared cache answered every question with the first one's answer.
+globalThis.fetch = (async () => new Response(JSON.stringify({ EURUSD: [1.1, 0, 5] }), { headers: { 'x-desk': 'EURUSD days' } })) as unknown as typeof fetch
+check(await loadBoard().then(() => false, () => true) && await loadBars('GBP/USD', '1d').then(() => false, () => true) && await loadBars('EUR/USD', '1h').then(() => false, () => true), 'an answer to another question is refused')
+const chart = (symbol: string) => ({ chart: { result: [{ meta: { symbol, regularMarketPrice: 1.1 }, timestamp: [1], indicators: { quote: [{ close: [1.1], open: [1.1], high: [1.1], low: [1.1] }] } }] } })
+check(yahooBars(chart('GBPUSD=X'), 'EURUSD=X') === null && yahooBars({ EURUSD: [1, 2, 3] }, 'EURUSD=X') === null && yahooBars(chart('EURUSD=X'), 'EURUSD=X')?.price === 1.1, 'and the agents refuse prices of another market')
+const kept = await (async () => { globalThis.fetch = (async () => new Response(JSON.stringify(chart('EURUSD=X')))) as unknown as typeof fetch; return at('pair=EURUSD&days=1') })()
+check(!kept.headers.get('netlify-cdn-cache-control') && /private/.test(kept.headers.get('cache-control')!) && kept.headers.get('x-desk') === 'EURUSD days' && !('cache' in (await import('../netlify/soldex-edge/desk-fx')).config), 'nothing shared keeps the answers')
 globalThis.fetch = (async () => new Response('busy', { status: 429 })) as unknown as typeof fetch
 const no = await at('board=1'); check(no.status === 502 && no.headers.get('cache-control') === 'no-store', 'and says so when Yahoo doesn’t answer')
 globalThis.fetch = real
