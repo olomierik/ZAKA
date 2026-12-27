@@ -6,7 +6,8 @@ import { Check, Copy } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
-import { STOPS } from '../../../convex/lib/robot'
+import { GOLD_SINCE, STOPS } from '../../../convex/lib/robot'
+import { PLAY_NAME } from '../../core/gold'
 import { Subscription } from '../components/Subscription'
 import { signIn, useAccount } from '../lib/account'
 import { newLink } from '../lib/connect'
@@ -193,6 +194,7 @@ export function Working({ r, orders, fresh = '', onKey = () => {} }: { r: Robot;
           {big.length > 0 && <p className="fine">Too big for {r.real ? 'the amount you let them hold' : 'this account'}: {big.map(o => `${o.symbol} (smallest trade ${dollars(o.least!)})`).join(', ')}. The agents never put more than a quarter of the account into one trade, and never borrow.</p>}
           {missing > 0 && <p className="fine">Your broker doesn’t offer {missing === 1 ? 'one' : missing} of the agents’ 14 markets.</p>}
         </section>
+        {(r.canGold || r.gold) && !r.real && <GoldHere r={r} />}
         <details className="robot-more"><summary>Key and download</summary><Key fresh={fresh} onKey={onKey} made={r.made} /><p><a className="link" href={FILE} download>Download the robot again</a></p></details>
       </div>
       <section className="sim-end">
@@ -205,6 +207,25 @@ export function Working({ r, orders, fresh = '', onKey = () => {} }: { r: Robot;
           </>} />
       </section>
     </main>
+  )
+}
+/** Gold by the hour on a demo account: on or off, what it holds, and what it made there. */
+function GoldHere({ r }: { r: Robot }) {
+  const turn = useMutation(api.robot.gold), [busy, setBusy] = useState(false), [said, setSaid] = useState(''), g = r.gold, old = (r.version ?? 0) < GOLD_SINCE
+  const go = async (on: boolean) => { setBusy(true); setSaid(''); try { setSaid((await turn({ on })).problem ?? '') } catch { setSaid('That didn’t go through. Please try again.') } setBusy(false) }
+  const made = g?.done.reduce((s, d) => s + d.pnl, 0) ?? 0
+  return (
+    <section className="broker-fits" aria-labelledby="gold-h">
+      <h2 id="gold-h">Gold by the hour</h2>
+      <p>The robot reads your broker’s own 5-minute, 1-hour and 4-hour gold candles, and buys or sells when one of three rules says so. Each trade has a stop at your broker and risks about 1% of the account, so trades grow and shrink with it. <Link className="link" to="/agents?pair=XAU%2FUSD">See the rules and how they’ve done</Link>.</p>
+      {old && <p className="note">Your robot is too old for this. <a className="link" href={FILE} download>Download the new one</a>, put it in the same folder in MT5, and drag it onto the chart again with your key.</p>}
+      {g?.on && !old && <p className={g.why ? 'problem' : 'note'} role="status">{g.why ?? (g.held.length ? `Holding ${g.held.length === 1 ? 'one gold trade' : `${g.held.length} gold trades`}.` : 'On. Waiting for a price it likes.')}</p>}
+      {g && (g.held.length > 0 || g.done.length > 0) && <Table head={['When', 'Rule', 'What', 'In', 'Out', 'Result']} ids={[...g.held, ...g.done].map(x => x.id)}
+        rows={[...g.held.map(h => ['Now', PLAY_NAME[h.play], `${h.side > 0 ? 'Bought' : 'Sold'} ${h.lots} lots`, h.price.toFixed(2), 'Open', <Money n={h.profit} />]), ...g.done.map(d => [when(d.at), PLAY_NAME[d.play], `${d.side > 0 ? 'Bought' : 'Sold'} ${d.lots} lots`, d.price.toFixed(2), d.exit.toFixed(2), <Money n={d.pnl} />])]} />}
+      {!!g?.done.length && <p className="fine">These {g.done.length} made <Money n={made} /> in the last ten days.</p>}
+      <div className="row"><button type="button" className={g?.on ? 'btn small' : 'btn primary'} disabled={busy} onClick={() => void go(!g?.on)}>{busy ? 'One moment…' : g?.on ? 'Turn off and close its trades' : 'Turn on for my demo account'}</button></div>
+      {said && <p className="problem" role="alert">{said}</p>}
+    </section>
   )
 }
 /** Pausing and removing. Removing is asked twice, and says what happens to trades still open. */

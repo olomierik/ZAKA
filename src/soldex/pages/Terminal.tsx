@@ -5,10 +5,12 @@ import { Check, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../../../convex/_generated/api'
+import { plans } from '../../core/gold'
 import { brief, digitsOf, forexOpen, gaugesOf, PAIRS, pairOf, signalsOf, type Gauge, type Pair, type Signal } from '../../core/terminal'
 import { Agents7 } from '../components/Agents7'
 import { AllDay, clock, NEXT, Working } from '../components/AllDay'
-import { AVERAGE, PairChart, type Mark } from '../components/PairChart'
+import { Gold } from '../components/Gold'
+import { AVERAGE, PairChart, type Level, type Mark } from '../components/PairChart'
 import { useAccount } from '../lib/account'
 import { useNow, usePoll, useTitle } from '../lib/hooks'
 import { nameOf } from '../lib/marketNames'
@@ -32,6 +34,8 @@ export function Terminal() {
   const price = board?.[pair.symbol], week = pair.group === 'crypto' ? { open: true, next: now } : forexOpen(now), open = week.open && (pair.group === 'crypto' || !price || now - price[2] < OLD)
   useTitle(`${price ? `${show(pair.symbol, price[0])} ` : ''}${pair.symbol} | SOLSENSE`)
 
+  // Gold is also traded by the hour, on shorter candles.
+  const isGold = pair.symbol === 'XAU/USD', gold = useQuery(api.gold.now, isGold ? {} : 'skip')
   const held = latest?.held.find(h => h.symbol === pair.symbol)
   const trades = useMemo(() => (latest?.trades ?? []).filter(t => t.symbol === pair.symbol), [latest, pair]), sales = trades.filter(t => t.made !== null)
   // The newest price belongs to the candle that's still going.
@@ -47,13 +51,20 @@ export function Terminal() {
       held: held && { why: held.why, made: held.made, strategy: held.strategy }, trades: { finished: sales.length, won: sales.filter(t => t.made! > 0).length }, next: pair.quick ? `at ${clock(NEXT(now))}` : 'when its next day opens',
     })
   }, [seen.data, price?.[0], pair, open, held, sales.length, now])
-  const [on, setOn] = useState({ lines: true, signals: true })
+  const [on, setOn] = useState({ lines: true, signals: true, levels: true })
   const signals = useMemo(() => signalsOf(pair, seen.data ?? []), [seen.data, pair]), gauges = useMemo(() => gaugesOf(pair, seen.data ?? []), [seen.data, pair])
   const marks = useMemo((): Mark[] => {
     const step = FRAMES.find(f => f.id === own)!.ms, real = trades.map(t => ({ at: t.at, side: t.side, real: true })), done = new Set(real.map(t => `${t.side} ${Math.floor(t.at / step)}`))
+    // Gold's hourly trades: both ends of each one, on candles short enough to show them.
+    if (gold && (frame === '5m' || frame === '15m')) for (const t of [...gold.open, ...gold.done]) { real.push({ at: t.at, side: t.side > 0 ? 'buy' : 'sell', real: true }); if ('out' in t) real.push({ at: t.out, side: t.side > 0 ? 'sell' : 'buy', real: true }) }
     return [...real, ...(on.signals ? signals.filter(s => !done.has(`${s.side} ${Math.floor(s.at / step)}`)) : [])]
-  }, [trades, signals, on.signals, own])
+  }, [trades, signals, on.signals, own, gold, frame])
   const lines = useMemo(() => (frame === own && on.lines ? [...(pair.rules.includes('trend') ? [30 as const] : []), ...(pair.rules.includes('drop') ? [200 as const] : [])] : []), [frame, own, pair, on.lines])
+  const five = usePoll(`gold5:${isGold}`, () => (isGold ? loadBars('XAU/USD', '5m') : Promise.resolve([])), 60_000).data, hours = usePoll(`gold60:${isGold}`, () => (isGold ? loadBars('XAU/USD', '1h') : Promise.resolve([])), 300_000).data
+  const levels = useMemo((): Level[] => (isGold && on.levels && open && frame !== '1d' && five?.length && hours?.length ? plans(five, hours, now).filter(p => p.state === 'watching').flatMap(p => {
+    const name = p.play === 'open' ? 'New York' : p.play === 'night' ? 'Asia' : '4H'
+    return [...(p.only >= 0 ? [{ price: p.high!, title: `Buy, ${name}`, side: 'buy' as const }] : []), ...(p.only <= 0 ? [{ price: p.low!, title: `Sell, ${name}`, side: 'sell' as const }] : [])]
+  }) : []), [isGold, on.levels, open, frame, five, hours, now])
   const pick = (symbol: string) => setParams(symbol === PAIRS[0].symbol ? {} : { pair: symbol }, { replace: true })
   const holding = new Set(latest?.held.map(h => h.symbol))
 
@@ -71,22 +82,25 @@ export function Terminal() {
           <div className="seg" role="group" aria-label="Candle length">{FRAMES.map(f => <button key={f.id} aria-pressed={f.id === frame} onClick={() => setChosen({ pair: pair.symbol, frame: f.id })}>{f.name}</button>)}</div>
         </header>
         <div className="term-chart">
-          {live.length > 0 ? <PairChart id={`${pair.symbol} ${frame}`} bars={live} days={frame === '1d'} digits={digitsOf(pair.symbol, live[live.length - 1].c)} lines={lines} marks={marks} bought={held?.from} label={`${pair.symbol}, one candle for each ${FRAMES.find(f => f.id === frame)!.says}`} />
+          {live.length > 0 ? <PairChart id={`${pair.symbol} ${frame}`} bars={live} days={frame === '1d'} digits={digitsOf(pair.symbol, live[live.length - 1].c)} lines={lines} marks={marks} levels={levels} bought={held?.from} label={`${pair.symbol}, one candle for each ${FRAMES.find(f => f.id === frame)!.says}`} />
             : <p role="status">{chart.error ? 'This pair’s prices aren’t answering. Trying again…' : 'Reading prices…'}</p>}
         </div>
         <div className="term-note">
           <label><input type="checkbox" checked={on.signals} onChange={e => setOn({ ...on, signals: e.target.checked })} /> Buy and sell signals</label>
           <label><input type="checkbox" checked={on.lines} onChange={e => setOn({ ...on, lines: e.target.checked })} /> Averages</label>
+          {isGold && <label><input type="checkbox" checked={on.levels} onChange={e => setOn({ ...on, levels: e.target.checked })} /> Today’s buy and sell levels</label>}
           {lines.map(n => <span key={n}><i style={{ background: AVERAGE[n] }} aria-hidden /> {n}-{pair.quick ? 'candle' : 'day'} average</span>)}
-          {on.lines && frame !== own && <span>Averages show on {FRAMES.find(f => f.id === own)!.name}, which the agents go by.</span>}
+          {isGold && on.levels && frame === '1d' && <span>Levels show on candles of 4 hours or less.</span>}
+          {on.lines && frame !== own && !isGold && <span>Averages show on {FRAMES.find(f => f.id === own)!.name}, which the agents go by.</span>}
         </div>
+        {isGold && <Gold now={gold} five={five?.length ? five : undefined} hours={hours?.length ? hours : undefined} at={now} open={open} />}
         {gauges.length > 0 && <Signals pair={pair} gauges={gauges} signals={signals} days={seen.data!} />}
         <Account />
       </section>
       <section className="term-agents" aria-labelledby="seven-h">
         <h2 id="seven-h">The seven agents on {pair.symbol}</h2>
         {latest && <Working at={latest.at} />}
-        <Agents7 symbol={pair.symbol} brief={says} problem={!says && seen.error ? 'They can’t judge it without prices. Trying again…' : undefined} />
+        <Agents7 symbol={pair.symbol} brief={says && gold ? { ...says, verdict: `${says.verdict} ${gold.open.length ? `By the hour they hold ${gold.open.length === 1 ? 'one gold trade' : `${gold.open.length} gold trades`}, under the chart.` : 'Gold by the hour is under the chart.'}` } : says} problem={!says && seen.error ? 'They can’t judge it without prices. Trying again…' : undefined} />
       </section>
     </main>
   )

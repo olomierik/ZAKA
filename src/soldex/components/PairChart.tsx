@@ -5,12 +5,15 @@ import type { Bar } from '../../core/types'
 
 /** `real`: the agents did it. Otherwise it's only where their rules would have. */
 export type Mark = { at: number; side: 'buy' | 'sell'; real?: boolean }
+/** A price the agents are waiting for. */
+export type Level = { price: number; title: string; side: 'buy' | 'sell' }
 export const AVERAGE = { 30: '#ffc53d', 200: '#5bb8ff' } as const
 const UP = '#2fd08a', DOWN = '#ff5a6a', sec = (t: number) => Math.floor(t / 1000) as UTCTimestamp
 const averages = (bars: Bar[], n: number) => { let s = 0; return bars.flatMap((b, i) => { s += b.c; if (i >= n) s -= bars[i - n].c; return i >= n - 1 ? [{ time: sec(b.t), value: s / n }] : [] }) }
 
-export function PairChart({ id, bars, days, digits, lines, marks, bought, label }: { /** A new one starts from the newest candles again. */ id: string; bars: Bar[]; days: boolean; digits: number; lines: (keyof typeof AVERAGE)[]; marks: Mark[]; bought?: number; label: string }) {
-  const box = useRef<HTMLDivElement>(null), kit = useRef<{ chart: IChartApi; bars: ISeriesApi<'Candlestick'>; marks: ISeriesMarkersPluginApi<Time>; lines: ISeriesApi<'Line'>[]; bought: IPriceLine | null; id: string } | null>(null)
+const NONE: Level[] = []
+export function PairChart({ id, bars, days, digits, lines, marks, levels = NONE, bought, label }: { /** A new one starts from the newest candles again. */ id: string; bars: Bar[]; days: boolean; digits: number; lines: (keyof typeof AVERAGE)[]; marks: Mark[]; levels?: Level[]; bought?: number; label: string }) {
+  const box = useRef<HTMLDivElement>(null), kit = useRef<{ chart: IChartApi; bars: ISeriesApi<'Candlestick'>; marks: ISeriesMarkersPluginApi<Time>; lines: ISeriesApi<'Line'>[]; bought: IPriceLine | null; levels: IPriceLine[]; id: string } | null>(null)
   const daily = useRef(days); daily.current = days
   useEffect(() => {
     const day = (t: number) => new Date(t * 1000).toLocaleDateString([], { day: 'numeric', month: 'short', ...(daily.current ? { timeZone: 'UTC' } : {}) }), hour = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -23,7 +26,7 @@ export function PairChart({ id, bars, days, digits, lines, marks, bought, label 
       handleScroll: { vertTouchDrag: false },
     })
     const series = chart.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, borderVisible: false })
-    kit.current = { chart, bars: series, marks: createSeriesMarkers(series, []), lines: [], bought: null, id: '' }
+    kit.current = { chart, bars: series, marks: createSeriesMarkers(series, []), lines: [], bought: null, levels: [], id: '' }
     return () => { chart.remove(); kit.current = null }
   }, [])
   useEffect(() => {
@@ -41,7 +44,9 @@ export function PairChart({ id, bars, days, digits, lines, marks, bought, label 
     }).sort((a, b) => Number(a.time) - Number(b.time)))
     if (k.bought) k.bars.removePriceLine(k.bought)
     k.bought = bought ? k.bars.createPriceLine({ price: bought, title: 'Bought', color: UP, lineWidth: 1, lineStyle: 2, axisLabelVisible: true }) : null
+    for (const l of k.levels) k.bars.removePriceLine(l)
+    k.levels = levels.map(l => k.bars.createPriceLine({ price: l.price, title: l.title, color: l.side === 'buy' ? UP : DOWN, lineWidth: 1, lineStyle: 1, axisLabelVisible: true }))
     if (k.id !== id) { k.id = id; k.chart.timeScale().setVisibleLogicalRange({ from: bars.length - (box.current!.clientWidth < 500 ? 60 : 130), to: bars.length + 4 }) }
-  }, [id, bars, digits, lines, marks, bought])
+  }, [id, bars, digits, lines, marks, levels, bought])
   return <div ref={box} className="term-canvas" role="img" aria-label={label} />
 }

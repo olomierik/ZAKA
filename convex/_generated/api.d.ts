@@ -19,6 +19,7 @@ import type * as copies from "../copies.js";
 import type * as crons from "../crons.js";
 import type * as desk from "../desk.js";
 import type * as fast from "../fast.js";
+import type * as gold from "../gold.js";
 import type * as http from "../http.js";
 import type * as launches from "../launches.js";
 import type * as lib_agents from "../lib/agents.js";
@@ -76,6 +77,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   desk: typeof desk;
   fast: typeof fast;
+  gold: typeof gold;
   http: typeof http;
   launches: typeof launches;
   "lib/agents": typeof lib_agents;

@@ -2,6 +2,7 @@
 // account stands and does what it's told; everything worth deciding is decided here, so the agents can change without
 // anyone downloading it again. This file has the sums and the words both sides use. Nothing here talks to anyone.
 import type { MarketKind } from '../../src/core/types'
+import { PLAYS, type Play } from '../../src/core/gold'
 import { dollarsIn, quoteOfExtra } from '../../src/core/wide'
 
 /** What the robot's first line says it speaks. Older than OLDEST: it's asked to be downloaded again. */
@@ -10,6 +11,8 @@ export const OLDEST = 1
 export const REAL_SINCE = 2
 /** Markets that aren't priced in dollars need a robot at least this new: older ones can't size them, and watch 40 at most. */
 export const ANY_MONEY_SINCE = 3
+/** Gold by the hour is inside the robot from this version on. */
+export const GOLD_SINCE = 4
 /** Loss limits somebody can pick, in % of the money they let the agents use. */
 export const STOPS = [10, 20, 30] as const
 /** Only dollar accounts for now: every size is worked out in dollars. */
@@ -24,7 +27,10 @@ export const LONGEST = 400_000
 export type Account = { kind: string; currency: string; balance: number; equity: number; login: string; broker: string; server: string; hedge: boolean; trades: boolean; algo: boolean; /** RealMoney in the robot’s settings: the most, in dollars, the agents may hold on a real account. */ limit: number }
 export type Price = { bid: number; ask: number; lot: number; min: number; step: number; max: number; open: boolean; /** The broker lists it but lets nobody buy it. */ dead?: boolean; /** What the robot says one lot is worth in dollars (from version 3). */ usd?: number }
 export type Held = { ticket: string; name: string; lots: number; price: number; profit: number; tag: string }
-export type Hello = { version: number; run: string; account: Account; names: string[] | null; prices: Record<string, Price>; held: Held[]; done: { tag: string; price: number; pnl: number }[]; no: { tag: string; code: number }[] }
+export type Hello = { version: number; run: string; account: Account; names: string[] | null; prices: Record<string, Price>; held: Held[]; done: { tag: string; price: number; pnl: number }[]; no: { tag: string; code: number }[]; gold: { held: GoldHeld[]; done: GoldDone[]; why?: string } }
+/** Gold by the hour, as the robot tells it: what it holds, and what finished in the last ten days. */
+export type GoldHeld = { id: string; play: Play; side: 1 | -1; lots: number; price: number; profit: number }
+export type GoldDone = { id: string; play: Play; side: 1 | -1; lots: number; price: number; exit: number; pnl: number; at: number }
 
 const TAG = /^[a-z2-9]{8}$/, clean = (s: string, n: number) => s.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, n)
 /** Reads what a robot said: one thing a line, its parts split by “|”. Null when it isn't from a robot of ours. */
@@ -33,7 +39,7 @@ export function readHello(text: string): Hello | null {
   const lines = text.split(/\r?\n/).filter(Boolean).map(l => l.split('|'))
   if (lines[0]?.[0] !== 'HELLO' || lines[1]?.[0] !== 'ACCOUNT' || lines[1].length < 11) return null
   const version = Number(lines[0][1]), run = lines[0][2] ?? '', a = lines[1], out: Hello = {
-    version, run, names: null, prices: {}, held: [], done: [], no: [],
+    version, run, names: null, prices: {}, held: [], done: [], no: [], gold: { held: [], done: [] },
     account: { kind: a[1], currency: clean(a[2], 8), balance: Number(a[3]), equity: Number(a[4]), login: clean(a[5], 20), broker: clean(a[6], 60), server: clean(a[7], 60), hedge: a[8] === 'hedge', trades: a[9] === '1', algo: a[10] === '1', limit: Number(a[11]) > 0 && Number(a[11]) < 1e9 ? Number(a[11]) : 0 },
   }
   if (!Number.isInteger(version) || !/^\d{1,12}$/.test(run) || !/^\d{1,20}$/.test(out.account.login) || !Number.isFinite(out.account.balance) || !Number.isFinite(out.account.equity)) return null
@@ -44,8 +50,20 @@ export function readHello(text: string): Hello | null {
     else if (what === 'HELD' && /^\d{1,20}$/.test(f[0]) && fine(n(2), n(3), n(4)) && TAG.test(f[5] ?? '') && out.held.length < 200) out.held.push({ ticket: f[0], name: f[1], lots: n(2), price: n(3), profit: n(4), tag: f[5] })
     else if (what === 'DONE' && TAG.test(f[0]) && fine(n(1), n(2)) && out.done.length < 200) out.done.push({ tag: f[0], price: n(1), pnl: n(2) })
     else if (what === 'NO' && TAG.test(f[0]) && fine(n(1)) && out.no.length < 200) out.no.push({ tag: f[0], code: n(1) })
+    // GHELD|position|rule|side|lots|price|profit and GDONE|position|rule|side|lots|price|exit|result|when, and why gold isn't trading.
+    else if ((what === 'GHELD' || what === 'GDONE') && /^\d{1,20}$/.test(f[0]) && PLAYS[n(1)] && Math.abs(n(2)) === 1 && fine(n(3), n(4), n(5))) {
+      const base = { id: f[0], play: PLAYS[n(1)], side: n(2) as 1 | -1, lots: n(3), price: n(4) }
+      if (what === 'GHELD') { if (out.gold.held.length < 10) out.gold.held.push({ ...base, profit: n(5) }) }
+      else if (fine(n(6), n(7)) && out.gold.done.length < 20) out.gold.done.push({ ...base, exit: n(5), pnl: n(6), at: n(7) * 1000 })
+    } else if (what === 'GWHY') out.gold.why = goldWhy(Number(f[0]), n(1), n(2)) ?? undefined
   }
   return out
+}
+/** Why the robot let a gold trade go, for its owner. */
+export function goldWhy(code: number, a: number, b: number): string | null {
+  const usd = (n: number) => '$' + Math.round(n).toLocaleString('en-US')
+  if (code === 1 && a > 0 && b > 0) return `This account is too small for gold by the hour. Your broker’s smallest gold trade would have risked ${usd(a)}. It needs about ${usd(b)} in the account.`
+  return ({ 2: 'Your broker’s gold spread was too wide, so a trade was skipped.', 3: 'Gold trades have lost 4% today, so there are no new ones until tomorrow.', 4: 'Algo Trading was off in MT5, so a gold trade was missed.', 5: 'Your broker refused a gold trade.', 6: 'This account keeps one position per market, so gold by the hour can’t run beside your other gold trades.' } as Record<number, string>)[code] ?? null
 }
 export const tagOf = () => Array.from({ length: 8 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 31)]).join('')
 

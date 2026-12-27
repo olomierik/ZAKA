@@ -4,6 +4,8 @@
 //|                                                                  |
 //| What it does: about once a minute it tells SOLSENSE how this     |
 //| account stands, and places or closes the trades it's told to.    |
+//| On a demo account it can also trade gold by the hour, by three   |
+//| rules at the end of this file, if you turn that on at SOLSENSE.  |
 //| It never sends your password (it can't see it) and never touches |
 //| a trade you made yourself.                                       |
 //| On a real-money account it does nothing until you type an amount |
@@ -12,7 +14,7 @@
 //+------------------------------------------------------------------+
 #property copyright "SOLSENSE"
 #property link      "https://arcsense.site/brokers"
-#property version   "3.00"
+#property version   "4.00"
 #property description "Follows the seven SOLSENSE agents on your own account."
 #property description "Allow https://arcsense.site in Tools > Options > Expert Advisors first."
 
@@ -22,11 +24,15 @@ input string Key = "";       // Your SOLSENSE key
 input double RealMoney = 0;  // Real accounts only: the most dollars the agents may hold (0 = no real trades)
 
 #define HOME     "https://arcsense.site"
-#define VERSION  3
+#define VERSION  4
 #define MAGIC    7072026
 #define PART     0.31        // No single trade may be a bigger part of the account than this
 #define FAR_STOP 0.25        // On a real account every buy leaves a stop this far below at the broker, in case this computer is off
 #define MARK     "SOLSENSE."
+#define GOLD     7072027     // Gold by the hour: its trades carry their own number, and the agents' other trades never touch them
+#define GOLD_MOST 0.04       // The most of the account one gold trade may risk, when the broker's smallest is bigger than asked for
+#define GOLD_DAY 0.04        // No new gold trade once the account is down this much on the day
+#define GOLD_TIMES 5.0       // A gold trade is never bigger than this many times the account
 
 CTrade   trade;
 string   watched[];          // The agents' markets, by this broker's names
@@ -36,6 +42,13 @@ ulong    nextAt = 0;         // When to call again, in milliseconds since the co
 double   me = 0;             // This copy of the robot
 bool     stopped = false;
 string   shown = "";
+//--- Gold by the hour. SOLSENSE says whether, how much to risk, and how far to trust each rule. The rest happens here.
+string   goldName = "";      // Gold at this broker
+double   goldRisk = 0;       // Part of the account a trade may lose at its stop
+double   goldTrust[3] = {0, 0, 0};
+ulong    goldHeard = 0;      // When SOLSENSE last said so
+bool     goldOut = false;    // Told to close them all
+string   goldWhy = "";       // Why the last chance wasn't taken
 
 //--- What the chart says -------------------------------------------------
 void Show(string text)
@@ -100,6 +113,8 @@ void OnTick() { }
 
 void OnTimer()
   {
+   if(!stopped && goldName != "" && TerminalInfoInteger(TERMINAL_CONNECTED) && Mine())
+      GoldNow();
    if(stopped || GetTickCount64() < nextAt)
       return;
    nextAt = GetTickCount64() + 60000;
@@ -267,6 +282,7 @@ string Report()
            + "|" + Num(PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP), 2) + "|" + tag + "\n";
      }
    r += Finished();
+   r += GoldReport();
    for(int i = 0; i < ArraySize(refused); i++)
       r += "NO|" + refused[i] + "\n";
    return r;
@@ -344,6 +360,7 @@ void Call()
       if(told > 0)
          ArrayRemove(refused, 0, told);
       wantNames = false;
+      goldWhy = "";
      }
    nextAt = GetTickCount64() + 60000;
    for(int i = 0; i < n; i++)
@@ -373,6 +390,22 @@ void Call()
          for(int j = 1; j < parts && j <= 80; j++)
             if(p[j] != "")
                Push(watched, p[j]);
+        }
+      else if(p[0] == "GOLD" && parts > 5)
+        {
+         goldName = p[1];
+         goldRisk = MathMax(0, MathMin(0.02, StringToDouble(p[2])));
+         for(int j = 0; j < 3; j++)
+            goldTrust[j] = MathMax(0, MathMin(1, StringToDouble(p[3 + j])));
+         goldHeard = GetTickCount64();
+         goldOut = false;
+        }
+      else if(p[0] == "GOLDOUT")
+        {
+         goldRisk = 0;
+         goldOut = true;
+         if(goldName == "")
+            goldName = "-";
         }
       else if(p[0] == "BUY" && parts > 4)
          Buy(p[1], p[2], StringToDouble(p[3]), StringToDouble(p[4]));
@@ -478,5 +511,319 @@ void Sell(string tag, long ticket, double lots)
       Refuse(tag, (int)code);
       Print("SOLSENSE couldn't sell ", symbol, ": ", trade.ResultRetcodeDescription());
      }
+  }
+
+//--- Gold by the hour ---------------------------------------------------
+//    Three rules on this broker's own candles, on demo accounts only:
+//    0  New York open: the range from 9:00 to 9:30 there. Out of it, that way. Target twice the stop.
+//    1  Asian range: midnight to 7:00 UTC. Out of it, if the hourly chart is going that way too.
+//    2  Four-hour trend: past the highest or lowest of the last 20 candles, with a stop that follows.
+//    Every trade leaves with its stop at the broker, so it's there even if this computer goes off.
+datetime Sunday(int year, int month, int nth)
+  {
+   MqlDateTime d;
+   datetime first = StringToTime(StringFormat("%04d.%02d.01 00:00", year, month));
+   TimeToStruct(first, d);
+   return first + (((7 - d.day_of_week) % 7) + (nth - 1) * 7) * 86400;
+  }
+int NewYork(datetime utc) // Hours it's behind UTC
+  {
+   MqlDateTime d;
+   TimeToStruct(utc, d);
+   return utc >= Sunday(d.year, 3, 2) + 7 * 3600 && utc < Sunday(d.year, 11, 1) + 6 * 3600 ? 4 : 5;
+  }
+//--- How far the broker's clock is ahead of UTC, to the half hour
+int Ahead() { return (int)MathRound((double)(TimeTradeServer() - TimeGMT()) / 1800.0) * 1800; }
+double Worth(string s, double price) // What one lot gains, in the account's money, when gold rises a dollar
+  {
+   double p = 0;
+   return OrderCalcProfit(ORDER_TYPE_BUY, s, 1.0, price, price + 1.0, p) && p > 0 ? p : 0;
+  }
+string GoldTried(int rule) { return MARK + "g" + IntegerToString(rule); }
+void GoldSay(int code, double a = 0, double b = 0) { goldWhy = IntegerToString(code) + "|" + Num(a, 2) + "|" + Num(b, 2); }
+//--- Which rule opened it, and the dollars between its price and its first stop
+bool GoldKept(long id, int &rule, double &risk)
+  {
+   string name = MARK + "p" + IntegerToString(id);
+   if(!GlobalVariableCheck(name))
+      return false;
+   double v = GlobalVariableGet(name);
+   rule = (int)MathFloor(v / 1000000.0);
+   risk = v - rule * 1000000.0;
+   return rule >= 0 && rule < 3 && risk > 0;
+  }
+bool GoldHolds(int rule)
+  {
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      int r;
+      double risk;
+      if(PositionGetTicket(i) > 0 && PositionGetInteger(POSITION_MAGIC) == GOLD && GoldKept(PositionGetInteger(POSITION_IDENTIFIER), r, risk) && r == rule)
+         return true;
+     }
+   return false;
+  }
+
+void GoldNow()
+  {
+   datetime utc = TimeTradeServer() - Ahead(), day = utc - utc % 86400;
+   GoldLook(utc);
+   // New trades only on a demo account, and only while SOLSENSE keeps saying so.
+   if(!IsDemo() || goldRisk <= 0 || goldName == "-" || GetTickCount64() - goldHeard > 900000 || !MarketOpen(goldName))
+      return;
+   if((datetime)(long)GlobalVariableGet(MARK + "gday") != day)
+     {
+      GlobalVariableSet(MARK + "gday", (double)(long)day);
+      GlobalVariableSet(MARK + "gmoney", AccountInfoDouble(ACCOUNT_EQUITY));
+     }
+   int ny = NewYork(day + 43200) * 3600;
+   GoldRange(0, utc, day, day + ny + 9 * 3600, day + ny + 34200, day + ny + 48600);
+   GoldRange(1, utc, day, day, day + 7 * 3600, day + 16 * 3600);
+   GoldTrend();
+  }
+
+void GoldRange(int rule, datetime utc, datetime day, datetime from, datetime to, datetime until)
+  {
+   if(utc < to || utc >= until || (datetime)(long)GlobalVariableGet(GoldTried(rule)) == day)
+      return;
+   int ahead = Ahead();
+   MqlRates b[];
+   int n = CopyRates(goldName, PERIOD_M5, from + ahead, to + ahead - 1, b);
+   if(n < 0)
+      return; // MetaTrader is still fetching them. It's asked again in a second.
+   double high = 0, low = DBL_MAX;
+   for(int i = 0; i < n; i++)
+     {
+      high = MathMax(high, b[i].high);
+      low = MathMin(low, b[i].low);
+     }
+   MqlTick t;
+   if(!SymbolInfoTick(goldName, t) || t.bid <= 0)
+      return;
+   bool few = n * 300 < (to - from) * 0.9 || high <= low;
+   if(few && utc < to + 300)
+      return;
+   // It broke out while the robot was off: that trade has gone.
+   MqlRates after[];
+   int m = CopyRates(goldName, PERIOD_M5, to + ahead, TimeTradeServer(), after);
+   bool late = false;
+   for(int i = 0; i < m - 1; i++)
+      if(after[i].high > high || after[i].low < low)
+         late = true;
+   int side = t.bid > high ? 1 : t.bid < low ? -1 : 0;
+   if(!few && !late && side == 0)
+      return;
+   if(GlobalVariableSet(GoldTried(rule), (double)(long)day) == 0)
+      return;
+   GlobalVariablesFlush();
+   if(few || late || (rule == 1 && LongRun() != side))
+      return;
+   double stop = side > 0 ? low : high, price = side > 0 ? t.ask : t.bid;
+   GoldOpen(rule, side, stop, rule == 0 ? price + side * 2 * MathAbs(price - stop) : 0);
+  }
+
+int LongRun() // The last finished hour against its 200-hour average
+  {
+   double c[];
+   int n = CopyClose(goldName, PERIOD_H1, 1, 800, c);
+   if(n < 200)
+      return 0;
+   double e = c[0];
+   for(int i = 0; i < n; i++)
+      e += 2.0 / 201.0 * (c[i] - e);
+   return c[n - 1] > e ? 1 : -1;
+  }
+
+void GoldTrend()
+  {
+   datetime bar = iTime(goldName, PERIOD_H4, 0);
+   if(bar == 0 || (datetime)(long)GlobalVariableGet(GoldTried(2)) == bar)
+      return;
+   MqlRates b[];
+   int n = CopyRates(goldName, PERIOD_H4, 1, 160, b);
+   if(n < 60)
+      return;
+   if(GlobalVariableSet(GoldTried(2), (double)(long)bar) == 0)
+      return;
+   GlobalVariablesFlush();
+   if(TimeTradeServer() - bar > 600)
+      return; // The robot has just started: this candle opened a while ago.
+   double high = 0, low = DBL_MAX, usual = 0;
+   for(int i = 0; i < n; i++)
+     {
+      double p = i > 0 ? b[i - 1].close : b[i].open, r = MathMax(b[i].high - b[i].low, MathMax(MathAbs(b[i].high - p), MathAbs(b[i].low - p)));
+      usual = i < 14 ? (usual * i + r) / (i + 1) : (usual * 13 + r) / 14;
+      if(i >= n - 21 && i < n - 1)
+        {
+         high = MathMax(high, b[i].high);
+         low = MathMin(low, b[i].low);
+        }
+     }
+   int side = b[n - 1].close > high ? 1 : b[n - 1].close < low ? -1 : 0;
+   MqlTick t;
+   if(side == 0 || GoldHolds(2) || !SymbolInfoTick(goldName, t))
+      return;
+   GoldOpen(2, side, (side > 0 ? t.ask : t.bid) - side * usual * 4, 0);
+  }
+
+void GoldOpen(int rule, int side, double stop, double target)
+  {
+   MqlTick t;
+   if(GoldHolds(rule) || goldTrust[rule] <= 0 || !SymbolInfoTick(goldName, t) || t.ask <= 0)
+      return;
+   if(!Allowed())
+     { GoldSay(4); return; }
+   if(AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING && PositionSelect(goldName))
+     { GoldSay(6); return; }
+   double money = AccountInfoDouble(ACCOUNT_EQUITY), price = side > 0 ? t.ask : t.bid, risk = side * (price - stop), worth = Worth(goldName, price);
+   if(risk <= 0 || worth <= 0 || money <= 0)
+      return;
+   if(money <= GlobalVariableGet(MARK + "gmoney") * (1 - GOLD_DAY))
+     { GoldSay(3); return; }
+   if(t.ask - t.bid > risk * 0.1)
+     { GoldSay(2); return; }
+   double step = SymbolInfoDouble(goldName, SYMBOL_VOLUME_STEP), min = SymbolInfoDouble(goldName, SYMBOL_VOLUME_MIN), room = MathMin(money * GOLD_TIMES / (price * worth), SymbolInfoDouble(goldName, SYMBOL_VOLUME_MAX));
+   if(step <= 0 || min <= 0)
+      return;
+   double lots = MathFloor(MathMin(money * goldRisk * goldTrust[rule] / (risk * worth), room) / step + 0.000001) * step;
+   if(lots < min - 0.00000001)
+     {
+      // The smallest trade there is, if it doesn't risk too much.
+      if(min * risk * worth > money * GOLD_MOST || min > room)
+        { GoldSay(1, min * risk * worth, min * risk * worth / goldRisk); return; }
+      lots = min;
+     }
+   double need = 0;
+   if(!OrderCalcMargin(side > 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, goldName, lots, price, need) || need > AccountInfoDouble(ACCOUNT_MARGIN_FREE) * 0.5)
+     { GoldSay(5); return; }
+   int digits = (int)SymbolInfoInteger(goldName, SYMBOL_DIGITS);
+   stop = NormalizeDouble(stop, digits);
+   target = NormalizeDouble(target, digits);
+   trade.SetExpertMagicNumber(GOLD);
+   trade.SetTypeFillingBySymbol(goldName);
+   string note = "SG " + IntegerToString(rule);
+   if(side > 0)
+      trade.Buy(NormalizeDouble(lots, 8), goldName, 0, stop, target, note);
+   else
+      trade.Sell(NormalizeDouble(lots, 8), goldName, 0, stop, target, note);
+   uint code = trade.ResultRetcode();
+   ulong deal = trade.ResultDeal();
+   trade.SetExpertMagicNumber(MAGIC);
+   if(Went(code) && deal > 0 && HistoryDealSelect(deal))
+     {
+      GlobalVariableSet(MARK + "p" + IntegerToString(HistoryDealGetInteger(deal, DEAL_POSITION_ID)), rule * 1000000.0 + risk);
+      GlobalVariablesFlush();
+      Print("SOLSENSE gold: ", side > 0 ? "bought " : "sold ", DoubleToString(lots, 2), " lots");
+     }
+   else if(!Went(code))
+     {
+      GoldSay(5);
+      Print("SOLSENSE gold: refused, ", trade.ResultRetcodeDescription());
+     }
+  }
+
+//--- Looks after what's open: closes the day's trades at 16:45 in New York, and moves the trend's stop along behind it
+void GoldLook(datetime utc)
+  {
+   int ahead = Ahead();
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket == 0 || PositionGetInteger(POSITION_MAGIC) != GOLD)
+         continue;
+      string s = PositionGetString(POSITION_SYMBOL);
+      if(!MarketOpen(s))
+         continue;
+      int rule = 0;
+      double risk = 0;
+      bool kept = GoldKept(PositionGetInteger(POSITION_IDENTIFIER), rule, risk);
+      if(!kept) // Its note was lost with the broker's answer. The comment still says which rule it was.
+        {
+         string note = PositionGetString(POSITION_COMMENT);
+         rule = StringSubstr(note, 0, 3) == "SG " ? (int)StringToInteger(StringSubstr(note, 3, 1)) : 0;
+         risk = MathAbs(PositionGetDouble(POSITION_PRICE_OPEN) - PositionGetDouble(POSITION_SL));
+         if(risk > 0 && rule >= 0 && rule < 3)
+            GlobalVariableSet(MARK + "p" + IntegerToString(PositionGetInteger(POSITION_IDENTIFIER)), rule * 1000000.0 + risk);
+        }
+      datetime began = (datetime)PositionGetInteger(POSITION_TIME) - ahead, day = began - began % 86400;
+      bool over = rule < 2 && utc >= day + NewYork(day + 43200) * 3600 + 60300;
+      double stop = PositionGetDouble(POSITION_SL);
+      trade.SetExpertMagicNumber(GOLD);
+      if(goldOut || over || stop <= 0)
+        {
+         // Once every ten seconds is enough when the broker says no.
+         static ulong again = 0;
+         if(Allowed() && GetTickCount64() >= again)
+           {
+            again = GetTickCount64() + 10000;
+            trade.SetTypeFillingBySymbol(s);
+            if(trade.PositionClose(ticket))
+               again = 0;
+           }
+        }
+      else if(rule == 2)
+        {
+         int side = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY ? 1 : -1;
+         double next = PositionGetDouble(POSITION_PRICE_CURRENT) - side * risk;
+         // Moved in steps, so the broker isn't asked at every tick.
+         if(side * (next - stop) > risk * 0.05 && Allowed())
+            trade.PositionModify(ticket, NormalizeDouble(next, (int)SymbolInfoInteger(s, SYMBOL_DIGITS)), PositionGetDouble(POSITION_TP));
+        }
+      trade.SetExpertMagicNumber(MAGIC);
+     }
+  }
+
+//--- What gold holds, what finished in the last ten days, and why a chance wasn't taken
+string GoldReport()
+  {
+   string r = "";
+   if(goldName == "" || !IsDemo())
+      return r;
+   int rule;
+   double risk;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      if(PositionGetTicket(i) == 0 || PositionGetInteger(POSITION_MAGIC) != GOLD || !GoldKept(PositionGetInteger(POSITION_IDENTIFIER), rule, risk))
+         continue;
+      r += "GHELD|" + IntegerToString(PositionGetInteger(POSITION_IDENTIFIER)) + "|" + IntegerToString(rule) + "|" + (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY ? "1" : "-1") + "|" + Num(PositionGetDouble(POSITION_VOLUME))
+           + "|" + Num(PositionGetDouble(POSITION_PRICE_OPEN)) + "|" + Num(PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP), 2) + "\n";
+     }
+   datetime now = TimeTradeServer();
+   int ahead = Ahead(), said = 0;
+   if(HistorySelect(now - 50 * 86400, now + 86400))
+     {
+      int total = HistoryDealsTotal();
+      for(int i = total - 1; i >= 0 && said < 20; i--)
+        {
+         ulong deal = HistoryDealGetTicket(i);
+         if(deal == 0 || HistoryDealGetInteger(deal, DEAL_ENTRY) != DEAL_ENTRY_IN || HistoryDealGetInteger(deal, DEAL_MAGIC) != GOLD)
+            continue;
+         long id = HistoryDealGetInteger(deal, DEAL_POSITION_ID);
+         if(!GoldKept(id, rule, risk))
+            continue;
+         double in = HistoryDealGetDouble(deal, DEAL_VOLUME), out = 0, price = 0, pnl = 0;
+         datetime last = 0;
+         for(int j = i; j < total; j++)
+           {
+            ulong d = HistoryDealGetTicket(j);
+            if(d == 0 || HistoryDealGetInteger(d, DEAL_POSITION_ID) != id)
+               continue;
+            pnl += HistoryDealGetDouble(d, DEAL_PROFIT) + HistoryDealGetDouble(d, DEAL_SWAP) + HistoryDealGetDouble(d, DEAL_COMMISSION) + HistoryDealGetDouble(d, DEAL_FEE);
+            if(HistoryDealGetInteger(d, DEAL_ENTRY) == DEAL_ENTRY_IN)
+               continue;
+            out += HistoryDealGetDouble(d, DEAL_VOLUME);
+            price = HistoryDealGetDouble(d, DEAL_PRICE);
+            last = (datetime)HistoryDealGetInteger(d, DEAL_TIME);
+           }
+         if(out < in - 0.00000001 || last < now - 10 * 86400)
+            continue;
+         r += "GDONE|" + IntegerToString(id) + "|" + IntegerToString(rule) + "|" + (HistoryDealGetInteger(deal, DEAL_TYPE) == DEAL_TYPE_BUY ? "1" : "-1") + "|" + Num(in) + "|" + Num(HistoryDealGetDouble(deal, DEAL_PRICE)) + "|" + Num(price)
+              + "|" + Num(pnl, 2) + "|" + IntegerToString((long)(last - ahead)) + "\n";
+         said++;
+        }
+     }
+   if(goldWhy != "")
+      r += "GWHY|" + goldWhy + "\n";
+   return r;
   }
 //+------------------------------------------------------------------+

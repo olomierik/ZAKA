@@ -50,6 +50,9 @@ const { icon: _i, liquidity: _l, marketCap: _m, ...callFields } = signalFields
 
 const practiceGroup = v.union(v.literal('coin'), v.literal('index'), v.literal('oil'), v.literal('silver'), v.literal('currency'))
 const deskMarket = v.union(v.literal('major'), v.literal('stock'), v.literal('forex'))
+const goldPlay = v.union(v.literal('open'), v.literal('night'), v.literal('trend')), goldSide = v.union(v.literal(1), v.literal(-1))
+const goldHeld = v.object({ id: v.string(), play: goldPlay, side: goldSide, lots: v.number(), price: v.number(), profit: v.number() })
+const goldDone = v.object({ id: v.string(), play: goldPlay, side: goldSide, lots: v.number(), price: v.number(), exit: v.number(), pnl: v.number(), at: v.number() })
 
 export default defineSchema({
   // The whole screener is one document, so every visitor shares one cached read of it.
@@ -78,6 +81,8 @@ export default defineSchema({
   deskRecord: defineTable({ state: v.string(), at: v.number() }),
   /** The practice pace's own book (convex/fast.ts). Never part of the record. */
   fastDesk: defineTable({ state: v.string(), at: v.number() }),
+  /** Gold by the hour (convex/gold.ts): its small pretend account, as JSON by src/core/gold.ts. */
+  goldDesk: defineTable({ state: v.string(), at: v.number() }),
   /** Practice accounts' extra markets (convex/wide.ts): their book, latest prices, and the first day. */
   wideDesk: defineTable({ state: v.string(), prices: v.record(v.string(), v.number()), began: v.number(), at: v.number() }),
   /** The agents' practice trades, one row each, for the all-day accounts (convex/practice.ts, src/core/follow.ts). */
@@ -103,7 +108,9 @@ export default defineSchema({
   // it works on; without a `hash` it has been removed. `run`: which copy of MT5 is calling. `least`: the broker's smallest trade, in dollars.
   robots: defineTable({
     owner: v.string(), hash: v.optional(v.string()), account: v.optional(v.string()), run: v.optional(v.string()), on: v.boolean(), markets: v.array(deskMarket), resting: v.boolean(),
-    agreed: v.number(), made: v.number(), keys: v.array(v.number()), began: v.optional(v.number()), seen: v.optional(v.number()), minute: v.number(), calls: v.number(), problem: v.optional(v.string()),
+    /** Demo accounts only: the robot also trades gold by the hour (src/core/gold.ts) there, and what it last said about it. */
+    gold: v.optional(v.object({ on: v.boolean(), held: v.array(goldHeld), done: v.array(goldDone), why: v.optional(v.string()), whyAt: v.optional(v.number()) })),
+    agreed: v.number(), made: v.number(), keys: v.array(v.number()), began: v.optional(v.number()), seen: v.optional(v.number()), /** The robot’s own version, from its last call. */ version: v.optional(v.number()), minute: v.number(), calls: v.number(), problem: v.optional(v.string()),
     broker: v.optional(v.string()), login: v.optional(v.string()), balance: v.optional(v.number()), equity: v.optional(v.number()), offered: v.optional(v.array(v.object({ symbol: v.string(), name: v.string(), least: v.optional(v.number()) }))),
     // Only on a real-money account: the loss limit its owner chose in %, what they typed as RealMoney in MT5, and what the
     // agents' finished trades have made since they last started, in dollars.

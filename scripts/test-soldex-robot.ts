@@ -11,6 +11,7 @@ import * as wide from '../convex/wide'
 import { accountProblem, kindProblem, lotsFor, pastLimit, workingMoney, near, pickSymbol, readHello, refusal } from '../convex/lib/robot'
 import { fingerprint } from '../convex/lib/connector'
 import { openDays, pack, TRADED, unpack } from '../src/core/daily'
+import { openBook } from '../src/core/gold'
 
 let fails = 0
 const check = (ok: boolean, msg: string, more?: unknown) => { if (!ok) fails++; console.log(ok ? '  ✓' : '  ✗', msg, ok || more === undefined ? '' : JSON.stringify(more).slice(0, 500)) }
@@ -476,12 +477,30 @@ console.log('Real money')
   t.buy('zzzzzzzz', 'BTCUSDm', 1, 1e9); check(t.positions.reduce((a, p) => a + t.worth(p), 0) <= 1000 && t.refused.every(r => /\|(5|1)$/.test(r)), 'even told to, it never holds more than the amount typed in MT5')
 }
 
+console.log('Gold by the hour')
+{
+  const { s, t } = await working({ version: 4 }), body = () => t.report(), ask = async () => { now += MIN; const r = await s.call(KEYS[0], body()); return r.text.split('\n').filter(l => l.startsWith('GOLD')).join() }
+  check(await ask() === '' && (await s.as('ann', 'mine')).robot.canGold === true, 'off until somebody turns it on')
+  await s.as('ann', 'gold', { on: true }); check(await ask() === 'GOLD|XAUUSDm|0.01|0.25|1|0.25', 'on: gold’s name at this broker, 1% a trade, and how far each rule is trusted')
+  await s.db.insert('goldDesk', { state: JSON.stringify({ ...openBook(0), past: { open: Array(30).fill(1), night: Array(30).fill(-1), trend: [] } }), at: 0 }); check(await ask() === 'GOLD|XAUUSDm|0.01|1|0.25|1', 'trust follows the results as they change')
+  now += MIN; const r = await s.call(KEYS[0], body() + 'GHELD|7|0|1|0.07|3650|12.5\nGDONE|6|2|-1|0.02|3700|3650|100|1798000000\n'), g = (await s.as('ann', 'mine')).robot.gold
+  check(r.status === 200 && g.held[0].play === 'open' && g.done[0].pnl === 100 && !s.orders().length, 'its trades reach the page, and never the agents’ own list', g)
+  now += MIN; await s.call(KEYS[0], body() + 'GWHY|1|27|2700\n'); now += 5 * MIN; await ask(); const why = (await s.as('ann', 'mine')).robot.gold.why; now += 25 * 60 * MIN; await ask(); check(/too small/.test(why) && !(await s.as('ann', 'mine')).robot.gold.why, 'why a trade was refused stays up for a day', why)
+  await s.as('ann', 'rest', { on: true }); check(/^GOLD\|XAUUSDm\|0\|/.test(await ask()), 'paused: it risks nothing, and still looks after what’s open'); await s.as('ann', 'rest', { on: false })
+  await s.as('ann', 'gold', { on: false }); check(await ask() === 'GOLDOUT', 'off: it’s told to close them'); await s.as('ann', 'gold', { on: true })
+  await s.as('ann', 'quit'); check(await ask() === 'GOLDOUT', '“sell everything” closes gold as well'); await s.as('ann', 'resume')
+  t.version = 3; check(await ask() === '' && (await s.as('ann', 'mine')).robot.version === 3, 'an older robot is never told, and the page can say so'); t.version = 4
+  await s.db.patch(s.row()._id, { real: { stop: 20, limit: 1000, made: 0 } }); t.kind = 'real'; t.limit = 1000
+  check(await ask() === '' && /demo accounts only/.test((await s.as('ann', 'gold', { on: true })).problem), 'a real account is never told, even one marked so by mistake')
+  check(await s.as(undefined, 'gold', { on: true }).then(() => false, () => true) && /Set up/.test((await s.as('bob', 'gold', { on: true })).problem), 'only its owner can turn it on')
+}
+
 console.log('The robot’s own file')
 {
   const code = readFileSync(new URL('../public/robot/SOLSENSE.mq5', import.meta.url), 'utf8'), source = readFileSync(new URL('../convex/robot.ts', import.meta.url), 'utf8')
   check(!/[^\x00-\x7f]/.test(code), 'plain letters only, so MetaEditor reads it the same everywhere')
-  check(['OK', 'SAY', 'STOP', 'NAMES', 'WATCH', 'BUY', 'SELL'].every(w => (code.includes(`"${w}"`) || code.includes(`"${w}|"`)) && source.includes(w)), 'it knows every word the server says')
-  check(['HELLO|', 'ACCOUNT|', 'SYMBOLS', 'PRICE|', 'HELD|', 'DONE|', 'NO|'].every(w => code.includes(`"${w}`)), 'and says every word the server listens for')
+  check(['OK', 'SAY', 'STOP', 'NAMES', 'WATCH', 'BUY', 'SELL', 'GOLD', 'GOLDOUT'].every(w => (code.includes(`"${w}"`) || code.includes(`"${w}|"`)) && source.includes(w)), 'it knows every word the server says')
+  check(['HELLO|', 'ACCOUNT|', 'SYMBOLS', 'PRICE|', 'HELD|', 'DONE|', 'NO|', 'GHELD|', 'GDONE|', 'GWHY|'].every(w => code.includes(`"${w}`)), 'and says every word the server listens for')
   check((code.match(/WebRequest\(/g) ?? []).length === 1 && code.includes('#define HOME     "https://arcsense.site"') && !/#import|ShellExecute|FileOpen|SendMail|SendFTP/.test(code), 'it calls arcsense.site and nothing else, and loads no outside code')
   const file = (f: string) => readFileSync(new URL('../public/robot/' + f, import.meta.url)), sha = (x: string | Buffer) => createHash('sha256').update(x).digest('hex'), built = file('built.txt').toString()
   check(built.includes('mq5 ' + sha(code.replace(/\r/g, ''))) && built.includes('ex5 ' + sha(file('SOLSENSE.ex5'))), 'the file people download was built from this very code')

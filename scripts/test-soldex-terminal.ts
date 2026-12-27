@@ -73,8 +73,8 @@ const board = await (await at('board=1')).json() as Record<string, number[]>
 check(Object.keys(board).length === 29 && !('NZDUSD' in board) && board.XAUUSD[0] === 3646.7 && Math.abs(board.EURUSD[1] - 2) < 1e-9 && board.EURUSD[2] === 1_798_000_000_000, 'every pair that answered, and none made up for the one that didn’t', board)
 check(PAIRS.every(p => p.symbol === 'NZD/USD' || board[p.symbol.replace('/', '')]), 'every pair on the terminal has a price')
 check((await at('pair=EURUSD;x')).status === 400 && (await at('pair=TSLAX')).status === 400 && (await at('pair=EURUSD&frame=toString')).status === 400 && asked.length === 2, 'anything else is refused before Yahoo is asked')
-await at('pair=XAUUSD&frame=15m'); await at('pair=btcusd&days=1')
-check(/GC%3DF\?interval=15m/.test(asked[2]) && /BTC-USD\?interval=1d&range=2y/.test(asked[3]), 'the right market and candle', asked.slice(2))
+await at('pair=XAUUSD&frame=15m'); await at('pair=btcusd&days=1'); await at('pair=XAUUSD&frame=5m')
+check(/GC%3DF\?interval=15m/.test(asked[2]) && /BTC-USD\?interval=1d&range=2y/.test(asked[3]) && /GC%3DF\?interval=5m&range=5d/.test(asked[4]), 'the right market and candle', asked.slice(2))
 globalThis.fetch = (async () => new Response(JSON.stringify({ EURUSD: [1.1, 0, 5], GBPUSD: [0, 0, 5], FAKE: [1, 1, 1], USDJPY: 'x', XAUUSD: [1, null, 2] }), { headers: { 'x-desk': 'board' } })) as unknown as typeof fetch
 check(Object.keys(await loadBoard()).join() === 'EUR/USD', 'the page takes only whole, known prices')
 // What went wrong on the first evening: a shared cache answered every question with the first one's answer.

@@ -13,6 +13,7 @@
 // person alone, or "off", which also stops every new buy. What's held is still sold.
 import { v } from 'convex/values'
 import { TRADED, unpack } from '../src/core/daily'
+import { PLAYS, SMALL } from '../src/core/gold'
 import { EXTRA, groupOf, quoteOfExtra } from '../src/core/wide'
 import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
@@ -20,8 +21,9 @@ import { httpAction, internalMutation, mutation, query, type MutationCtx, type Q
 import { bearer } from './lib/bots'
 import { daysLeft, SOON_DAYS } from './lib/plan'
 import { callIn } from './fast'
+import { trusts } from './gold'
 import { fingerprint } from './lib/connector'
-import { accountProblem, ANY_MONEY_SINCE, believable, kindProblem, LATE, least, LONGEST, lotsFor, masked, near as nearly, OLDEST, pickSymbol, readHello, refusal, pastLimit, STOPS, tagOf, unitAt, unitUsd, workingMoney, type Follow } from './lib/robot'
+import { accountProblem, ANY_MONEY_SINCE, believable, GOLD_SINCE, kindProblem, LATE, least, LONGEST, lotsFor, masked, near as nearly, OLDEST, pickSymbol, readHello, refusal, pastLimit, STOPS, tagOf, unitAt, unitUsd, workingMoney, type Follow } from './lib/robot'
 import { standing } from './plan'
 import { needed as kept } from './practice'
 import { realOpen } from './real'
@@ -86,9 +88,9 @@ export const mine = query({
     // Someone whose robot is running keeps seeing it, even if new ones are shut.
     if (!row?.hash) return { open: can, real: can && await realOpen(ctx, 'mt5', owner), robot: null, orders: [] }
     const orders = await ctx.db.query('robotOrders').withIndex('by_robot', q => q.eq('robot', row._id)).order('desc').take(40)
-    const { problem, broker, login, balance, equity, markets, offered, resting, began, seen, made, real, halted } = row
+    const { problem, broker, login, balance, equity, markets, offered, resting, began, seen, made, real, halted, gold, version } = row
     return {
-      open: can, real: can && await realOpen(ctx, 'mt5', owner), robot: { problem, broker, login, balance, equity, markets, offered, resting, began, seen, made, real, halted },
+      open: can, real: can && await realOpen(ctx, 'mt5', owner), robot: { problem, broker, login, balance, equity, markets, offered, resting, began, seen, made, real, halted, gold: gold ?? null, version, canGold: !row.real && !!offered?.some(o => o.symbol === 'XAU/USD') },
       orders: orders.filter(o => o._creationTime >= row.agreed).map(({ _id, symbol, market, units, state, price, pnl, profit, why, closed, _creationTime }) => ({ id: _id, symbol, market, units, state, price, pnl, profit, why, closed, made: _creationTime })),
     }
   },
@@ -135,6 +137,21 @@ export const rest = mutation({
   args: { on: v.boolean() },
   handler: async (ctx, { on }) => { const row = await rowOf(ctx, await need(ctx)); if (row?.hash) await ctx.db.patch(row._id, { resting: on }) },
 })
+/** Turns gold by the hour on or off, on a demo account. Off, what it holds is closed. */
+export const gold = mutation({
+  args: { on: v.boolean() },
+  handler: async (ctx, { on }): Promise<{ problem: string | null }> => {
+    return turnGold(ctx, await rowOf(ctx, await need(ctx)), on)
+  },
+})
+async function turnGold(ctx: MutationCtx, row: Doc<'robots'> | null, on: boolean): Promise<{ problem: string | null }> {
+  if (!row?.hash) return { problem: 'Set up the robot first.' }
+  if (row.real) return { problem: 'Gold by the hour is for demo accounts only.' }
+  await ctx.db.patch(row._id, { gold: { held: [], done: [], ...row.gold, on, why: undefined, whyAt: undefined } })
+  return { problem: null }
+}
+/** The same, by us, for an account of our own. */
+export const goldFor = internalMutation({ args: { owner: v.string(), on: v.boolean() }, handler: async (ctx, { owner, on }) => turnGold(ctx, await rowOf(ctx, owner), on) })
 /** Sells everything the agents hold there, as soon as the robot calls, and buys nothing until `resume`. */
 export const quit = mutation({
   args: {},
@@ -245,7 +262,7 @@ export const hello = internalMutation({
     const names = h.names, known = names ? [...TRADED, ...(extras ? EXTRA.filter(e => !e.quote || h.version >= ANY_MONEY_SINCE) : [])].flatMap(t => { const name = pickSymbol(t.symbol, names); return name ? [{ symbol: t.symbol, name }] : [] }) : row.offered!
     const offered = known.map(k => { const p = h.prices[k.name], was = row.offered?.find(o => o.symbol === k.symbol); return p && p.ask > 0 ? { symbol: k.symbol, name: k.name, least: Math.round(least(k.symbol, p) * 100) / 100 } : { symbol: k.symbol, name: k.name, ...(was?.least !== undefined ? { least: was.least } : {}) } })
     const problem = accountProblem(a) ?? undefined
-    await ctx.db.patch(row._id, { ...seen, account, broker: a.broker || a.server, login: masked(a.login), balance: a.balance, equity: a.equity, offered, problem, on: true, began: row.began ?? now, ...(names && extras ? { asked } : {}), ...(row.real && a.limit ? { real: { ...row.real, limit: a.limit } } : {}) })
+    await ctx.db.patch(row._id, { ...seen, account, broker: a.broker || a.server, login: masked(a.login), balance: a.balance, equity: a.equity, offered, problem, version: h.version, ...(row.gold && !row.real ? { gold: { on: row.gold.on, held: h.gold.held, done: h.gold.done, ...(h.gold.why ? { why: h.gold.why, whyAt: now } : now - (row.gold.whyAt ?? 0) < DAY && !h.gold.held.length ? { why: row.gold.why, whyAt: row.gold.whyAt } : {}) } } : {}), on: true, began: row.began ?? now, ...(names && extras ? { asked } : {}), ...(row.real && a.limit ? { real: { ...row.real, limit: a.limit } } : {}) })
     if (!offered.length) return { status: 200, text: say('Your broker doesn’t offer any of the agents’ markets on this account.') }
 
     // Paid for, still in the free days, or neither. Without it nothing new is bought; what's held is still looked after and sold.
@@ -334,7 +351,11 @@ export const hello = internalMutation({
       jobs.push(`BUY|${o.tag}|${name}|${lots}|${Number((p.ask * 1.01).toPrecision(10))}`)
     }
     const words = problem ?? (halted ? `${halted === 'loss' ? `The agents lost ${row.real?.stop}% of the money you gave them, so they` : 'You stopped it, so the agents'} ${orders.some(o => ['sent', 'open', 'selling'].includes(o.state)) ? 'are selling everything' : 'have stopped'}. Start again at arcsense.site/brokers` : silent ? ask : !live ? 'SOLSENSE has stopped buying with real money for now. What the agents hold here is still sold.' : h.version < OLDEST ? 'This robot is out of date and has stopped buying. Download the new one from arcsense.site/brokers' : !plan.ok ? `Your ${plan.trial ? 'free days have' : 'subscription has'} ended, so nothing new is bought. What the agents hold here is still sold. Go on at arcsense.site/brokers` : row.resting ? 'You’ve paused buying. What the agents bought is still sold when it’s due.' : row.fast ? 'Working. For practice, the agents look at Bitcoin and Ether every 15 minutes, and at everything else once a day.' : 'Working. The agents often go days without a trade.') + (!problem && plan.ok && plan.until && plan.until - now < SOON_DAYS * DAY ? ` ${plan.trial ? 'Your free days end' : 'Your subscription ends'} in ${daysLeft(plan.until, now)} ${daysLeft(plan.until, now) === 1 ? 'day' : 'days'}.` : '')
-    return { status: 200, text: say(words, jobs.length || waiting ? SOON : row.fast && !row.real ? callIn(now) : USUAL, [`WATCH|${offered.map(o => o.name).join('|')}`, ...jobs]) }
+    // Gold by the hour: the robot finds and places these trades itself, so all it needs is whether, how much, and which rules are trusted.
+    // The line has to come with every answer. A robot that stops hearing it opens nothing more.
+    const xau = !row.real && row.gold && h.version >= GOLD_SINCE ? offered.find(o => o.symbol === 'XAU/USD')?.name : undefined
+    if (xau) { const t = await trusts(ctx); jobs.unshift(row.gold!.on && !halted ? `GOLD|${xau}|${may ? SMALL.risk : 0}|${PLAYS.map(p => t[p]).join('|')}` : 'GOLDOUT') }
+    return { status: 200, text: say(words, jobs.some(j => !j.startsWith('GOLD')) || waiting ? SOON : row.fast && !row.real ? callIn(now) : USUAL, [`WATCH|${offered.map(o => o.name).join('|')}`, ...jobs]) }
   },
 })
 

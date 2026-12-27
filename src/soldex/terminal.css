@@ -43,6 +43,10 @@
 .term-rules p, .term-signals .fine { color: var(--mute); font-size: 13px; }
 .term-signals summary { width: fit-content; min-height: 32px; color: var(--soft); cursor: pointer; } .term-signals summary:hover { color: var(--text); }
 .term-signals .easy-list { margin: 8px 0 12px; } .term-signals .easy-list span { color: var(--mute); }
+.gold-top { display: grid; gap: 8px; } .gold-top p { max-width: 68ch; color: var(--soft); }
+.gold-ways { display: flex; flex-wrap: wrap; gap: 8px 28px; list-style: none; } .gold-ways li { display: flex; gap: 8px; } .gold-ways span { color: var(--mute); } .gold-ways b { font-weight: 600; }
+.term-rules p.gold-now { color: var(--text); font-size: 14.5px; }
+.gold-money { display: grid; gap: 16px; } .gold details p { max-width: 68ch; margin-top: 8px; color: var(--soft); }
 
 .term-agents { position: sticky; top: 56px; display: grid; align-content: start; max-height: calc(100vh - 56px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 .term-agents h2 { padding: 20px 20px 0; font-size: 18px; }

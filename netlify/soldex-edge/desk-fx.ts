@@ -1,6 +1,6 @@
 // Same-origin prices for the terminal. Yahoo refuses many browser calls; this asks with a normal User-Agent.
 //   ?board=1            the latest price of every pair on the terminal, and its change since the day before
-//   ?pair=EURUSD&days=1 two years of days; &frame=15m or 1h for shorter candles; neither: today's minutes
+//   ?pair=EURUSD&days=1 two years of days; &frame=5m, 15m or 1h for shorter candles; neither: today's minutes
 /** Yahoo's name for each pair, where it isn't the pair with "=X" after it. */
 const NAMES: Record<string, string> = { XAUUSD: 'GC=F', XAGUSD: 'SI=F' }
 const FOREX = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'NZDUSD', 'USDCAD', 'USDCHF', 'EURGBP', 'EURJPY', 'GBPJPY', 'AUDJPY', 'CADJPY', 'EURCHF', 'EURAUD', 'USDMXN', 'USDZAR']
@@ -9,7 +9,7 @@ for (const c of COINS) NAMES[c + 'USD'] = c + '-USD'
 const PAIRS = [...FOREX, 'XAUUSD', 'XAGUSD', ...COINS.map(c => c + 'USD')]
 const STOCKS = new Set(['NVDA', 'TSLA', 'AAPL', 'SPY', 'MSFT', 'AMZN', 'META', 'QQQ', 'COIN', 'PYPL'])
 const nameOf = (pair: string) => (STOCKS.has(pair) ? pair : NAMES[pair] ?? `${pair}=X`)
-const FRAMES: Record<string, string> = { '15m': 'interval=15m&range=1mo', '1h': 'interval=60m&range=6mo', days: 'interval=1d&range=2y', today: 'interval=1m&range=1d' }
+const FRAMES: Record<string, string> = { '5m': 'interval=5m&range=5d', '15m': 'interval=15m&range=1mo', '1h': 'interval=60m&range=6mo', days: 'interval=1d&range=2y', today: 'interval=1m&range=1d' }
 
 /** Kept by the browser only. Netlify's own cache mustn't keep these: for an edge function it keeps one answer per path and ignores the question, so charts got the price list (27 December 2026). `x-desk` says what the answer is for, and the pages check it. */
 const headers = (seconds: number, what: string) => ({ 'content-type': 'application/json', 'cache-control': `private, max-age=${seconds}`, 'x-desk': what })

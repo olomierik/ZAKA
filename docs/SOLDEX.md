@@ -461,6 +461,31 @@ The desk chart (`src/soldex/components/AgentChart.tsx`) draws the last 200 days 
 
 Copy vaults (`/copy` and `/agents/copy`; `src/core/copytrade.ts`) follow that same desk on paper. Three vaults: Majors + Forex Conservative (10% performance fee, 8% default drawdown stop), Multi-Market Balanced (15%, 12%), and Solana High-Beta (20%, 15%). A follower picks an allocation from $500 to $100,000 and a max-drawdown cap. Desk fills that match the vault are mirrored in proportion, with the same fee and slippage model. The performance fee is charged only when realized equity makes a new high-water mark; a drawdown and a recovery back to the old high are not charged again. Breaching the cap pauses copying, with Reset / resume. State stays in this browser (`solsense:copytrade:v1`). Live copy is non-custodial and stays locked until the proof gate passes. Tests: `bun scripts/test-core.ts`.
 
+## Gold by the hour (2026-12-27)
+
+The owner asked for gold strategies from X and GitHub, read on several timeframes, that can start at $50, compound and improve themselves. **Pretend money and MT5 demo accounts only.** It isn't proven to make money, and nothing may say it is.
+
+- **Rules (`src/core/gold.ts`), traded together, both ways:**
+  - *New York open:* the range from 9:00 to 9:30 in New York, followed out until 13:30. Target twice the stop.
+  - *Asian range:* 0:00 to 7:00 UTC, followed out until 16:00, only the way the hourly chart is going (its 200-hour average).
+  - *Four-hour trend:* past the highest or lowest of the last 20 four-hour candles, with a stop four usual candles behind.
+  - Day trades are out by 16:45 in New York. A range missing over a tenth of its candles isn't believed.
+- **Size:** 1% of the account at the stop, so it compounds. At most 4% when the broker's smallest trade is bigger, at most five times the account in gold, none after losing 4% in a day, none when the spread is over a tenth of the stop.
+- **Learning:** a rule that lost over its own last 30 trades drops to a quarter of its size until they make money again (`trust`). It changes sizes, never the rules.
+- **How they were chosen:** nine ideas from X (@rackscrypto_, @ZenomTrader, @xauusdglobalcom, @GTlaurin, @TheH0n3stTrader, @dee_fvg, @QuantifiedStrat) and GitHub (datxbt/xauusd-research-ORB, ilahuerta-IA/backtrader-pullback-window-xauusd, MT5-Automation-Labs/mt5-gold-scalper-ea), ideas only, no code copied, settings picked on 2020–23, checked on 2024 to July 2025, then once on all of 2026. Spread $0.20 to $0.25 an ounce (Exness showed $0.20).
+  - The sweep-and-reverse lost with every setting before 2026 and in 2026; the z-score scalp lost with every setting in both earlier periods.
+  - From $50 at a cent account's sizes: 2021 $60, 2022 $68, 2023 $78, 2024 $72, 2025 to July $51, 2026 $60 (worst fall 18%). The first three are the years the settings were picked on.
+  - All of 2026's gain came from January to March. April to December lost about $9. Yahoo's last 58 days: $50 to $46.
+  - By itself the Asian range made money in all three periods. The New York open and the trend lost in 2026.
+- **$50 needs a cent account.** On an ordinary one the smallest gold trade is an ounce, and in 2026 the middle stop was $27. Forced to take those trades, 59% to 82% of $50 accounts were wiped out within six months. Exness's cent accounts are real money only and count in cents, and the robot takes neither yet.
+- **Server (`convex/gold.ts`):** one row, `goldDesk`, looked at every 15 minutes while gold is open. Yahoo's gold futures run ten minutes late, so a candle is dealt with 15 minutes after it ends. It starts at $50 with the trust 2026 taught it (`SEED`).
+- **Page:** XAU/USD on the terminal (`components/Gold.tsx`), with today's levels on the chart. `/desk/fx` has `frame=5m`.
+- **MT5 robot, version 4:** the same rules on the broker's own candles, checked every second, with the stop at the broker. Its gold trades carry their own number (7072027).
+  - The server only says `GOLD|name|risk|trust|trust|trust` with each answer, or `GOLDOUT` to close them. Unheard for 15 minutes, it opens nothing.
+  - Off until its owner turns it on at `/brokers`. Never on a real account: the server doesn't say it, and the robot refuses.
+  - For our own demo: `npx convex run robot:goldFor '{"owner":"…","on":true}'`.
+- **Tests:** `bun scripts/test-soldex-gold.ts` runs the robot's own MQL5 gold code against a pretend broker and compares it with the engine. On real 2026 prices it made 362 of the engine's 364 trades, and about 4R less over each five months, because it pays the spread at the stop.
+
 ## Trading agents (retired from the site on 2026-12-26)
 
 Five agents work a shared line once a minute (`convex/crons.ts` → `agents.run`): Scout (Jupiter's busiest graduated pump.fun

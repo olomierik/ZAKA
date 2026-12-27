@@ -4,7 +4,7 @@ import { daysOf } from '../../core/daily'
 import { joined, pairOf } from '../../core/terminal'
 import type { Bar } from '../../core/types'
 
-export const FRAMES = [{ id: '15m', name: '15m', ms: 900_000, says: '15 minutes' }, { id: '1h', name: '1H', ms: 3_600_000, says: '1 hour' }, { id: '4h', name: '4H', ms: 14_400_000, says: '4 hours' }, { id: '1d', name: '1D', ms: 86_400_000, says: '1 day' }] as const
+export const FRAMES = [{ id: '5m', name: '5m', ms: 300_000, says: '5 minutes' }, { id: '15m', name: '15m', ms: 900_000, says: '15 minutes' }, { id: '1h', name: '1H', ms: 3_600_000, says: '1 hour' }, { id: '4h', name: '4H', ms: 14_400_000, says: '4 hours' }, { id: '1d', name: '1D', ms: 86_400_000, says: '1 day' }] as const
 export type Frame = (typeof FRAMES)[number]['id']
 /** [price, percent since the day before, when it last traded] */
 export type Board = Record<string, [number, number, number]>
