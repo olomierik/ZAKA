@@ -43,4 +43,4 @@ C:\Program Files\MetaTrader 5\MQL5\Include\Trade\Trade.mqh : information: includ
  : information: generating code 95%
  : information: generating code 100%
  : information: code generated
-Result: 0 errors, 0 warnings, 1307 ms elapsed, cpu='X64 Regular'
+Result: 0 errors, 0 warnings, 1243 ms elapsed, cpu='X64 Regular'
