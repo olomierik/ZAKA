@@ -8,6 +8,10 @@
 //| their way. It adds more trades only while that trend holds and   |
 //| every open trade already has its stop in profit.                 |
 //|                                                                  |
+//| It draws what it sees: the two averages (the thick one is green  |
+//| to buy, red to sell, grey to wait), the prices that would set    |
+//| it off, and an arrow for every trade. Use a 1-minute chart.      |
+//|                                                                  |
 //| Each stop starts 3.00 away. Once a trade is 1.50 up, its stop    |
 //| locks most of the gain and follows the best price. These are     |
 //| dollars of the gold price: with 0.01 lot, 1.00 is one US dollar. |
@@ -17,7 +21,7 @@
 //| market. It can lose, above all with a wide spread.               |
 //+------------------------------------------------------------------+
 #property copyright "SOLSENSE"
-#property version   "1.30"
+#property version   "1.40"
 #include <Trade\Trade.mqh>
 
 input double RiskPercent    = 1.0;  // A new trade may lose about this % of the account at its stop
@@ -31,8 +35,11 @@ input double PushTimes      = 0.8;  // ...once price moves its way by this many 
 input int    NeverWaitMinutes = 0;  // 0 = off. Else trade the 1-minute trend after this long (LOST in tests)
 input double StopUSD        = 3.0;  // First stop, in dollars of gold price
 input double ArmUSD         = 1.5;  // The stop starts moving once a trade is this far up
-input double KeepShare      = 0.7;  // ...and keeps at least this share of the best gain
-input double TrailUSD       = 1.0;  // ...never more than this far behind it
+input double KeepShare      = 0.8;  // ...and keeps at least this share of the best gain
+input double TrailUSD       = 0.6;  // ...never more than this far behind it
+input double TargetUSD      = 0;    // 0 = off. A fixed take profit (small ones LOST in tests)
+input double RsiMax         = 80;   // No buy with RSI above this, no sell below 100 minus it (0 = off)
+input bool   Draw           = true; // Draw the lines, the trigger prices and the trades on the chart
 input int    MaxMinutes     = 10;   // Close a trade after this many minutes
 input double MaxSpread      = 0.40; // No new trade if the spread is wider than this
 input double DayLossPercent = 20.0; // No new trades after losing this % of the account in a day
@@ -49,12 +56,23 @@ datetime quietUntil = 0;
 datetime flatSince = 0; // 0 lets the first quiet-spell trade happen at once
 bool     hadTrades = false;
 bool     moveKnown = false;
+double   pastPrice = 0, addAt = 0;
+int      addSide = 0;
+datetime drawnBar = 0;
+bool     marksDue = true;
+
+#define PRE "SOL_"
+#define SHOWN 120
 string   said = "Watching every price for a sharp move";
 string   lastPrinted = "";
 double   lastMove = 0, lastNeed = 0;
 
 int OnInit()
   {
+   drawnBar = 0;
+   marksDue = true;
+   if(Draw)
+      ChartSetInteger(0, CHART_SHIFT, true);
    EventSetTimer(1);
    return INIT_SUCCEEDED;
   }
@@ -62,6 +80,7 @@ int OnInit()
 void OnDeinit(const int reason)
   {
    EventKillTimer();
+   ObjectsDeleteAll(0, PRE);
    Comment("");
   }
 
@@ -187,10 +206,11 @@ bool Enter(int side, string why)
    trade.SetTypeFillingBySymbol(_Symbol);
    trade.SetDeviationInPoints(50);
    double sl = ToTick(price - side * stop);
+   double tp = TargetUSD > 0 ? ToTick(price + side * MathMax(TargetUSD, stop - StopUSD + spread + 0.10)) : 0;
    if(side > 0)
-      trade.Buy(NormalizeDouble(lots, 8), _Symbol, 0, sl, 0, "SH");
+      trade.Buy(NormalizeDouble(lots, 8), _Symbol, 0, sl, tp, "SH");
    else
-      trade.Sell(NormalizeDouble(lots, 8), _Symbol, 0, sl, 0, "SH");
+      trade.Sell(NormalizeDouble(lots, 8), _Symbol, 0, sl, tp, "SH");
    uint code = trade.ResultRetcode();
    if(code != TRADE_RETCODE_DONE && code != TRADE_RETCODE_PLACED && code != TRADE_RETCODE_DONE_PARTIAL)
      {
@@ -263,6 +283,7 @@ int Sharp(double usual)
    if(n < 2 || usual <= 0 || past[0].bid <= 0 || t.time_msc - past[0].time_msc < (long)(MoveSeconds - 2) * 1000)
       return 0;
    moveKnown = true;
+   pastPrice = past[0].bid;
    lastMove = t.bid - past[0].bid;
    lastNeed = MathMax(MoveTimes * usual, 0.5);
    if(MathAbs(lastMove) < lastNeed)
@@ -297,6 +318,7 @@ int Trend()
 // profit, and the price has moved on past the newest one
 int AddWay()
   {
+   addAt = 0;
    MqlTick t;
    if(!Hedging() || !SymbolInfoTick(_Symbol, t))
       return 0;
@@ -319,9 +341,206 @@ int AddWay()
          newest = open;
         }
      }
-   if(side == 0 || side * ((side > 0 ? t.bid : t.ask) - newest) < StepUSD || Trend() != side)
+   if(side == 0 || Trend() != side)
+      return 0;
+   addAt = newest + side * StepUSD;
+   addSide = side;
+   if(side * ((side > 0 ? t.bid : t.ask) - newest) < StepUSD)
       return 0;
    return side;
+  }
+
+// 0 to 100: how one-sided the last 1-minute candles were
+double Rsi()
+  {
+   double c[];
+   int n = CopyClose(_Symbol, PERIOD_M1, 1, 200, c);
+   if(n < 30)
+      return 50;
+   double up = 0, down = 0;
+   for(int i = 1; i < n; i++)
+     {
+      double change = c[i] - c[i - 1];
+      up += (MathMax(change, 0.0) - up) / 14.0;
+      down += (MathMax(-change, 0.0) - down) / 14.0;
+     }
+   return up + down > 0 ? 100.0 * up / (up + down) : 50;
+  }
+
+void Quiet(string name)
+  {
+   ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+   ObjectSetInteger(0, name, OBJPROP_HIDDEN, true);
+  }
+
+void Segment(string name, datetime t1, double p1, datetime t2, double p2, color c, int width)
+  {
+   if(ObjectFind(0, name) < 0)
+     {
+      ObjectCreate(0, name, OBJ_TREND, 0, t1, p1, t2, p2);
+      ObjectSetInteger(0, name, OBJPROP_RAY_RIGHT, false);
+      Quiet(name);
+     }
+   ObjectMove(0, name, 0, t1, p1);
+   ObjectMove(0, name, 1, t2, p2);
+   ObjectSetInteger(0, name, OBJPROP_COLOR, c);
+   ObjectSetInteger(0, name, OBJPROP_WIDTH, width);
+  }
+
+void Words(string name, datetime when, double price, string text, color c, ENUM_ANCHOR_POINT anchor)
+  {
+   if(ObjectFind(0, name) < 0)
+     {
+      ObjectCreate(0, name, OBJ_TEXT, 0, when, price);
+      ObjectSetString(0, name, OBJPROP_FONT, "Arial");
+      ObjectSetInteger(0, name, OBJPROP_FONTSIZE, 8);
+      Quiet(name);
+     }
+   ObjectMove(0, name, 0, when, price);
+   ObjectSetString(0, name, OBJPROP_TEXT, text);
+   ObjectSetInteger(0, name, OBJPROP_COLOR, c);
+   ObjectSetInteger(0, name, OBJPROP_ANCHOR, anchor);
+  }
+
+// A dashed price line with words on it. A price of 0 takes it away.
+void Level(string name, double price, color c, string text)
+  {
+   if(price <= 0)
+     {
+      ObjectDelete(0, name);
+      ObjectDelete(0, name + "_t");
+      return;
+     }
+   if(ObjectFind(0, name) < 0)
+     {
+      ObjectCreate(0, name, OBJ_HLINE, 0, 0, price);
+      ObjectSetInteger(0, name, OBJPROP_STYLE, STYLE_DASH);
+      Quiet(name);
+     }
+   ObjectSetDouble(0, name, OBJPROP_PRICE, price);
+   ObjectSetInteger(0, name, OBJPROP_COLOR, c);
+   Words(name + "_t", iTime(_Symbol, _Period, 0), price, text + " " + DoubleToString(price, _Digits), c, ANCHOR_RIGHT_LOWER);
+  }
+
+void Banner(string name, int down, string text, color c, int size)
+  {
+   if(ObjectFind(0, name) < 0)
+     {
+      ObjectCreate(0, name, OBJ_LABEL, 0, 0, 0);
+      ObjectSetInteger(0, name, OBJPROP_CORNER, CORNER_RIGHT_UPPER);
+      ObjectSetInteger(0, name, OBJPROP_ANCHOR, ANCHOR_RIGHT_UPPER);
+      ObjectSetInteger(0, name, OBJPROP_XDISTANCE, 12);
+      ObjectSetInteger(0, name, OBJPROP_YDISTANCE, down);
+      ObjectSetString(0, name, OBJPROP_FONT, "Arial Bold");
+      ObjectSetInteger(0, name, OBJPROP_FONTSIZE, size);
+      Quiet(name);
+     }
+   ObjectSetString(0, name, OBJPROP_TEXT, text);
+   ObjectSetInteger(0, name, OBJPROP_COLOR, c);
+  }
+
+// The two averages of the 1-minute candles. The thick one is coloured by what the bot would do then:
+// green to buy, red to sell (both timeframes agree), grey to wait.
+void DrawLines()
+  {
+   datetime bar = iTime(_Symbol, PERIOD_M1, 0);
+   if(bar == 0 || bar == drawnBar)
+      return;
+   MqlRates one[], five[];
+   int n = CopyRates(_Symbol, PERIOD_M1, 1, 320, one);
+   int m = CopyRates(_Symbol, PERIOD_M5, 1, 264, five);
+   if(n < 40 || m < 30)
+      return;
+   int way5[];
+   ArrayResize(way5, m);
+   double f = five[0].close, s = f;
+   for(int i = 0; i < m; i++)
+     {
+      f += 2.0 / 10.0 * (five[i].close - f);
+      s += 2.0 / 22.0 * (five[i].close - s);
+      way5[i] = f > s ? 1 : -1;
+     }
+   double fast = one[0].close, slow = fast;
+   int k = 0;
+   for(int i = 1; i < n; i++)
+     {
+      double wasFast = fast, wasSlow = slow;
+      fast += 2.0 / 10.0 * (one[i].close - fast);
+      slow += 2.0 / 22.0 * (one[i].close - slow);
+      while(k + 1 < m && five[k + 1].time + 300 <= one[i].time + 60)
+         k++;
+      if(i < n - SHOWN)
+         continue;
+      int way = fast > slow ? 1 : -1;
+      color c = way != way5[k] ? clrGray : way > 0 ? clrLimeGreen : clrTomato;
+      string slot = IntegerToString(n - 1 - i);
+      Segment(PRE + "fast" + slot, one[i - 1].time, wasFast, one[i].time, fast, clrGold, 1);
+      Segment(PRE + "slow" + slot, one[i - 1].time, wasSlow, one[i].time, slow, c, 3);
+     }
+   drawnBar = bar;
+  }
+
+// An arrow where it bought or sold, and what each trade made where it closed
+void DrawMarks()
+  {
+   datetime now = TimeTradeServer();
+   if(!marksDue || !HistorySelect(now - 86400, now + 86400))
+      return;
+   double away = Usual() * 0.8;
+   for(int i = 0; i < HistoryDealsTotal(); i++)
+     {
+      ulong deal = HistoryDealGetTicket(i);
+      if(deal == 0 || HistoryDealGetString(deal, DEAL_SYMBOL) != _Symbol || !Ours(HistoryDealGetInteger(deal, DEAL_MAGIC)))
+         continue;
+      string name = PRE + "deal" + IntegerToString((long)deal);
+      if(ObjectFind(0, name) >= 0)
+         continue;
+      datetime when = (datetime)HistoryDealGetInteger(deal, DEAL_TIME);
+      double price = HistoryDealGetDouble(deal, DEAL_PRICE);
+      long entry = HistoryDealGetInteger(deal, DEAL_ENTRY);
+      bool buy = HistoryDealGetInteger(deal, DEAL_TYPE) == DEAL_TYPE_BUY;
+      if(entry == DEAL_ENTRY_IN)
+        {
+         color c = buy ? clrDodgerBlue : clrOrangeRed;
+         ObjectCreate(0, name, OBJ_ARROW, 0, when, price);
+         ObjectSetInteger(0, name, OBJPROP_ARROWCODE, buy ? 233 : 234);
+         ObjectSetInteger(0, name, OBJPROP_ANCHOR, buy ? ANCHOR_TOP : ANCHOR_BOTTOM);
+         ObjectSetInteger(0, name, OBJPROP_COLOR, c);
+         ObjectSetInteger(0, name, OBJPROP_WIDTH, 3);
+         Quiet(name);
+         Words(name + "_t", when, price + (buy ? -away : away) * 2.0,
+               (buy ? "BUY " : "SELL ") + DoubleToString(HistoryDealGetDouble(deal, DEAL_VOLUME), 2), c, buy ? ANCHOR_UPPER : ANCHOR_LOWER);
+        }
+      else if(entry == DEAL_ENTRY_OUT)
+        {
+         double made = HistoryDealGetDouble(deal, DEAL_PROFIT) + HistoryDealGetDouble(deal, DEAL_SWAP) + HistoryDealGetDouble(deal, DEAL_COMMISSION);
+         Words(name, when, price, (made >= 0 ? "+" : "") + DoubleToString(made, 2), made >= 0 ? clrLimeGreen : clrTomato, ANCHOR_LEFT);
+        }
+     }
+   marksDue = false;
+  }
+
+void Picture(int open)
+  {
+   if(!Draw)
+      return;
+   DrawLines();
+   DrawMarks();
+   int trend = Trend();
+   Banner(PRE + "way", 20, trend > 0 ? "BUY" : trend < 0 ? "SELL" : "WAIT", trend > 0 ? clrLimeGreen : trend < 0 ? clrTomato : clrGray, 22);
+   Banner(PRE + "why", 54, trend > 0 ? "Trend is up" : trend < 0 ? "Trend is down" : "No clear trend: only a sharp move trades", clrSilver, 9);
+   // the prices that would set it off right now
+   bool ready = open == 0 && moveKnown && lastNeed > 0;
+   Level(PRE + "buy", ready ? pastPrice + lastNeed : 0, clrDodgerBlue, "BUY if price jumps to");
+   Level(PRE + "sell", ready ? pastPrice - lastNeed : 0, clrOrangeRed, "SELL if price drops to");
+   Level(PRE + "add", open > 0 && open < MaxTrades ? addAt : 0, addSide > 0 ? clrDodgerBlue : clrOrangeRed, addSide > 0 ? "Buys more above" : "Sells more below");
+   ChartRedraw();
+  }
+
+void OnTradeTransaction(const MqlTradeTransaction &what, const MqlTradeRequest &request, const MqlTradeResult &result)
+  {
+   if(what.type == TRADE_TRANSACTION_DEAL_ADD)
+      marksDue = true;
   }
 
 void Work()
@@ -377,6 +596,13 @@ void Work()
         }
       else if(open < MaxTrades)
         { way = AddWay(); why = "adding to the trend"; }
+      // a new run doesn't start at the very top or bottom
+      if(way != 0 && open == 0 && RsiMax > 0)
+        {
+         double rsi = Rsi();
+         if(way > 0 ? rsi > RsiMax : rsi < 100 - RsiMax)
+            way = 0;
+        }
       if(way != 0)
         {
          Enter(way, why);
@@ -387,11 +613,13 @@ void Work()
 
    MqlTick t;
    double spread = SymbolInfoTick(_Symbol, t) ? t.ask - t.bid : 0;
-   Comment("SOLSENSE sharp scalper 1.30 (demo)\n",
+   Comment("SOLSENSE sharp scalper 1.40 (demo)\n",
            "Trades open: ", IntegerToString(Count()), "\n",
            "Trend: ", Trend() > 0 ? "up" : Trend() < 0 ? "down" : "not clear", "\n",
            "Today: ", DoubleToString(DayProfit(), 2), " ", AccountInfoString(ACCOUNT_CURRENCY), "\n",
            "Spread: ", DoubleToString(spread, _Digits), "\n",
+           "RSI: ", DoubleToString(Rsi(), 0), "\n",
            "Move in ", IntegerToString(MoveSeconds), "s: ", DoubleToString(lastMove, 2), ", trades at ", DoubleToString(lastNeed, 2), "\n",
            said);
+   Picture(Count());
   }
