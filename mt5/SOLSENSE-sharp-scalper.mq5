@@ -3,28 +3,36 @@
 //| Put it on a gold chart, any timeframe, with Algo Trading on.     |
 //| It runs by itself: no key, no website.                           |
 //|                                                                  |
-//| It watches every price. When gold jumps or drops sharply within  |
-//| a few seconds, it trades the same way. Each trade has a stop.    |
-//| Once a trade is 1.50 up, its stop moves to lock 0.50, then       |
-//| follows 1.00 behind the best price. Those are dollars of the     |
-//| gold price: with 0.01 lot, 1.00 is one US dollar.                |
+//| It opens a trade when gold moves sharply, or, after a quiet      |
+//| spell, when the 1 and 5 minute trends agree and price pushes     |
+//| their way. It adds more trades only while that trend holds and   |
+//| every open trade already has its stop in profit.                 |
 //|                                                                  |
-//| Tested on October and November 2026 gold prices only. A short    |
-//| test on another market's prices: it can lose.                    |
+//| Each stop starts 3.00 away. Once a trade is 1.50 up, its stop    |
+//| locks most of the gain and follows the best price. These are     |
+//| dollars of the gold price: with 0.01 lot, 1.00 is one US dollar. |
+//| A trade's size is never more than 0.30 lot.                      |
+//|                                                                  |
+//| Tested on September to November 2026 gold prices from another    |
+//| market. It can lose, above all with a wide spread.               |
 //+------------------------------------------------------------------+
 #property copyright "SOLSENSE"
-#property version   "1.20"
+#property version   "1.30"
 #include <Trade\Trade.mqh>
 
-input double Lots           = 0.01; // Size of each trade, in lots
-input int    MaxTrades      = 4;    // Most trades for one sharp move (fewer on a small account)
-input double RiskPercent    = 5.0;  // One move may lose about this % of the account (never less than 1 trade)
+input double RiskPercent    = 2.0;  // A new trade may lose about this % of the account at its stop
+input double MaxLots        = 0.30; // Biggest trade (never more than 0.30)
+input int    MaxTrades      = 5;    // Most trades open while a trend runs
+input double StepUSD        = 1.0;  // Add one only after price moves this far past the last
 input int    MoveSeconds    = 5;    // A sharp move happens within this many seconds
-input double MoveTimes      = 2.0;  // ...and is this many usual 1-minute candles big
-input double StopUSD        = 6.0;  // First stop, in dollars of gold price
+input double MoveTimes      = 2.5;  // ...and is this many usual 1-minute candles big
+input int    QuietMinutes   = 10;   // With nothing open this long, join an agreed trend
+input double PushTimes      = 0.8;  // ...once price moves its way by this many usual candles
+input int    NeverWaitMinutes = 0;  // 0 = off. Else trade the 1-minute trend after this long (LOST in tests)
+input double StopUSD        = 3.0;  // First stop, in dollars of gold price
 input double ArmUSD         = 1.5;  // The stop starts moving once a trade is this far up
-input double LockUSD        = 0.5;  // ...and then keeps at least this much
-input double TrailUSD       = 1.0;  // ...following this far behind the best price
+input double KeepShare      = 0.7;  // ...and keeps at least this share of the best gain
+input double TrailUSD       = 1.0;  // ...never more than this far behind it
 input int    MaxMinutes     = 10;   // Close a trade after this many minutes
 input double MaxSpread      = 0.40; // No new trade if the spread is wider than this
 input double DayLossPercent = 20.0; // No new trades after losing this % of the account in a day
@@ -38,6 +46,9 @@ CTrade   trade;
 bool     started = false;
 datetime startTried = 0;
 datetime quietUntil = 0;
+datetime flatSince = 0; // 0 lets the first quiet-spell trade happen at once
+bool     hadTrades = false;
+bool     moveKnown = false;
 string   said = "Watching every price for a sharp move";
 string   lastPrinted = "";
 double   lastMove = 0, lastNeed = 0;
@@ -137,8 +148,8 @@ void Say(string what)
      }
   }
 
-// Opens the trades for one move. side is 1 to buy, -1 to sell.
-bool Enter(int side)
+// Opens one trade. side is 1 to buy, -1 to sell.
+bool Enter(int side, string why)
   {
    MqlTick t;
    if(!SymbolInfoTick(_Symbol, t) || t.bid <= 0 || t.ask <= 0 || TimeTradeServer() - t.time > 120)
@@ -152,53 +163,42 @@ bool Enter(int side)
      { Say("Stopped for today: the daily loss limit is reached"); return false; }
    double spread = t.ask - t.bid;
    if(spread > MaxSpread)
-     { Say("Spread too wide: " + DoubleToString(spread, _Digits) + " (most allowed " + DoubleToString(MaxSpread, 2) + ")"); return false; }
+     { Say("Spread too wide for a new trade (most allowed " + DoubleToString(MaxSpread, 2) + ")"); return false; }
 
    double step = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
    double small = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
-   double big = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
-   if(step <= 0 || small <= 0)
-      return false;
-   double lots = MathMin(big, MathMax(small, MathFloor(Lots / step + 0.000001) * step));
+   double big = MathMin(SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX), MathMin(MaxLots, 0.30));
+   if(step <= 0 || small <= 0 || small > big + 0.000001)
+     { Say("The smallest trade here is above the biggest allowed"); return false; }
+   ENUM_ORDER_TYPE type = side > 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
    double price = side > 0 ? t.ask : t.bid;
    double stop = MathMax(StopUSD, spread + (double)(SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) + 1) * _Point);
-   double loses = 0;
-   if(!OrderCalcProfit(side > 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, _Symbol, lots, price, price - side * stop, loses) || loses >= 0)
+   double loses = 0; // by one whole lot, if the stop is hit
+   if(!OrderCalcProfit(type, _Symbol, 1.0, price, price - side * stop, loses) || loses >= 0)
      { Say("The broker gave no contract details"); return false; }
-   int many = (int)MathFloor(AccountInfoDouble(ACCOUNT_EQUITY) * RiskPercent / 100.0 / -loses);
-   many = (int)MathMax(1, MathMin(many, MathMin(MaxTrades, 4)));
-   if(!Hedging())
-      many = 1;
+   // The size grows with the account, between the broker's smallest and the cap
+   double lots = AccountInfoDouble(ACCOUNT_EQUITY) * RiskPercent / 100.0 / -loses;
+   lots = MathMax(small, MathMin(big, MathFloor(lots / step + 0.000001) * step));
+   double need = 0;
+   if(!OrderCalcMargin(type, _Symbol, lots, price, need) || need > AccountInfoDouble(ACCOUNT_MARGIN_FREE) * 0.8)
+     { Say("Not enough free margin for another trade"); return false; }
 
    trade.SetExpertMagicNumber(MAGIC);
    trade.SetTypeFillingBySymbol(_Symbol);
    trade.SetDeviationInPoints(50);
-   int opened = 0;
-   for(int i = 0; i < many; i++)
+   double sl = ToTick(price - side * stop);
+   if(side > 0)
+      trade.Buy(NormalizeDouble(lots, 8), _Symbol, 0, sl, 0, "SH");
+   else
+      trade.Sell(NormalizeDouble(lots, 8), _Symbol, 0, sl, 0, "SH");
+   uint code = trade.ResultRetcode();
+   if(code != TRADE_RETCODE_DONE && code != TRADE_RETCODE_PLACED && code != TRADE_RETCODE_DONE_PARTIAL)
      {
-      double need = 0;
-      if(!OrderCalcMargin(side > 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, _Symbol, lots, price, need) || need > AccountInfoDouble(ACCOUNT_MARGIN_FREE) * 0.8)
-        {
-         if(opened == 0)
-            Say("Not enough free margin for one trade: it needs " + DoubleToString(need, 2));
-         break;
-        }
-      double sl = ToTick(price - side * stop);
-      if(side > 0)
-         trade.Buy(NormalizeDouble(lots, 8), _Symbol, 0, sl, 0, "SH");
-      else
-         trade.Sell(NormalizeDouble(lots, 8), _Symbol, 0, sl, 0, "SH");
-      uint code = trade.ResultRetcode();
-      if(code != TRADE_RETCODE_DONE && code != TRADE_RETCODE_PLACED && code != TRADE_RETCODE_DONE_PARTIAL)
-        {
-         Say("Broker refused the trade: " + trade.ResultRetcodeDescription());
-         break;
-        }
-      opened++;
-     }
-   if(opened == 0)
+      Say("Broker refused the trade: " + trade.ResultRetcodeDescription());
+      quietUntil = TimeLocal() + 30;
       return false;
-   Say((side > 0 ? "Bought " : "Sold ") + IntegerToString(opened) + " x " + DoubleToString(lots, 2) + " lots");
+     }
+   Say((side > 0 ? "Bought " : "Sold ") + DoubleToString(lots, 2) + " lots: " + why);
    return true;
   }
 
@@ -237,7 +237,7 @@ void Look()
         }
       if(best < ArmUSD)
          continue;
-      double level = open + side * MathMax(LockUSD, best - TrailUSD);
+      double level = open + side * MathMax(MathMax(best * KeepShare, best - TrailUSD), 0.10);
       double gap = MathMax(0.05, nearest);
       level = side > 0 ? MathMin(level, price - gap) : MathMax(level, price + gap);
       level = ToTick(level);
@@ -251,28 +251,30 @@ void Look()
   }
 
 // How far the price has moved within the last few seconds: 1 sharp up, -1 sharp down, 0 nothing
-int Sharp()
+int Sharp(double usual)
   {
+   moveKnown = false;
+   lastMove = 0;
    MqlTick t, past[];
    if(!SymbolInfoTick(_Symbol, t) || t.bid <= 0 || TimeTradeServer() - t.time > 30)
       return 0;
    ulong from = (ulong)t.time_msc - (ulong)MoveSeconds * 1000;
    int n = CopyTicksRange(_Symbol, past, COPY_TICKS_INFO, from, (ulong)t.time_msc);
-   double usual = Usual();
-   if(n < 2 || usual <= 0 || past[0].bid <= 0)
+   if(n < 2 || usual <= 0 || past[0].bid <= 0 || t.time_msc - past[0].time_msc < (long)(MoveSeconds - 2) * 1000)
       return 0;
+   moveKnown = true;
    lastMove = t.bid - past[0].bid;
    lastNeed = MathMax(MoveTimes * usual, 0.5);
-   if(t.time_msc - past[0].time_msc < (long)(MoveSeconds - 2) * 1000 || MathAbs(lastMove) < lastNeed)
+   if(MathAbs(lastMove) < lastNeed)
       return 0;
    return lastMove > 0 ? 1 : -1;
   }
 
-// The way the last 5-minute candles are going, for the first trade
-int FiveWay()
+// The way the finished candles of one timeframe are going
+int Way(ENUM_TIMEFRAMES frame)
   {
    double c[];
-   int n = CopyClose(_Symbol, PERIOD_M5, 1, 60, c);
+   int n = CopyClose(_Symbol, frame, 1, 200, c);
    if(n < 30)
       return 0;
    double fast = c[0], slow = c[0];
@@ -284,6 +286,44 @@ int FiveWay()
    return fast > slow ? 1 : -1;
   }
 
+// The trend both timeframes agree on, or 0
+int Trend()
+  {
+   int five = Way(PERIOD_M5);
+   return Way(PERIOD_M1) == five ? five : 0;
+  }
+
+// The way to add another trade, or 0: the trend still holds, every open trade has its stop in
+// profit, and the price has moved on past the newest one
+int AddWay()
+  {
+   MqlTick t;
+   if(!Hedging() || !SymbolInfoTick(_Symbol, t))
+      return 0;
+   int side = 0;
+   long newestAt = 0;
+   double newest = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      if(PositionGetTicket(i) == 0 || PositionGetString(POSITION_SYMBOL) != _Symbol || !Ours(PositionGetInteger(POSITION_MAGIC)))
+         continue;
+      int one = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY ? 1 : -1;
+      double open = PositionGetDouble(POSITION_PRICE_OPEN);
+      double sl = PositionGetDouble(POSITION_SL);
+      if((side != 0 && one != side) || sl <= 0 || one * (sl - open) <= 0)
+         return 0;
+      side = one;
+      if(PositionGetInteger(POSITION_TIME_MSC) >= newestAt)
+        {
+         newestAt = PositionGetInteger(POSITION_TIME_MSC);
+         newest = open;
+        }
+     }
+   if(side == 0 || side * ((side > 0 ? t.bid : t.ask) - newest) < StepUSD || Trend() != side)
+      return 0;
+   return side;
+  }
+
 void Work()
   {
    if(!IsDemo())
@@ -292,29 +332,64 @@ void Work()
      { Comment("SOLSENSE sharp scalper\nPut me on a gold chart (XAUUSD or GOLD)."); return; }
    Look();
 
+   // Note when the last trade closed: the quiet spell is counted from then
+   int open = Count();
+   if(open == 0 && hadTrades)
+     {
+      flatSince = TimeLocal();
+      if(quietUntil < TimeLocal() + 5)
+         quietUntil = TimeLocal() + 5;
+     }
+   hadTrades = open > 0;
+
    if(StartNow && !started && TimeLocal() - startTried >= 10)
      {
       startTried = TimeLocal();
-      int way = FiveWay();
-      if(Count() > 0)
+      int way = Way(PERIOD_M5);
+      if(open > 0)
          started = true;
       else if(way != 0)
-         started = Enter(way);
+        {
+         started = Enter(way, "starting");
+         if(started)
+            open = Count();
+        }
      }
 
-   int sharp = Sharp();
-   if(sharp != 0 && Count() == 0 && TimeLocal() >= quietUntil)
+   double usual = Usual();
+   int sharp = Sharp(usual);
+   if(TimeLocal() >= quietUntil)
      {
-      Enter(sharp);
-      quietUntil = TimeLocal() + 5;
+      int way = 0;
+      string why = "";
+      if(open == 0)
+        {
+         if(sharp != 0)
+           { way = sharp; why = "sharp move"; }
+         else if(moveKnown && TimeLocal() - flatSince >= QuietMinutes * 60)
+           {
+            int trend = Trend();
+            if(trend != 0 && trend * lastMove >= PushTimes * usual)
+              { way = trend; why = "trend"; }
+           }
+         if(way == 0 && NeverWaitMinutes > 0 && TimeLocal() - flatSince >= NeverWaitMinutes * 60)
+           { way = Way(PERIOD_M1); why = "not waiting"; }
+        }
+      else if(open < MaxTrades)
+        { way = AddWay(); why = "adding to the trend"; }
+      if(way != 0)
+        {
+         Enter(way, why);
+         if(quietUntil < TimeLocal() + 2)
+            quietUntil = TimeLocal() + 2;
+        }
      }
-   if(Count() > 0)
-      quietUntil = TimeLocal() + 5;
 
    MqlTick t;
    double spread = SymbolInfoTick(_Symbol, t) ? t.ask - t.bid : 0;
-   Comment("SOLSENSE sharp scalper 1.20 (demo)\n",
+   Comment("SOLSENSE sharp scalper 1.30 (demo)\n",
            "Trades open: ", IntegerToString(Count()), "\n",
+           "Trend: ", Trend() > 0 ? "up" : Trend() < 0 ? "down" : "not clear", "\n",
            "Today: ", DoubleToString(DayProfit(), 2), " ", AccountInfoString(ACCOUNT_CURRENCY), "\n",
            "Spread: ", DoubleToString(spread, _Digits), "\n",
            "Move in ", IntegerToString(MoveSeconds), "s: ", DoubleToString(lastMove, 2), ", trades at ", DoubleToString(lastNeed, 2), "\n",
