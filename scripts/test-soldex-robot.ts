@@ -261,7 +261,7 @@ console.log('Staying inside the lines')
 {
   const { s, t } = await working(); await s.as('ann', 'rest', { on: true }); await s.trade('buy', 'EUR/USD'); await pass(3 * MIN, t); check(!t.log.length, 'paused, it buys nothing')
   await s.as('ann', 'rest', { on: false }); await s.trade('buy', 'EUR/USD', 0.2, now, 'y'); await pass(2 * MIN, t); await s.as('ann', 'rest', { on: true }); await s.trade('sell', 'EUR/USD'); await pass(3 * MIN, t); check(t.log.length === 2 && !t.positions.length, 'and still sells')
-  await s.as('ann', 'rest', { on: false }); await s.trade('buy', 'AAPL'); await s.as(undefined, 'open', { to: 'off' }); await pass(6 * MIN, t); check(t.log.length === 2 && s.orders('AAPL')[0].state === 'ready', 'the off switch stops buys already on their way')
+  await s.as('ann', 'rest', { on: false }); await s.trade('buy', 'AAPL'); await s.as(undefined, 'open', { to: 'off' }); await pass(6 * MIN, t); check(t.log.length === 2 && s.orders('AAPL')[0].state === 'ready', 'the off switch stops buys already on their way'); check(/isn’t taking new trades/.test(t.said), 'and the robot says so, not that it’s working', t.said)
   await s.as(undefined, 'open', { to: 'on' }); await pass(3 * MIN, t); check(t.positions.length === 1, 'and lets them go when it’s back on')
   await s.as('ann', 'leave'); t.next = now; await pass(3 * MIN, t); await s.trade('sell', 'AAPL'); await pass(12 * MIN, t)
   check(t.positions.length === 1 && s.orders('AAPL')[0].state === 'left' && (await s.as('ann', 'mine')).robot === null && !/hash|equity|"login"|broker"/.test(JSON.stringify(s.row())), 'removing it forgets the account and touches nothing in MT5', s.row())
@@ -269,6 +269,12 @@ console.log('Staying inside the lines')
 {
   const { s, t } = await working({ hedge: false }); t.positions.push({ ticket: 5, symbol: 'EURUSDm', lots: 1, price: 1, tag: '', ours: false }); await s.trade('buy', 'EUR/USD'); await pass(3 * MIN, t)
   check(!t.log.length && /hold this yourself/.test(s.orders()[0].why), 'where MT5 can’t keep two trades apart, it leaves yours alone')
+}
+{
+  // Opened to one other account only, after this robot was set up: it says so, and the missed buy says why.
+  const { s, t } = await working(); await s.db.patch(s.db.all('settings').find(x => x.key === 'robot')!._id, { value: 'bob' }); await s.trade('buy', 'EUR/USD'); await pass(3 * MIN, t)
+  check(!t.log.length && /isn’t taking new trades/.test(t.said), 'opened to somebody else, this robot says it takes no new trades', t.said)
+  const back = now; now += 4 * HOUR; t.next = now; await pass(2 * MIN, t); check(/had stopped new trades/.test(s.orders()[0].why), 'and the missed buy doesn’t blame MT5', s.orders()); now = back // The later checks count on the time of day.
 }
 {
   // Two hundred and fifty people at once.
