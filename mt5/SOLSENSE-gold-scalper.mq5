@@ -15,7 +15,7 @@
 //| Chosen on gold prices from Dec 2025 to Nov 2026. It can lose.    |
 //+------------------------------------------------------------------+
 #property copyright "SOLSENSE"
-#property version   "2.10"
+#property version   "2.20"
 #include <Trade\Trade.mqh>
 
 input string Key            = "";    // Your key from arcsense.site/scalper (empty: use the settings below)
@@ -25,11 +25,12 @@ input double MostPercent    = 15.0;  // Most the smallest possible trade may los
 input double DayLossPercent = 10.0;  // No new trades after losing this % in a day
 input int    MaxTrades      = 4;     // Trades per signal, 1 to 4
 input bool   LockProfit     = true;  // Move the stop up as a trade gains
-input bool   UseDip         = true;  // Dip in the trend (1 minute, day)
-input bool   UseBurst       = true;  // Night burst (5 minutes)
+input bool   UseDip         = false; // Dip in the trend (1 minute, day)
+input bool   UseBurst       = false; // Night burst (5 minutes)
 input bool   UseBreakout    = false; // Night breakout (5 minutes)
 input bool   UsePullback    = false; // Slow pullback (15 minutes)
-input bool   UseQuick       = false; // Fast scalp (lost money in tests)
+input bool   UseQuick       = true;  // Snipe: trades at once, small profits (lost money in tests)
+input bool   StartNow       = true;  // Snipe opens a trade as soon as it starts
 
 #define HOME  "https://arcsense.site"
 #define MAGIC 7074000 // plus the strategy's number
@@ -41,7 +42,7 @@ input bool   UseQuick       = false; // Fast scalp (lost money in tests)
 #define QUICK 4
 
 CTrade   trade;
-string   NAMES[COUNT] = {"Dip", "Burst", "Breakout", "Pullback", "Quick"};
+string   NAMES[COUNT] = {"Dip", "Burst", "Breakout", "Pullback", "Snipe"};
 ENUM_TIMEFRAMES FRAME[COUNT] = {PERIOD_M1, PERIOD_M5, PERIOD_M5, PERIOD_M15, PERIOD_M1};
 datetime seen[COUNT];
 bool     use[COUNT];
@@ -54,6 +55,8 @@ string   said = "Watching the gold chart";
 ulong    got = 0;          // The last finished trade SOLSENSE has kept
 bool     heard = false;    // SOLSENSE has answered at least once
 datetime nextCall = 0;
+bool     startedNow = false;
+datetime startTried = 0;
 string   link = "";        // What to show about the connection
 
 int OnInit()
@@ -167,6 +170,16 @@ int HourTrend()
    return Ema(r, n, 20) > Ema(r, n, 100) ? 1 : -1;
   }
 
+// The way the last 5-minute candles are going: 1 up, -1 down, 0 not known yet
+int FiveTrend()
+  {
+   MqlRates r[];
+   int n = Candles(PERIOD_M5, 200, r);
+   if(n < 50)
+      return 0;
+   return Ema(r, n, 9) > Ema(r, n, 21) ? 1 : -1;
+  }
+
 bool Hours(int strategy)
   {
    MqlDateTime d;
@@ -217,6 +230,17 @@ bool Signal(int s, const MqlRates &r[], int n, int &side, double &stop)
          side = -1;
       stop = usual * 3.0;
      }
+   else if(s == QUICK)
+     {
+      // A small step back against the 5-minute direction
+      int way = FiveTrend();
+      double rsi = Rsi(r, n);
+      if(way > 0 && rsi < 45)
+         side = 1;
+      if(way < 0 && rsi > 55)
+         side = -1;
+      stop = usual * 3.0;
+     }
    else
      {
       double fast = Ema(r, n, 9), slow = Ema(r, n, 21);
@@ -224,20 +248,9 @@ bool Signal(int s, const MqlRates &r[], int n, int &side, double &stop)
          side = 1;
       if(fast < slow && r[last].high >= fast && r[last].close < fast && r[last].close < r[last].open)
          side = -1;
-      if(s == PULLBACK)
-        {
-         if(side != HourTrend())
-            side = 0;
-         stop = usual * 3.0;
-        }
-      else
-        {
-         MqlRates five[];
-         int m = Candles(PERIOD_M5, 200, five);
-         if(m < 50 || side != (Ema(five, m, 9) > Ema(five, m, 21) ? 1 : -1))
-            side = 0;
-         stop = usual * 1.5;
-        }
+      if(side != HourTrend())
+         side = 0;
+      stop = usual * 3.0;
      }
    return side != 0;
   }
@@ -289,7 +302,7 @@ double ToTick(double price)
 // Take profits, in stops, for one to four trades
 double Target(int strategy, int legs, int leg)
   {
-   double quick[4] = {0.7, 1.0, 1.3, 1.6};
+   double quick[4] = {0.3333, 0.4333, 0.5333, 0.6667}; // 1 to 2 usual 1-minute candles
    if(strategy == QUICK)
       return quick[leg];
    if(legs == 1)
@@ -370,7 +383,8 @@ void Enter(int strategy, int side, double stop)
    for(int leg = 0; leg < legs; leg++)
      {
       double sl = ToTick(price - side * stop);
-      double tp = ToTick(price + side * MathMax(stop * Target(strategy, legs, leg), least));
+      double aim = MathMax(stop * Target(strategy, legs, leg), strategy == QUICK ? MathMax(least, 2 * spread) : least);
+      double tp = ToTick(price + side * aim);
       if(side > 0)
          trade.Buy(NormalizeDouble(each, 8), _Symbol, 0, sl, tp, "SC " + name);
       else
@@ -400,7 +414,7 @@ void CloseOld()
       ulong ticket = PositionGetTicket(i);
       if(ticket == 0 || PositionGetString(POSITION_SYMBOL) != _Symbol || !Ours(PositionGetInteger(POSITION_MAGIC)))
          continue;
-      int limit = PositionGetInteger(POSITION_MAGIC) == MAGIC + QUICK ? 15 * 60 : 720 * 60;
+      int limit = PositionGetInteger(POSITION_MAGIC) == MAGIC + QUICK ? 30 * 60 : 720 * 60;
       if(TimeTradeServer() - (datetime)PositionGetInteger(POSITION_TIME) < limit)
          continue;
       trade.SetTypeFillingBySymbol(_Symbol);
@@ -467,6 +481,21 @@ void Work()
      { said = "Put me on a gold chart (XAUUSD or GOLD)"; Show(); return; }
    CloseOld();
    LockStops();
+   // Snipe doesn't wait for a signal the first time: one trade at once, the way the 5-minute candles are going
+   if(StartNow && !startedNow && openNew && use[QUICK] && TimeLocal() - startTried >= 5)
+     {
+      startTried = TimeLocal();
+      MqlRates one[];
+      int m = Candles(PERIOD_M1, 300, one);
+      int way = FiveTrend();
+      if(Count() > 0)
+         startedNow = true;
+      else if(m >= 60 && way != 0)
+        {
+         Enter(QUICK, way, Usual(one, m) * 3.0);
+         startedNow = Count() > 0;
+        }
+     }
    for(int s = 0; s < COUNT; s++)
      {
       datetime bar = iTime(_Symbol, FRAME[s], 0);

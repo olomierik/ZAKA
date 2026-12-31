@@ -6,12 +6,12 @@ export const STRATEGIES = [
   { id: 'burst', name: 'Night burst', when: '02:00 to 10:00', what: 'On 5-minute candles: follows an unusually large candle that goes the hourly trend’s way.' },
   { id: 'breakout', name: 'Night breakout', when: '02:00 to 10:00', what: 'On 5-minute candles: follows the price out of its last 20 candles. More trades, weaker in the test.' },
   { id: 'pullback', name: 'Slow pullback', when: '02:00 to 10:00', what: 'On 15-minute candles: joins the trend after a small step back. Few trades, held for hours.' },
-  { id: 'quick', name: 'Fast scalp', when: 'all day', what: 'Many quick 1-minute trades. It lost money in every test, because the spread costs more than it earns.' },
+  { id: 'quick', name: 'Snipe', when: 'all day', what: 'Trades as soon as it starts, then on every small step back, and banks small profits. In the test it won 6 trades in 10 and still lost money, because the spread costs more than the small wins earn.' },
 ] as const
 export type StrategyId = (typeof STRATEGIES)[number]['id']
 
 export type Settings = { on: boolean; risk: number; most: number; dayLoss: number; trades: number; /** Move each trade's stop up as it gains. */ lock: boolean } & Record<StrategyId, boolean>
-export const DEFAULTS: Settings = { on: true, risk: 2, most: 15, dayLoss: 10, trades: 4, lock: true, dip: true, burst: true, breakout: false, pullback: false, quick: false }
+export const DEFAULTS: Settings = { on: true, risk: 2, most: 15, dayLoss: 10, trades: 4, lock: true, dip: false, burst: false, breakout: false, pullback: false, quick: true }
 /** The smallest and largest each number may be set to. The robot holds itself to these too. */
 export const LIMITS = { risk: [0.5, 5], most: [5, 30], dayLoss: [3, 50], trades: [1, 4] } as const
 
