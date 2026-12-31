@@ -18,21 +18,23 @@
 //| dollars of the gold price: with 0.01 lot, 1.00 is one US dollar. |
 //| A trade's size is never more than 0.30 lot.                      |
 //|                                                                  |
-//| Tested on September to November 2026 gold prices from another    |
-//| market. It can lose, above all with a wide spread.               |
+//| Tested on August to November 2026 gold prices from another       |
+//| market. It LOST in August. The sharp-move trades alone           |
+//| (TrendTrades off) made money in all four months.                 |
 //+------------------------------------------------------------------+
 #property copyright "SOLSENSE"
-#property version   "1.50"
+#property version   "1.60"
 #include <Trade\Trade.mqh>
 
 input ENUM_TIMEFRAMES EntryFrame = PERIOD_M1; // Candles it reads for entries (put the chart on this)
 input ENUM_TIMEFRAMES TrendFrame = PERIOD_M5; // Candles that must agree on the trend
-input double RiskPercent    = 1.0;  // A new trade may lose about this % of the account at its stop
+input double RiskPercent    = 0.5;  // A new trade may lose about this % of the account at its stop
 input double MaxLots        = 0.30; // Biggest trade (never more than 0.30)
 input int    MaxTrades      = 5;    // Most trades open while a trend runs
 input double StepUSD        = 1.0;  // Add one only after price moves this far past the last
 input int    MoveSeconds    = 5;    // A sharp move happens within this many seconds
-input double MoveTimes      = 2.5;  // ...and is this many usual 1-minute candles big
+input double MoveTimes      = 3.0;  // ...and is this many usual 1-minute candles big
+input bool   TrendTrades    = true; // Also trade the trend between sharp moves (more trades; LOST in Aug)
 input int    QuietMinutes   = 10;   // With nothing open this long, join an agreed trend
 input double PushTimes      = 0.8;  // ...once price moves its way by this many usual candles
 input int    NeverWaitMinutes = 0;  // 0 = off. Else trade the 1-minute trend after this long (LOST in tests)
@@ -594,8 +596,14 @@ void Work()
       if(open == 0)
         {
          if(sharp != 0)
-           { way = sharp; why = "sharp move"; }
-         else if(moveKnown && TimeLocal() - flatSince >= QuietMinutes * 60)
+           {
+            // never against a trend that both timeframes agree on
+            if(Trend() == -sharp)
+               Say("Sharp move skipped: it goes against the trend");
+            else
+              { way = sharp; why = "sharp move"; }
+           }
+         else if(TrendTrades && moveKnown && TimeLocal() - flatSince >= QuietMinutes * 60)
            {
             int trend = Trend();
             if(trend != 0 && trend * lastMove >= PushTimes * usual)
@@ -611,7 +619,10 @@ void Work()
         {
          double rsi = Rsi();
          if(way > 0 ? rsi > RsiMax : rsi < 100 - RsiMax)
+           {
+            Say("Skipped: RSI says the move has already gone far");
             way = 0;
+           }
         }
       if(way != 0)
         {
@@ -623,7 +634,7 @@ void Work()
 
    MqlTick t;
    double spread = SymbolInfoTick(_Symbol, t) ? t.ask - t.bid : 0;
-   Comment("SOLSENSE sharp scalper 1.50 (demo)\n",
+   Comment("SOLSENSE sharp scalper 1.60 (demo)\n",
            "Trades open: ", IntegerToString(Count()), "\n",
            "Trend: ", Trend() > 0 ? "up" : Trend() < 0 ? "down" : "not clear", "\n",
            "Today: ", DoubleToString(DayProfit(), 2), " ", AccountInfoString(ACCOUNT_CURRENCY), "\n",
