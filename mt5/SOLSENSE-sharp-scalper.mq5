@@ -23,7 +23,7 @@
 //| (TrendTrades off) made money in all four months.                 |
 //+------------------------------------------------------------------+
 #property copyright "SOLSENSE"
-#property version   "1.60"
+#property version   "1.70"
 #include <Trade\Trade.mqh>
 
 input ENUM_TIMEFRAMES EntryFrame = PERIOD_M1; // Candles it reads for entries (put the chart on this)
@@ -35,6 +35,7 @@ input double StepUSD        = 1.0;  // Add one only after price moves this far p
 input int    MoveSeconds    = 5;    // A sharp move happens within this many seconds
 input double MoveTimes      = 3.0;  // ...and is this many usual 1-minute candles big
 input bool   TrendTrades    = true; // Also trade the trend between sharp moves (more trades; LOST in Aug)
+input double TrendFromBalance = 500; // ...but only once the account holds this much (0 = from the start)
 input int    QuietMinutes   = 10;   // With nothing open this long, join an agreed trend
 input double PushTimes      = 0.8;  // ...once price moves its way by this many usual candles
 input int    NeverWaitMinutes = 0;  // 0 = off. Else trade the 1-minute trend after this long (LOST in tests)
@@ -294,6 +295,12 @@ int Sharp(double usual)
    if(MathAbs(lastMove) < lastNeed)
       return 0;
    return lastMove > 0 ? 1 : -1;
+  }
+
+// Trend trades only when switched on and the account is big enough to take their losing spells
+bool TrendOn()
+  {
+   return TrendTrades && AccountInfoDouble(ACCOUNT_BALANCE) >= TrendFromBalance;
   }
 
 // The way the finished candles of one timeframe are going
@@ -603,7 +610,7 @@ void Work()
             else
               { way = sharp; why = "sharp move"; }
            }
-         else if(TrendTrades && moveKnown && TimeLocal() - flatSince >= QuietMinutes * 60)
+         else if(TrendOn() && moveKnown && TimeLocal() - flatSince >= QuietMinutes * 60)
            {
             int trend = Trend();
             if(trend != 0 && trend * lastMove >= PushTimes * usual)
@@ -634,12 +641,13 @@ void Work()
 
    MqlTick t;
    double spread = SymbolInfoTick(_Symbol, t) ? t.ask - t.bid : 0;
-   Comment("SOLSENSE sharp scalper 1.60 (demo)\n",
+   Comment("SOLSENSE sharp scalper 1.70 (demo)\n",
            "Trades open: ", IntegerToString(Count()), "\n",
            "Trend: ", Trend() > 0 ? "up" : Trend() < 0 ? "down" : "not clear", "\n",
            "Today: ", DoubleToString(DayProfit(), 2), " ", AccountInfoString(ACCOUNT_CURRENCY), "\n",
            "Spread: ", DoubleToString(spread, _Digits), "\n",
            "RSI: ", DoubleToString(Rsi(), 0), "\n",
+           "Trades: ", TrendOn() ? "sharp moves and the trend" : "sharp moves only" + (TrendTrades ? ", trend too from " + DoubleToString(TrendFromBalance, 0) : ""), "\n",
            "Move in ", IntegerToString(MoveSeconds), "s: ", DoubleToString(lastMove, 2), ", trades at ", DoubleToString(lastNeed, 2), "\n",
            said);
    Picture(Count());
