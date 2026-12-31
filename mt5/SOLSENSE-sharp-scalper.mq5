@@ -20,7 +20,7 @@
 #property version   "1.30"
 #include <Trade\Trade.mqh>
 
-input double RiskPercent    = 2.0;  // A new trade may lose about this % of the account at its stop
+input double RiskPercent    = 1.0;  // A new trade may lose about this % of the account at its stop
 input double MaxLots        = 0.30; // Biggest trade (never more than 0.30)
 input int    MaxTrades      = 5;    // Most trades open while a trend runs
 input double StepUSD        = 1.0;  // Add one only after price moves this far past the last
