@@ -1,0 +1,62 @@
+name: Compile MT5 scalper
+
+# Builds mt5/*.mq5 with MetaTrader's own MetaEditor and commits the .ex5 and the compiler's log back to the branch.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['mt5/**.mq5', '.github/workflows/mt5-compile.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compile:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MetaTrader 5 from MetaQuotes
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest 'https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe' -OutFile "$env:RUNNER_TEMP\mt5setup.exe"
+          Start-Process "$env:RUNNER_TEMP\mt5setup.exe" -ArgumentList '/auto'
+          $dir = 'C:\Program Files\MetaTrader 5'
+          for ($i = 0; $i -lt 90 -and -not (Test-Path "$dir\metaeditor64.exe"); $i++) { Start-Sleep 10 }
+          if (-not (Test-Path "$dir\metaeditor64.exe")) { throw 'MetaTrader did not install' }
+          Start-Sleep 30
+          Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force
+          # Running it once unpacks the standard include files beside it
+          Start-Process "$dir\terminal64.exe" -ArgumentList '/portable'
+          for ($i = 0; $i -lt 60 -and -not (Test-Path "$dir\MQL5\Include\Trade\Trade.mqh"); $i++) { Start-Sleep 5 }
+          Start-Sleep 15
+          Get-Process terminal64 -ErrorAction SilentlyContinue | Stop-Process -Force
+
+      - name: Compile
+        shell: pwsh
+        run: |
+          $dir = 'C:\Program Files\MetaTrader 5'
+          $trade = Get-ChildItem "$dir\MQL5\Include\Trade\Trade.mqh", "$env:APPDATA\MetaQuotes\Terminal\*\MQL5\Include\Trade\Trade.mqh" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $trade) { throw 'The standard include files were not found' }
+          $mql = $trade.Directory.Parent.Parent.FullName
+          $failed = $false
+          Get-ChildItem mt5\*.mq5 | ForEach-Object {
+            $out = $_.FullName -replace '\.mq5$', '.ex5'
+            $log = $_.FullName -replace '\.mq5$', '.log'
+            Remove-Item $out -ErrorAction SilentlyContinue
+            Start-Process "$dir\metaeditor64.exe" -ArgumentList "/compile:`"$($_.FullName)`"", "/include:`"$mql`"", "/log:`"$log`"" -Wait
+            if (Test-Path $log) { $text = Get-Content $log -Encoding Unicode; $text; $text | Set-Content $log -Encoding utf8 }
+            if (-not (Test-Path $out)) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Commit the result
+        if: always()
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f mt5/*.log mt5/*.ex5 2>/dev/null || git add -f mt5/*.log 2>/dev/null || echo "Nothing to add"
+          git diff --cached --quiet || { git commit -m 'MT5: compiled with MetaEditor [skip ci]' && git push; }
