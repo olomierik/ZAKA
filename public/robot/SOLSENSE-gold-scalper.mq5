@@ -15,7 +15,7 @@
 //| Chosen on gold prices from Dec 2025 to Nov 2026. It can lose.    |
 //+------------------------------------------------------------------+
 #property copyright "SOLSENSE"
-#property version   "2.20"
+#property version   "2.30"
 #include <Trade\Trade.mqh>
 
 input string Key            = "";    // Your key from arcsense.site/scalper (empty: use the settings below)
@@ -25,11 +25,11 @@ input double MostPercent    = 15.0;  // Most the smallest possible trade may los
 input double DayLossPercent = 10.0;  // No new trades after losing this % in a day
 input int    MaxTrades      = 4;     // Trades per signal, 1 to 4
 input bool   LockProfit     = true;  // Move the stop up as a trade gains
-input bool   UseDip         = false; // Dip in the trend (1 minute, day)
-input bool   UseBurst       = false; // Night burst (5 minutes)
+input bool   UseDip         = true;  // Sharp dip scalp (1 minute, day)
+input bool   UseBurst       = true;  // Night burst (5 minutes)
 input bool   UseBreakout    = false; // Night breakout (5 minutes)
 input bool   UsePullback    = false; // Slow pullback (15 minutes)
-input bool   UseQuick       = true;  // Snipe: trades at once, small profits (lost money in tests)
+input bool   UseQuick       = false; // Snipe: trades at once, small profits (lost money in tests)
 input bool   StartNow       = true;  // Snipe opens a trade as soon as it starts
 
 #define HOME  "https://arcsense.site"
@@ -201,9 +201,13 @@ bool Signal(int s, const MqlRates &r[], int n, int &side, double &stop)
      {
       int trend = HourTrend();
       double rsi = Rsi(r, n);
-      if(trend > 0 && rsi < 22)
+      // Only a really sharp dip. From 15:00 East Africa time (the US session) a slightly smaller one counts too.
+      MqlDateTime now;
+      TimeToStruct(TimeGMT(), now);
+      double deep = now.hour >= 12 ? 25 : 20;
+      if(trend > 0 && rsi < deep)
          side = 1;
-      if(trend < 0 && rsi > 78)
+      if(trend < 0 && rsi > 100 - deep)
          side = -1;
       stop = usual * 3.0;
      }
@@ -305,6 +309,18 @@ double Target(int strategy, int legs, int leg)
    double quick[4] = {0.3333, 0.4333, 0.5333, 0.6667}; // 1 to 2 usual 1-minute candles
    if(strategy == QUICK)
       return quick[leg];
+   if(strategy == DIP || strategy == BURST)
+     {
+      // The first profit is banked early: half a stop
+      if(legs == 1)
+         return 1.5;
+      if(legs == 2)
+         return leg == 0 ? 1.0 : 2.0;
+      if(legs == 3)
+         return leg == 0 ? 0.5 : leg == 1 ? 1.0 : 2.0;
+      double scalp[4] = {0.5, 1.0, 1.5, 2.0};
+      return scalp[leg];
+     }
    if(legs == 1)
       return 2.0;
    if(legs == 2)
@@ -414,7 +430,8 @@ void CloseOld()
       ulong ticket = PositionGetTicket(i);
       if(ticket == 0 || PositionGetString(POSITION_SYMBOL) != _Symbol || !Ours(PositionGetInteger(POSITION_MAGIC)))
          continue;
-      int limit = PositionGetInteger(POSITION_MAGIC) == MAGIC + QUICK ? 30 * 60 : 720 * 60;
+      long which = PositionGetInteger(POSITION_MAGIC) - MAGIC;
+      int limit = which == QUICK ? 30 * 60 : which == DIP || which == BURST ? 60 * 60 : 720 * 60;
       if(TimeTradeServer() - (datetime)PositionGetInteger(POSITION_TIME) < limit)
          continue;
       trade.SetTypeFillingBySymbol(_Symbol);
