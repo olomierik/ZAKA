@@ -36,7 +36,7 @@ console.log('messages')
 const got = read(hello([deal(7), deal(8, 1, -2), 'TRADE|9|9|1|0.01|1|1|1|1|1', 'TRADE|x|0|1|1|1|1|1|1|1']))!
 check(got.demo && got.currency === 'USC' && got.open === 2 && got.trades.length === 2 && got.trades[1].strategy === 'burst', 'reads the account and only the good trades', got)
 check(read('HELLO|1\nNOW|1') === null && read('x'.repeat(30_000)) === null, 'refuses a message that isn’t the robot’s')
-check(settingsLine(DEFAULTS) === 'SET|1|2|15|10|4|1|1|0|0|0', 'the settings line', settingsLine(DEFAULTS))
+check(settingsLine(DEFAULTS) === 'SET|1|2|15|10|4|1|1|0|0|0|1', 'the settings line', settingsLine(DEFAULTS))
 const wild = tidy({ ...DEFAULTS, risk: 90, most: -1, dayLoss: NaN, trades: 9 })
 check(wild.risk === LIMITS.risk[1] && wild.most === LIMITS.most[0] && wild.dayLoss === DEFAULTS.dayLoss && wild.trades === 4, 'settings are held to their limits', wild)
 
@@ -58,7 +58,7 @@ check(mine.trades.length === 3 && mine.state.equity === 5012.5 && mine.seen === 
 check(await as('bob', 'mine') === null, 'nobody else sees it')
 await as('ann', 'change', { settings: { ...DEFAULTS, on: false, burst: false, breakout: true, risk: 99 } })
 r = await call(key, hello())
-check(r.text.split('\n')[1] === 'SET|0|5|15|10|4|1|0|1|0|0', 'a change on the page reaches the robot, held to the limits', r.text)
+check(r.text.split('\n')[1] === 'SET|0|5|15|10|4|1|0|1|0|0|1', 'a change on the page reaches the robot, held to the limits', r.text)
 check((await call(key, 'rubbish')).status === 400, 'rubbish is refused')
 for (let i = 0; i < 25; i++) r = await call(key, hello())
 check(r.status === 429, 'too many calls in a minute are turned away')
@@ -76,6 +76,7 @@ check(code.includes('p[0] == "SET" && parts > 10') && code.includes('p[0] == "GO
 check(code.includes('HOME + "/scalper-ea"') && readFileSync('netlify.toml', 'utf8').includes('from = "/scalper-ea"'), 'its address is passed on by the site')
 check(STRATEGIES.every((s, i) => code.includes(`#define ${s.id.toUpperCase()} ${i}`)), 'the strategies have the same numbers on both sides')
 check(code.includes('if(!IsDemo())'), 'demo accounts only')
+check(code.includes('lockOn = p[11] == "1"') && code.includes('LockStops();'), 'the stop is moved, and the page can turn that off')
 
 const built = (f: string) => readFileSync(`mt5/${f}`).equals(readFileSync(`public/robot/${f}`))
 check(built('SOLSENSE-gold-scalper.mq5') && built('SOLSENSE-gold-scalper.ex5'), 'the site serves the source and the build made from it')

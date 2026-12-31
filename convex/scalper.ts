@@ -13,7 +13,7 @@ const HASH = /^[0-9a-f]{64}$/, DAY = 86_400_000
 const CALLS = 20, KEYS = 10
 /** Seconds between the robot's calls. */
 const WAIT = 20
-const settings = v.object({ on: v.boolean(), risk: v.number(), most: v.number(), dayLoss: v.number(), trades: v.number(), dip: v.boolean(), burst: v.boolean(), breakout: v.boolean(), pullback: v.boolean(), quick: v.boolean() })
+const settings = v.object({ on: v.boolean(), risk: v.number(), most: v.number(), dayLoss: v.number(), trades: v.number(), dip: v.boolean(), burst: v.boolean(), breakout: v.boolean(), pullback: v.boolean(), quick: v.boolean(), lock: v.boolean() })
 
 const rowOf = (ctx: QueryCtx, owner: string) => ctx.db.query('scalpers').withIndex('by_owner', q => q.eq('owner', owner)).unique()
 const need = async (ctx: MutationCtx) => {

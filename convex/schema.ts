@@ -310,7 +310,7 @@ export default defineSchema({
   scalpers: defineTable({
     owner: v.string(), hash: v.string(), keys: v.array(v.number()), made: v.number(), seen: v.optional(v.number()), minute: v.number(), calls: v.number(),
     /** The last finished trade kept, by the broker's number. */ got: v.number(),
-    settings: v.object({ on: v.boolean(), risk: v.number(), most: v.number(), dayLoss: v.number(), trades: v.number(), dip: v.boolean(), burst: v.boolean(), breakout: v.boolean(), pullback: v.boolean(), quick: v.boolean() }),
+    settings: v.object({ on: v.boolean(), risk: v.number(), most: v.number(), dayLoss: v.number(), trades: v.number(), dip: v.boolean(), burst: v.boolean(), breakout: v.boolean(), pullback: v.boolean(), quick: v.boolean(), lock: v.boolean() }),
     state: v.optional(v.object({ demo: v.boolean(), currency: v.string(), balance: v.number(), equity: v.number(), login: v.string(), broker: v.string(), open: v.number(), today: v.number(), spread: v.number(), note: v.string() })),
   }).index('by_owner', ['owner']).index('by_hash', ['hash']),
   scalperTrades: defineTable({

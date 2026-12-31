@@ -4,7 +4,8 @@
 //|                                                                  |
 //| It has several strategies and switches between them by the clock |
 //| and by what the chart does. A signal opens up to four trades,    |
-//| each with the same stop and its own take profit. Sizes follow    |
+//| each with the same stop and its own take profit. As a trade      |
+//| gains, its stop moves up to lock the profit in. Sizes follow     |
 //| the account, so they grow and shrink with it.                    |
 //|                                                                  |
 //| With a key from arcsense.site/scalper, its settings come from    |
@@ -14,7 +15,7 @@
 //| Chosen on gold prices from Dec 2025 to Nov 2026. It can lose.    |
 //+------------------------------------------------------------------+
 #property copyright "SOLSENSE"
-#property version   "2.00"
+#property version   "2.10"
 #include <Trade\Trade.mqh>
 
 input string Key            = "";    // Your key from arcsense.site/scalper (empty: use the settings below)
@@ -23,6 +24,7 @@ input double RiskPercent    = 2.0;   // Part of the account a signal may lose, i
 input double MostPercent    = 15.0;  // Most the smallest possible trade may lose, in %
 input double DayLossPercent = 10.0;  // No new trades after losing this % in a day
 input int    MaxTrades      = 4;     // Trades per signal, 1 to 4
+input bool   LockProfit     = true;  // Move the stop up as a trade gains
 input bool   UseDip         = true;  // Dip in the trend (1 minute, day)
 input bool   UseBurst       = true;  // Night burst (5 minutes)
 input bool   UseBreakout    = false; // Night breakout (5 minutes)
@@ -44,6 +46,8 @@ ENUM_TIMEFRAMES FRAME[COUNT] = {PERIOD_M1, PERIOD_M5, PERIOD_M5, PERIOD_M15, PER
 datetime seen[COUNT];
 bool     use[COUNT];
 bool     openNew = true;
+bool     lockOn = true;
+datetime lockedAt = 0;     // The last 1-minute candle the stops were moved on
 double   riskPct = 2, mostPct = 15, dayPct = 10;
 int      legsWanted = 4;
 string   said = "Watching the gold chart";
@@ -55,6 +59,7 @@ string   link = "";        // What to show about the connection
 int OnInit()
   {
    openNew = OpenTrades;
+   lockOn = LockProfit;
    riskPct = RiskPercent;
    mostPct = MostPercent;
    dayPct = DayLossPercent;
@@ -403,6 +408,57 @@ void CloseOld()
      }
   }
 
+// Moves each stop up as its trade gains, once a minute, from the last finished candle. It never moves back.
+// "One stop" is the distance the trade started with: past 0.7 of it in profit the stop goes to the entry,
+// past 1.5 it locks 0.75, and past 2.5 it locks 1.5.
+void LockStops()
+  {
+   datetime bar = iTime(_Symbol, PERIOD_M1, 0);
+   MqlRates b[];
+   MqlTick t;
+   if(!lockOn || bar == 0 || bar == lockedAt || CopyRates(_Symbol, PERIOD_M1, 1, 1, b) != 1 || !SymbolInfoTick(_Symbol, t))
+      return;
+   lockedAt = bar;
+   double nearest = (double)(SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) + 1) * _Point;
+   double step = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket == 0 || PositionGetString(POSITION_SYMBOL) != _Symbol || !Ours(PositionGetInteger(POSITION_MAGIC)))
+         continue;
+      int side = PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY ? 1 : -1;
+      double open = PositionGetDouble(POSITION_PRICE_OPEN);
+      double sl = PositionGetDouble(POSITION_SL);
+      double tp = PositionGetDouble(POSITION_TP);
+      // The stop it started with is remembered, also across restarts
+      string key = "SCR" + IntegerToString(PositionGetInteger(POSITION_IDENTIFIER));
+      if(!GlobalVariableCheck(key))
+        {
+         if(sl <= 0 || side * (open - sl) <= 0)
+            continue;
+         GlobalVariableSet(key, MathAbs(open - sl));
+        }
+      double one = GlobalVariableGet(key);
+      // Only a candle that started after the trade counts
+      if(one <= 0 || (datetime)PositionGetInteger(POSITION_TIME) > b[0].time + 5)
+         continue;
+      double best = side > 0 ? (b[0].high - open) / one : (open - (b[0].low + t.ask - t.bid)) / one;
+      double lock = best >= 2.5 ? 1.5 : best >= 1.5 ? 0.75 : best >= 0.7 ? 0.1 : -1.0;
+      if(lock < 0)
+         continue;
+      double price = side > 0 ? t.bid : t.ask;
+      double gap = MathMax(0.05 * one, nearest);
+      double level = open + side * lock * one;
+      level = side > 0 ? MathMin(level, price - gap) : MathMax(level, price + gap);
+      level = ToTick(level);
+      if(sl > 0 && side * (level - sl) <= step)
+         continue;
+      trade.SetExpertMagicNumber((ulong)PositionGetInteger(POSITION_MAGIC));
+      if(!trade.PositionModify(ticket, level, tp))
+         Print("SOLSENSE scalper: couldn't move a stop: ", trade.ResultRetcodeDescription());
+     }
+  }
+
 void Work()
   {
    if(!IsDemo())
@@ -410,6 +466,7 @@ void Work()
    if(!IsGold())
      { said = "Put me on a gold chart (XAUUSD or GOLD)"; Show(); return; }
    CloseOld();
+   LockStops();
    for(int s = 0; s < COUNT; s++)
      {
       datetime bar = iTime(_Symbol, FRAME[s], 0);
@@ -569,6 +626,8 @@ void Read(string text, int status)
          legsWanted = (int)StringToInteger(p[5]);
          for(int s = 0; s < COUNT; s++)
             use[s] = p[6 + s] == "1";
+         if(parts > 11)
+            lockOn = p[11] == "1";
          Hold();
         }
       if(p[0] == "GOT")

@@ -10,15 +10,15 @@ export const STRATEGIES = [
 ] as const
 export type StrategyId = (typeof STRATEGIES)[number]['id']
 
-export type Settings = { on: boolean; risk: number; most: number; dayLoss: number; trades: number } & Record<StrategyId, boolean>
-export const DEFAULTS: Settings = { on: true, risk: 2, most: 15, dayLoss: 10, trades: 4, dip: true, burst: true, breakout: false, pullback: false, quick: false }
+export type Settings = { on: boolean; risk: number; most: number; dayLoss: number; trades: number; /** Move each trade's stop up as it gains. */ lock: boolean } & Record<StrategyId, boolean>
+export const DEFAULTS: Settings = { on: true, risk: 2, most: 15, dayLoss: 10, trades: 4, lock: true, dip: true, burst: true, breakout: false, pullback: false, quick: false }
 /** The smallest and largest each number may be set to. The robot holds itself to these too. */
 export const LIMITS = { risk: [0.5, 5], most: [5, 30], dayLoss: [3, 50], trades: [1, 4] } as const
 
 const within = (n: number, [low, high]: readonly [number, number], or: number) => (Number.isFinite(n) ? Math.min(high, Math.max(low, n)) : or)
 export const tidy = (s: Settings): Settings => ({ ...s, risk: within(s.risk, LIMITS.risk, DEFAULTS.risk), most: within(s.most, LIMITS.most, DEFAULTS.most), dayLoss: within(s.dayLoss, LIMITS.dayLoss, DEFAULTS.dayLoss), trades: Math.round(within(s.trades, LIMITS.trades, DEFAULTS.trades)) })
-/** SET|on|risk|most|dayLoss|trades|dip|burst|breakout|pullback|quick */
-export const settingsLine = (s: Settings) => ['SET', +s.on, s.risk, s.most, s.dayLoss, s.trades, ...STRATEGIES.map(x => +s[x.id])].join('|')
+/** SET|on|risk|most|dayLoss|trades|dip|burst|breakout|pullback|quick|lock */
+export const settingsLine = (s: Settings) => ['SET', +s.on, s.risk, s.most, s.dayLoss, s.trades, ...STRATEGIES.map(x => +s[x.id]), +s.lock].join('|')
 
 export type Trade = { deal: number; strategy: StrategyId; side: 1 | -1; lots: number; price: number; exit: number; pnl: number; opened: number; at: number }
 export type Said = { demo: boolean; currency: string; balance: number; equity: number; login: string; broker: string; open: number; today: number; spread: number; note: string; trades: Trade[] }
