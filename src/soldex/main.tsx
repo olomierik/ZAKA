@@ -33,6 +33,7 @@ const CheckReport = lazy(() => import('./pages/Check').then(m => ({ default: m.C
 const Standard = lazy(() => import('./pages/Check').then(m => ({ default: m.Standard })))
 const Agent = lazy(() => import('./pages/Agent').then(m => ({ default: m.Agent })))
 const Brokers = lazy(() => import('./pages/Brokers').then(m => ({ default: m.Brokers })))
+const Scalper = lazy(() => import('./pages/Scalper').then(m => ({ default: m.Scalper })))
 const TokenWait = () => <main className="coin coin-wait" role="status" aria-label="Loading"><span /><span /></main>
 /** The coin screeners, coin pages, watchlist and wallet pages, taken off the site on 27 December 2026 when it became a forex
  *  terminal. Old links go to the terminal. Sending, bridging out and backing up stay, so nobody loses the way to their own money. */
@@ -66,6 +67,7 @@ function Shell() {
           <NavLink to="/agents" end>Terminal</NavLink>
           <NavLink to="/agents/record">Record</NavLink>
           <NavLink to="/brokers">MT5<span className="nav-wide"> robot</span></NavLink>
+          <NavLink to="/scalper"><span className="nav-most">Gold </span>Scalper</NavLink>
           <NavLink to="/check"><span className="nav-wide">Coin </span>Check</NavLink>
           <NavLink to="/claim"><span className="nav-most">SOL </span>Finder</NavLink>
           {official ? <a className="nav-token" href={explorerToken(official)} target="_blank" rel="noopener noreferrer">SENSE</a> : <Link className="nav-token" to="/#token">SENSE</Link>}
@@ -88,6 +90,7 @@ function Shell() {
         <Route path="/agents/record" element={<Suspense fallback={<TokenWait />}><Record /></Suspense>} />
         <Route path="/simulation" element={<Suspense fallback={<TokenWait />}><Simulation /></Suspense>} />
         <Route path="/brokers" element={<Suspense fallback={<TokenWait />}><Brokers /></Suspense>} />
+        <Route path="/scalper" element={<Suspense fallback={<TokenWait />}><Scalper /></Suspense>} />
         <Route path="/desk" element={<Suspense fallback={<TokenWait />}><Desk /></Suspense>} />
         <Route path="/agents/crew" element={<Suspense fallback={<TokenWait />}><SolanaAgents /></Suspense>} />
         <Route path="/agents/:id" element={<Suspense fallback={<TokenWait />}><Agent /></Suspense>} />

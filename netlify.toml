@@ -78,6 +78,13 @@
   status = 200
   force = true
 
+# The gold scalper in people's own MT5 demo checks in here (convex/scalper.ts).
+[[redirects]]
+  from = "/scalper-ea"
+  to = "https://valiant-dodo-986.convex.site/scalper"
+  status = 200
+  force = true
+
 # The old app's API paths, and code files from an old build: a plain 404, not the app's HTML.
 [[redirects]]
   from = "/api/*"

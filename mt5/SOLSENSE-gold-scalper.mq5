@@ -1,49 +1,73 @@
 //+------------------------------------------------------------------+
-//| SOLSENSE gold scalper: quick gold trades on 1 and 5 minutes.     |
-//| Demo accounts only. It runs by itself: no key, no website.       |
+//| SOLSENSE gold scalper. Demo accounts only.                       |
 //| Put it on a gold chart, any timeframe, with Algo Trading on.     |
 //|                                                                  |
-//| The rule, on each finished candle: with the 9 average above the  |
-//| 21 average, a candle that dips to the 9 and closes back above    |
-//| it, green, is bought. The other way round is sold. A 1-minute    |
-//| trade must also agree with the 5-minute direction.               |
+//| It has several strategies and switches between them by the clock |
+//| and by what the chart does. A signal opens up to four trades,    |
+//| each with the same stop and its own take profit. Sizes follow    |
+//| the account, so they grow and shrink with it.                    |
 //|                                                                  |
-//| In a test on Oct-Nov 2026 gold prices it LOST money once the     |
-//| broker's spread was counted. It's for practice.                  |
+//| With a key from arcsense.site/scalper, its settings come from    |
+//| that page and its trades are listed there. Allow WebRequest for  |
+//| https://arcsense.site in Tools, Options, Expert Advisors.        |
+//|                                                                  |
+//| Chosen on gold prices from Dec 2025 to Nov 2026. It can lose.    |
 //+------------------------------------------------------------------+
 #property copyright "SOLSENSE"
-#property version   "1.00"
+#property version   "2.00"
 #include <Trade\Trade.mqh>
 
-input double Lots           = 0.01; // Size of each trade, in lots
-input int    MaxTrades      = 5;    // Most trades open at once
-input double StopATR        = 1.5;  // Stop loss, in average candle ranges
-input double TargetATR      = 1.5;  // Take profit, in average candle ranges
-input int    MaxCandles     = 15;   // Close a trade after this many of its candles
-input double MaxSpreadShare = 0.35; // No trade if the spread is more than this part of the stop
-input double DayLossPercent = 5.0;  // No new trades after losing this % of the account in a day
-input bool   StartNow       = true; // Open one trade as soon as it starts
+input string Key            = "";    // Your key from arcsense.site/scalper (empty: use the settings below)
+input bool   OpenTrades     = true;  // Open new trades
+input double RiskPercent    = 2.0;   // Part of the account a signal may lose, in %
+input double MostPercent    = 15.0;  // Most the smallest possible trade may lose, in %
+input double DayLossPercent = 10.0;  // No new trades after losing this % in a day
+input int    MaxTrades      = 4;     // Trades per signal, 1 to 4
+input bool   UseDip         = true;  // Dip in the trend (1 minute, day)
+input bool   UseBurst       = true;  // Night burst (5 minutes)
+input bool   UseBreakout    = false; // Night breakout (5 minutes)
+input bool   UsePullback    = false; // Slow pullback (15 minutes)
+input bool   UseQuick       = false; // Fast scalp (lost money in tests)
 
-#define MAGIC_M1 7073001
-#define MAGIC_M5 7073005
+#define HOME  "https://arcsense.site"
+#define MAGIC 7074000 // plus the strategy's number
+#define COUNT 5
+#define DIP 0
+#define BURST 1
+#define BREAKOUT 2
+#define PULLBACK 3
+#define QUICK 4
 
 CTrade   trade;
-datetime seen1 = 0;
-datetime seen5 = 0;
-datetime startTried = 0;
-bool     started = false;
-string   said = "Watching for a price";
-
-struct Look
-  {
-   int      trend;
-   int      signal;
-   double   range;
-   datetime bar;
-  };
+string   NAMES[COUNT] = {"Dip", "Burst", "Breakout", "Pullback", "Quick"};
+ENUM_TIMEFRAMES FRAME[COUNT] = {PERIOD_M1, PERIOD_M5, PERIOD_M5, PERIOD_M15, PERIOD_M1};
+datetime seen[COUNT];
+bool     use[COUNT];
+bool     openNew = true;
+double   riskPct = 2, mostPct = 15, dayPct = 10;
+int      legsWanted = 4;
+string   said = "Watching the gold chart";
+ulong    got = 0;          // The last finished trade SOLSENSE has kept
+bool     heard = false;    // SOLSENSE has answered at least once
+datetime nextCall = 0;
+string   link = "";        // What to show about the connection
 
 int OnInit()
   {
+   openNew = OpenTrades;
+   riskPct = RiskPercent;
+   mostPct = MostPercent;
+   dayPct = DayLossPercent;
+   legsWanted = MaxTrades;
+   use[DIP] = UseDip;
+   use[BURST] = UseBurst;
+   use[BREAKOUT] = UseBreakout;
+   use[PULLBACK] = UsePullback;
+   use[QUICK] = UseQuick;
+   Hold();
+   for(int i = 0; i < COUNT; i++)
+      seen[i] = 0;
+   link = StringLen(Key) > 0 ? "Calling SOLSENSE..." : "No key: using the settings in the Inputs tab";
    EventSetTimer(1);
    return INIT_SUCCEEDED;
   }
@@ -55,7 +79,21 @@ void OnDeinit(const int reason)
   }
 
 void OnTick()  { Work(); }
-void OnTimer() { Work(); }
+void OnTimer()
+  {
+   Work();
+   if(StringLen(Key) > 0 && TimeLocal() >= nextCall)
+      Call();
+  }
+
+// The limits, whatever the page or the inputs say
+void Hold()
+  {
+   riskPct = MathMax(0.5, MathMin(5.0, riskPct));
+   mostPct = MathMax(5.0, MathMin(30.0, mostPct));
+   dayPct = MathMax(3.0, MathMin(50.0, dayPct));
+   legsWanted = (int)MathMax(1, MathMin(4, legsWanted));
+  }
 
 bool IsGold()
   {
@@ -71,37 +109,135 @@ bool IsDemo()
   }
 
 bool Hedging() { return AccountInfoInteger(ACCOUNT_MARGIN_MODE) == ACCOUNT_MARGIN_MODE_RETAIL_HEDGING; }
+bool Ours(long magic) { return magic >= MAGIC && magic < MAGIC + COUNT; }
+// How far the broker's clock is ahead of UTC, to the half hour
+int Ahead() { return (int)MathRound((double)(TimeTradeServer() - TimeGMT()) / 1800.0) * 1800; }
 
-// The last finished candles of one timeframe: direction, signal and the usual candle size
-bool Read(ENUM_TIMEFRAMES tf, Look &look)
+//--- The chart -------------------------------------------------------
+int Candles(ENUM_TIMEFRAMES tf, int want, MqlRates &r[])
   {
-   MqlRates r[];
-   int n = CopyRates(_Symbol, tf, 1, 200, r); // oldest first
-   if(n < 50)
-      return false;
-   double fast = r[0].close, slow = r[0].close, range = r[0].high - r[0].low;
+   return CopyRates(_Symbol, tf, 1, want, r); // finished candles, oldest first
+  }
+
+double Ema(const MqlRates &r[], int n, int length)
+  {
+   double e = r[0].close;
+   for(int i = 1; i < n; i++)
+      e += 2.0 / (length + 1) * (r[i].close - e);
+   return e;
+  }
+
+// The usual candle size over the first n candles
+double Usual(const MqlRates &r[], int n)
+  {
+   double a = r[0].high - r[0].low;
    for(int i = 1; i < n; i++)
      {
       double p = r[i - 1].close;
-      fast += 2.0 / 10.0 * (r[i].close - fast);
-      slow += 2.0 / 22.0 * (r[i].close - slow);
       double one = MathMax(r[i].high - r[i].low, MathMax(MathAbs(r[i].high - p), MathAbs(r[i].low - p)));
-      range += (one - range) / 14.0;
+      a += (one - a) / 14.0;
      }
-   int last = n - 1;
-   look.trend = fast > slow ? 1 : -1;
-   look.signal = 0;
-   if(look.trend > 0 && r[last].low <= fast && r[last].close > fast && r[last].close > r[last].open)
-      look.signal = 1;
-   if(look.trend < 0 && r[last].high >= fast && r[last].close < fast && r[last].close < r[last].open)
-      look.signal = -1;
-   look.range = range;
-   look.bar = r[last].time;
-   return true;
+   return a;
   }
 
-bool Ours(long magic) { return magic == MAGIC_M1 || magic == MAGIC_M5; }
+double Rsi(const MqlRates &r[], int n)
+  {
+   double up = 0, down = 0;
+   for(int i = 1; i < n; i++)
+     {
+      double d = r[i].close - r[i - 1].close;
+      up += (MathMax(d, 0.0) - up) / 14.0;
+      down += (MathMax(-d, 0.0) - down) / 14.0;
+     }
+   return up + down > 0 ? 100.0 * up / (up + down) : 50.0;
+  }
 
+// The way the finished hours are going: 1 up, -1 down, 0 not known yet
+int HourTrend()
+  {
+   MqlRates r[];
+   int n = Candles(PERIOD_H1, 600, r);
+   if(n < 120)
+      return 0;
+   return Ema(r, n, 20) > Ema(r, n, 100) ? 1 : -1;
+  }
+
+bool Hours(int strategy)
+  {
+   MqlDateTime d;
+   TimeToStruct(TimeGMT(), d);
+   if(strategy == DIP)
+      return d.hour >= 7 && d.hour < 20;
+   if(strategy == QUICK)
+      return true;
+   return d.hour >= 23 || d.hour < 7;
+  }
+
+// Does this strategy see a trade on its last finished candle? side is 1 to buy, -1 to sell; stop is in price.
+bool Signal(int s, const MqlRates &r[], int n, int &side, double &stop)
+  {
+   side = 0;
+   int last = n - 1;
+   double usual = Usual(r, n);
+   if(s == DIP)
+     {
+      int trend = HourTrend();
+      double rsi = Rsi(r, n);
+      if(trend > 0 && rsi < 22)
+         side = 1;
+      if(trend < 0 && rsi > 78)
+         side = -1;
+      stop = usual * 3.0;
+     }
+   else if(s == BURST)
+     {
+      double range = r[last].high - r[last].low;
+      if(range > 2.5 * Usual(r, n - 1) && MathAbs(r[last].close - r[last].open) > range * 0.6)
+         side = r[last].close > r[last].open ? 1 : -1;
+      if(side != HourTrend())
+         side = 0;
+      stop = usual * 1.5;
+     }
+   else if(s == BREAKOUT)
+     {
+      double high = 0, low = DBL_MAX;
+      for(int i = n - 21; i < last; i++)
+        {
+         high = MathMax(high, r[i].high);
+         low = MathMin(low, r[i].low);
+        }
+      if(r[last].close > high && r[last - 1].close <= high)
+         side = 1;
+      if(r[last].close < low && r[last - 1].close >= low)
+         side = -1;
+      stop = usual * 3.0;
+     }
+   else
+     {
+      double fast = Ema(r, n, 9), slow = Ema(r, n, 21);
+      if(fast > slow && r[last].low <= fast && r[last].close > fast && r[last].close > r[last].open)
+         side = 1;
+      if(fast < slow && r[last].high >= fast && r[last].close < fast && r[last].close < r[last].open)
+         side = -1;
+      if(s == PULLBACK)
+        {
+         if(side != HourTrend())
+            side = 0;
+         stop = usual * 3.0;
+        }
+      else
+        {
+         MqlRates five[];
+         int m = Candles(PERIOD_M5, 200, five);
+         if(m < 50 || side != (Ema(five, m, 9) > Ema(five, m, 21) ? 1 : -1))
+            side = 0;
+         stop = usual * 1.5;
+        }
+     }
+   return side != 0;
+  }
+
+//--- The trades ------------------------------------------------------
 int Count()
   {
    int n = 0;
@@ -111,8 +247,17 @@ int Count()
    return n;
   }
 
-// What these trades made or lost today, open ones included
-double DayProfit()
+double Floating()
+  {
+   double sum = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+      if(PositionGetTicket(i) > 0 && Ours(PositionGetInteger(POSITION_MAGIC)))
+         sum += PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
+   return sum;
+  }
+
+// What these trades made or lost today
+double ClosedToday()
   {
    datetime now = TimeTradeServer();
    datetime day = now - now % 86400;
@@ -125,9 +270,6 @@ double DayProfit()
             continue;
          sum += HistoryDealGetDouble(deal, DEAL_PROFIT) + HistoryDealGetDouble(deal, DEAL_SWAP) + HistoryDealGetDouble(deal, DEAL_COMMISSION);
         }
-   for(int i = PositionsTotal() - 1; i >= 0; i--)
-      if(PositionGetTicket(i) > 0 && Ours(PositionGetInteger(POSITION_MAGIC)))
-         sum += PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
    return sum;
   }
 
@@ -139,65 +281,113 @@ double ToTick(double price)
    return NormalizeDouble(price, _Digits);
   }
 
-bool Enter(int side, double range, ulong magic, string note)
+// Take profits, in stops, for one to four trades
+double Target(int strategy, int legs, int leg)
   {
+   double quick[4] = {0.7, 1.0, 1.3, 1.6};
+   if(strategy == QUICK)
+      return quick[leg];
+   if(legs == 1)
+      return 2.0;
+   if(legs == 2)
+      return leg == 0 ? 1.0 : 2.0;
+   if(legs == 3)
+      return leg == 0 ? 1.0 : leg == 1 ? 1.5 : 2.5;
+   double four[4] = {1.0, 1.5, 2.0, 3.0};
+   return four[leg];
+  }
+
+void Enter(int strategy, int side, double stop)
+  {
+   string name = NAMES[strategy];
    MqlTick t;
    if(!SymbolInfoTick(_Symbol, t) || t.bid <= 0 || t.ask <= 0 || TimeTradeServer() - t.time > 120)
-     { said = "No fresh gold price: the market may be closed"; return false; }
+     { said = name + ": no fresh gold price"; return; }
    if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) || !MQLInfoInteger(MQL_TRADE_ALLOWED)
       || !AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) || !AccountInfoInteger(ACCOUNT_TRADE_EXPERT))
-     { said = "Trading is off: press the Algo Trading button, and allow it for this robot"; return false; }
-   if(Hedging())
-     {
-      if(Count() >= MaxTrades)
-        { said = "The most trades allowed are already open"; return false; }
-     }
-   else if(PositionSelect(_Symbol))
-     { said = "This account holds one gold position at a time (netting). Open a hedging demo for several."; return false; }
-   if(DayProfit() <= -AccountInfoDouble(ACCOUNT_BALANCE) * DayLossPercent / 100.0)
-     { said = "Stopped for today: the daily loss limit is reached"; return false; }
+     { said = "Trading is off: press the Algo Trading button, and allow it for this robot"; return; }
+   if(!Hedging() && PositionSelect(_Symbol))
+     { said = "This netting account already holds a gold position"; return; }
+   double closed = ClosedToday();
+   if(closed + Floating() <= -(AccountInfoDouble(ACCOUNT_BALANCE) - closed) * dayPct / 100.0)
+     { said = "Stopped for today: the daily loss limit is reached"; return; }
 
    double spread = t.ask - t.bid;
    double least = (double)(SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) + 1) * _Point + spread;
-   double stop = MathMax(range * StopATR, least);
-   double aim = MathMax(range * TargetATR, least);
-   if(spread > stop * MaxSpreadShare)
-     { said = "Spread too wide for a quick trade: " + DoubleToString(spread, _Digits); return false; }
+   stop = MathMax(stop, least);
+   if(spread > stop * 0.3)
+     { said = name + ": the spread is too wide, " + DoubleToString(spread, _Digits); return; }
 
+   ENUM_ORDER_TYPE kind = side > 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
+   double price = side > 0 ? t.ask : t.bid;
    double step = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
    double small = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
    double big = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
-   if(step <= 0 || small <= 0)
-      return false;
-   double lots = MathMin(big, MathMax(small, MathFloor(Lots / step + 0.000001) * step));
+   double lose = 0;
+   if(step <= 0 || small <= 0 || !OrderCalcProfit(kind, _Symbol, 1.0, price, price - side * stop, lose) || lose >= 0)
+     { said = name + ": the broker gave no contract details"; return; }
+   lose = -lose; // what one lot loses at the stop
+   double money = AccountInfoDouble(ACCOUNT_EQUITY);
+   double total = money * riskPct / 100.0 / lose;
+   int most = Hedging() ? legsWanted : 1;
+   int legs = (int)MathMin((double)most, MathFloor(total / small + 0.000001));
+   double each = small;
+   if(legs < 1)
+     {
+      if(small * lose > money * mostPct / 100.0)
+        {
+         said = name + ": the smallest trade would risk " + DoubleToString(small * lose, 2) + ", too much for this account. A cent account fits better.";
+         return;
+        }
+      legs = 1;
+     }
+   else
+      each = MathMin(big, MathFloor(total / legs / step + 0.000001) * step);
 
-   double price = side > 0 ? t.ask : t.bid;
+   // Never more than half of the free margin
    double need = 0;
-   if(!OrderCalcMargin(side > 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, _Symbol, lots, price, need)
-      || need > AccountInfoDouble(ACCOUNT_MARGIN_FREE) * 0.5)
-     { said = "Not enough free margin for another trade"; return false; }
+   while(legs > 0)
+     {
+      if(OrderCalcMargin(kind, _Symbol, each * legs, price, need) && need <= AccountInfoDouble(ACCOUNT_MARGIN_FREE) * 0.5)
+         break;
+      if(each - step >= small - 0.000001)
+         each = MathFloor((each - step) / step + 0.000001) * step;
+      else
+         legs--;
+     }
+   if(legs < 1)
+     { said = name + ": not enough free margin"; return; }
 
-   double sl = ToTick(price - side * stop);
-   double tp = ToTick(price + side * aim);
-   trade.SetExpertMagicNumber(magic);
+   trade.SetExpertMagicNumber(MAGIC + strategy);
    trade.SetTypeFillingBySymbol(_Symbol);
    trade.SetDeviationInPoints(50);
-   if(side > 0)
-      trade.Buy(NormalizeDouble(lots, 8), _Symbol, 0, sl, tp, note);
-   else
-      trade.Sell(NormalizeDouble(lots, 8), _Symbol, 0, sl, tp, note);
-   uint code = trade.ResultRetcode();
-   if(code != TRADE_RETCODE_DONE && code != TRADE_RETCODE_PLACED && code != TRADE_RETCODE_DONE_PARTIAL)
+   int opened = 0;
+   for(int leg = 0; leg < legs; leg++)
      {
-      said = "Broker refused the trade: " + trade.ResultRetcodeDescription();
-      Print("SOLSENSE scalper: ", said);
-      return false;
+      double sl = ToTick(price - side * stop);
+      double tp = ToTick(price + side * MathMax(stop * Target(strategy, legs, leg), least));
+      if(side > 0)
+         trade.Buy(NormalizeDouble(each, 8), _Symbol, 0, sl, tp, "SC " + name);
+      else
+         trade.Sell(NormalizeDouble(each, 8), _Symbol, 0, sl, tp, "SC " + name);
+      uint code = trade.ResultRetcode();
+      if(code == TRADE_RETCODE_DONE || code == TRADE_RETCODE_PLACED || code == TRADE_RETCODE_DONE_PARTIAL)
+         opened++;
+      else
+        {
+         said = name + ": the broker refused: " + trade.ResultRetcodeDescription();
+         Print("SOLSENSE scalper: ", said);
+         break;
+        }
      }
-   said = (side > 0 ? "Bought " : "Sold ") + DoubleToString(lots, 2) + " lots on " + note;
-   Print("SOLSENSE scalper: ", said);
-   return true;
+   if(opened > 0)
+     {
+      said = name + (side > 0 ? ": bought " : ": sold ") + IntegerToString(opened) + " x " + DoubleToString(each, 2) + " lots";
+      Print("SOLSENSE scalper: ", said);
+     }
   }
 
+// Trades that have had their time are closed
 void CloseOld()
   {
    for(int i = PositionsTotal() - 1; i >= 0; i--)
@@ -205,8 +395,8 @@ void CloseOld()
       ulong ticket = PositionGetTicket(i);
       if(ticket == 0 || PositionGetString(POSITION_SYMBOL) != _Symbol || !Ours(PositionGetInteger(POSITION_MAGIC)))
          continue;
-      int seconds = PositionGetInteger(POSITION_MAGIC) == MAGIC_M5 ? 300 : 60;
-      if(TimeTradeServer() - (datetime)PositionGetInteger(POSITION_TIME) < MaxCandles * seconds)
+      int limit = PositionGetInteger(POSITION_MAGIC) == MAGIC + QUICK ? 15 * 60 : 720 * 60;
+      if(TimeTradeServer() - (datetime)PositionGetInteger(POSITION_TIME) < limit)
          continue;
       trade.SetTypeFillingBySymbol(_Symbol);
       trade.PositionClose(ticket);
@@ -216,44 +406,176 @@ void CloseOld()
 void Work()
   {
    if(!IsDemo())
-     { Comment("SOLSENSE gold scalper\nDemo accounts only. It does nothing on this account."); return; }
+     { said = "Demo accounts only: it does nothing on this account"; Show(); return; }
    if(!IsGold())
-     { Comment("SOLSENSE gold scalper\nPut me on a gold chart (XAUUSD or GOLD)."); return; }
+     { said = "Put me on a gold chart (XAUUSD or GOLD)"; Show(); return; }
    CloseOld();
-
-   Look one, five;
-   if(!Read(PERIOD_M1, one) || !Read(PERIOD_M5, five))
-     { Comment("SOLSENSE gold scalper\nWaiting for MetaTrader to load the gold candles..."); return; }
-
-   // One trade straight away, the way the 5-minute candles are going
-   if(StartNow && !started && TimeCurrent() - startTried >= 10)
+   for(int s = 0; s < COUNT; s++)
      {
-      startTried = TimeCurrent();
-      if(Count() > 0 || Enter(five.trend, one.range, MAGIC_M1, "M1"))
-         started = true;
+      datetime bar = iTime(_Symbol, FRAME[s], 0);
+      if(bar == 0 || bar == seen[s])
+         continue;
+      bool first = seen[s] == 0;
+      MqlRates r[];
+      int n = Candles(FRAME[s], 300, r);
+      if(n < 60)
+         continue; // MetaTrader is still loading them. It's asked again in a second.
+      seen[s] = bar;
+      // A candle that finished long before the robot started isn't a signal any more
+      if(first && TimeTradeServer() - bar > 30)
+         continue;
+      if(!openNew || !use[s] || !Hours(s) || Count() > 0)
+         continue;
+      int side = 0;
+      double stop = 0;
+      if(Signal(s, r, n, side, stop))
+         Enter(s, side, stop);
      }
+   Show();
+  }
 
-   if(one.bar != seen1)
-     {
-      bool first = seen1 == 0;
-      seen1 = one.bar;
-      if(!first && one.signal != 0 && one.signal == five.trend)
-         Enter(one.signal, one.range, MAGIC_M1, "M1");
-     }
-   if(five.bar != seen5)
-     {
-      bool first = seen5 == 0;
-      seen5 = five.bar;
-      if(!first && five.signal != 0)
-         Enter(five.signal, five.range, MAGIC_M5, "M5");
-     }
+void Show()
+  {
+   string on = "";
+   for(int s = 0; s < COUNT; s++)
+      if(use[s] && Hours(s))
+         on += (on == "" ? "" : ", ") + NAMES[s];
+   Comment("SOLSENSE gold scalper (demo)\n",
+           "Watching now: ", on == "" ? "nothing until a strategy's hours" : on, openNew ? "" : " (new trades off)", "\n",
+           "Trades open: ", IntegerToString(Count()), "\n",
+           "Today: ", DoubleToString(ClosedToday() + Floating(), 2), " ", AccountInfoString(ACCOUNT_CURRENCY), "\n",
+           said, "\n",
+           link);
+  }
 
+//--- SOLSENSE --------------------------------------------------------
+string Plain(string s)
+  {
+   StringReplace(s, "|", "/");
+   StringReplace(s, "\r", " ");
+   StringReplace(s, "\n", " ");
+   return s;
+  }
+string Num(double v, int digits) { return DoubleToString(v, digits); }
+
+// Finished trades SOLSENSE hasn't got yet, oldest first
+string Finished()
+  {
+   ulong deals[];
+   long ids[];
+   int n = 0;
+   datetime now = TimeTradeServer();
+   if(!HistorySelect(now - 30 * 86400, now + 86400))
+      return "";
+   int total = HistoryDealsTotal();
+   for(int i = 0; i < total && n < 30; i++)
+     {
+      ulong deal = HistoryDealGetTicket(i);
+      if(deal <= got || HistoryDealGetInteger(deal, DEAL_ENTRY) != DEAL_ENTRY_OUT)
+         continue;
+      ArrayResize(deals, n + 1);
+      ArrayResize(ids, n + 1);
+      deals[n] = deal;
+      ids[n] = HistoryDealGetInteger(deal, DEAL_POSITION_ID);
+      n++;
+     }
+   string out = "";
+   int ahead = Ahead();
+   for(int k = 0; k < n; k++)
+     {
+      if(!HistorySelectByPosition(ids[k]))
+         continue;
+      double pnl = 0, price = 0, exit = 0, lots = 0;
+      long magic = 0, side = 1;
+      datetime opened = 0, closed = 0;
+      for(int i = 0; i < HistoryDealsTotal(); i++)
+        {
+         ulong deal = HistoryDealGetTicket(i);
+         pnl += HistoryDealGetDouble(deal, DEAL_PROFIT) + HistoryDealGetDouble(deal, DEAL_SWAP) + HistoryDealGetDouble(deal, DEAL_COMMISSION);
+         if(HistoryDealGetInteger(deal, DEAL_ENTRY) == DEAL_ENTRY_IN)
+           {
+            magic = HistoryDealGetInteger(deal, DEAL_MAGIC);
+            side = HistoryDealGetInteger(deal, DEAL_TYPE) == DEAL_TYPE_BUY ? 1 : -1;
+            price = HistoryDealGetDouble(deal, DEAL_PRICE);
+            opened = (datetime)HistoryDealGetInteger(deal, DEAL_TIME);
+           }
+         if(deal == deals[k])
+           {
+            exit = HistoryDealGetDouble(deal, DEAL_PRICE);
+            lots = HistoryDealGetDouble(deal, DEAL_VOLUME);
+            closed = (datetime)HistoryDealGetInteger(deal, DEAL_TIME);
+           }
+        }
+      if(!Ours(magic))
+         continue;
+      out += "TRADE|" + IntegerToString((long)deals[k]) + "|" + IntegerToString(magic - MAGIC) + "|" + IntegerToString(side) + "|" + Num(lots, 2) + "|" + Num(price, _Digits) + "|" + Num(exit, _Digits)
+             + "|" + Num(pnl, 2) + "|" + IntegerToString((long)opened - ahead) + "|" + IntegerToString((long)closed - ahead) + "\n";
+     }
+   return out;
+  }
+
+void Call()
+  {
+   nextCall = TimeLocal() + 20;
+   if(MQLInfoInteger(MQL_TESTER))
+      return;
    MqlTick t;
    double spread = SymbolInfoTick(_Symbol, t) ? t.ask - t.bid : 0;
-   Comment("SOLSENSE gold scalper (demo)\n",
-           "Trades open: ", IntegerToString(Count()), " of ", IntegerToString(Hedging() ? MaxTrades : 1), "\n",
-           "Today: ", DoubleToString(DayProfit(), 2), " ", AccountInfoString(ACCOUNT_CURRENCY), "\n",
-           "Spread: ", DoubleToString(spread, _Digits), "\n",
-           "5-minute direction: ", five.trend > 0 ? "up" : "down", "\n",
-           said);
+   string report = "HELLO|1\n";
+   report += "ACCOUNT|" + (IsDemo() ? "demo" : "real") + "|" + Plain(AccountInfoString(ACCOUNT_CURRENCY)) + "|" + Num(AccountInfoDouble(ACCOUNT_BALANCE), 2) + "|" + Num(AccountInfoDouble(ACCOUNT_EQUITY), 2)
+             + "|" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + "|" + Plain(AccountInfoString(ACCOUNT_COMPANY)) + "\n";
+   report += "NOW|" + IntegerToString(Count()) + "|" + Num(ClosedToday() + Floating(), 2) + "|" + Num(spread, _Digits) + "|" + Plain(said) + "\n";
+   if(heard)
+      report += Finished();
+   char body[], answer[];
+   string heads = "";
+   int size = StringToCharArray(report, body, 0, WHOLE_ARRAY, CP_UTF8);
+   ArrayResize(body, size - 1);
+   string key = Key;
+   StringTrimLeft(key);
+   StringTrimRight(key);
+   ResetLastError();
+   int status = WebRequest("POST", HOME + "/scalper-ea", "Authorization: Bearer " + key + "\r\nContent-Type: text/plain\r\n", 10000, body, answer, heads);
+   if(status == -1)
+     {
+      link = GetLastError() == 4014 ? "MetaTrader blocks the call: allow WebRequest for https://arcsense.site" : "Can't reach SOLSENSE. Trying again.";
+      return;
+     }
+   Read(CharArrayToString(answer, 0, WHOLE_ARRAY, CP_UTF8), status);
+  }
+
+void Read(string text, int status)
+  {
+   string lines[];
+   int n = StringSplit(text, '\n', lines);
+   for(int i = 0; i < n; i++)
+     {
+      string p[];
+      int parts = StringSplit(lines[i], '|', p);
+      if(parts < 2)
+         continue;
+      if(p[0] == "STOP")
+        {
+         link = p[1];
+         openNew = false; // A key that doesn't work opens nothing more
+         return;
+        }
+      if(p[0] == "SET" && parts > 10)
+        {
+         openNew = OpenTrades && p[1] == "1";
+         riskPct = StringToDouble(p[2]);
+         mostPct = StringToDouble(p[3]);
+         dayPct = StringToDouble(p[4]);
+         legsWanted = (int)StringToInteger(p[5]);
+         for(int s = 0; s < COUNT; s++)
+            use[s] = p[6 + s] == "1";
+         Hold();
+        }
+      if(p[0] == "GOT")
+        {
+         got = (ulong)StringToInteger(p[1]);
+         heard = true;
+        }
+     }
+   link = status == 200 ? "Connected to arcsense.site/scalper" : "SOLSENSE answered " + IntegerToString(status) + ". Trying again.";
   }
