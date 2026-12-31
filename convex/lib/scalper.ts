@@ -2,7 +2,7 @@
 // The robot decides and places its own trades on its owner's demo account; SOLSENSE only keeps its settings and its log.
 
 export const STRATEGIES = [
-  { id: 'dip', name: 'Dip in the trend', when: '10:00 to 23:00', what: 'On 1-minute candles: buys a sharp dip while the hourly trend is up, and sells a sharp jump while it is down.' },
+  { id: 'dip', name: 'Sharp dip scalp', when: '10:00 to 23:00', what: 'On 1-minute candles: buys a really sharp dip while the hourly trend is up, and sells a sharp jump while it is down. The targets are many times the spread.' },
   { id: 'burst', name: 'Night burst', when: '02:00 to 10:00', what: 'On 5-minute candles: follows an unusually large candle that goes the hourly trend’s way.' },
   { id: 'breakout', name: 'Night breakout', when: '02:00 to 10:00', what: 'On 5-minute candles: follows the price out of its last 20 candles. More trades, weaker in the test.' },
   { id: 'pullback', name: 'Slow pullback', when: '02:00 to 10:00', what: 'On 15-minute candles: joins the trend after a small step back. Few trades, held for hours.' },
@@ -11,7 +11,7 @@ export const STRATEGIES = [
 export type StrategyId = (typeof STRATEGIES)[number]['id']
 
 export type Settings = { on: boolean; risk: number; most: number; dayLoss: number; trades: number; /** Move each trade's stop up as it gains. */ lock: boolean } & Record<StrategyId, boolean>
-export const DEFAULTS: Settings = { on: true, risk: 2, most: 15, dayLoss: 10, trades: 4, lock: true, dip: false, burst: false, breakout: false, pullback: false, quick: true }
+export const DEFAULTS: Settings = { on: true, risk: 2, most: 15, dayLoss: 10, trades: 4, lock: true, dip: true, burst: true, breakout: false, pullback: false, quick: false }
 /** The smallest and largest each number may be set to. The robot holds itself to these too. */
 export const LIMITS = { risk: [0.5, 5], most: [5, 30], dayLoss: [3, 50], trades: [1, 4] } as const
 

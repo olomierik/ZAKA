@@ -639,8 +639,9 @@ The owner wants the night-blue design, the full menu and the name SOLSENSE. Upda
 A second Expert Advisor, separate from the SOLSENSE robot, for **demo accounts only**. It finds and places its own gold trades.
 
 - **Strategies** (`convex/lib/scalper.ts` holds their names, defaults and limits):
-  - on by default (the owner's choice): **Snipe** (M1): one trade as soon as it starts, then every M1 RSI step back against the M5 direction; take profits 1-2 M1 ATR, stop 3 ATR, 30 minutes at most. In the test: 48 signals a day, 61% won, **lost about $33 a day** at four 0.01-lot trades (spread 0.2);
-  - off by default: a dip in the hourly trend (M1, 07:00-20:00 UTC), a night burst (M5, 23:00-07:00 UTC), a night breakout (M5) and a slow pullback (M15).
+  - on by default: a **sharp dip scalp** (M1, 07:00-20:00 UTC: RSI 14 under 20, or 25 from 12:00, with the H1 trend; the reverse to sell; stop 3 M1 ATR) and a **night burst** (M5, 23:00-07:00 UTC). Targets 0.5, 1, 1.5 and 2 stops, an hour at most;
+  - off by default: **Snipe** (M1, one trade at once, 1-2 ATR profits), which in the test won 61% and still lost about $33 a day at four 0.01-lot trades; a night breakout (M5); a slow pullback (M15).
+- **Evidence for the two defaults:** about 3.5 signals a day, median 22 minutes, profitable in 10-11 of 12 months and on the August-November months left out of the choosing, also with the spread at 0.40. With the moving stop, 62% of signals ended in profit. Picked after a wide search, so expect less.
 - **Trades:** one signal opens up to four, with one stop and take profits at 1, 1.5, 2 and 3 times the stop. One set at a time.
 - **Moving stop** (on by default, switch on `/scalper`): once a minute, past 0.7 of the first stop in profit the stop goes to the entry (plus 0.1), past 1.5 it locks 0.75, past 2.5 it locks 1.5. In the test on the two default strategies, winners rose from 48% to 64% and full losses fell from 44% to 35%, but total profit was about 30% lower than with a still stop; every moving rule tried earned less.
 - **Size:** 2% of the account at the stop, so it compounds. If only the smallest trade fits, it is taken when it risks at most 15%. A $50 standard account is very exposed; a cent account fits.

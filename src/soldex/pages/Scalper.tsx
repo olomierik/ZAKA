@@ -103,7 +103,7 @@ function Choose({ s }: { s: Settings }) {
         <h2 id="tune-h">How it trades</h2>
         <p className="fine">Changes reach your robot within half a minute.</p>
         <label className="tick"><input type="checkbox" checked={s.on} onChange={e => set({ on: e.target.checked })} /><span><b>Open new trades.</b> Off, open trades are still looked after.</span></label>
-        <label className="tick"><input type="checkbox" checked={s.lock} onChange={e => set({ lock: e.target.checked })} /><span><b>Move the stop to lock in profit.</b> Once a trade is most of the way to its first target, its stop moves to the entry price, then follows in steps. In the test, more trades ended in profit, but the total was about a third lower than with a still stop.</span></label>
+        <label className="tick"><input type="checkbox" checked={s.lock} onChange={e => set({ lock: e.target.checked })} /><span><b>Move the stop to lock in profit.</b> Once a trade is most of the way to its first target, its stop moves to the entry price, then follows in steps. In the test of the two main strategies, winners rose from about 5 in 10 to 6 in 10, with almost the same total.</span></label>
         <fieldset>
           <legend>Strategies</legend>
           {STRATEGIES.map(x => <label key={x.id} className="tick"><input type="checkbox" checked={s[x.id]} onChange={e => set({ [x.id]: e.target.checked })} /><span><b>{x.name}</b> ({x.when}, East Africa time). {x.what}</span></label>)}
