@@ -1,7 +1,7 @@
 
 
-D:\a\ZAKA\ZAKA\mt5\SOLSENSE-scalper-classic.mq5 : information: compiling D:\a\ZAKA\ZAKA\mt5\SOLSENSE-scalper-classic.mq5
-D:\a\ZAKA\ZAKA\mt5\SOLSENSE-scalper-classic.mq5 : information: including C:\Program Files\MetaTrader 5\MQL5\Include\Trade\Trade.mqh
+D:\a\ZAKA\ZAKA\mt5\SOLSENSE-sharp-scalper.mq5 : information: compiling D:\a\ZAKA\ZAKA\mt5\SOLSENSE-sharp-scalper.mq5
+D:\a\ZAKA\ZAKA\mt5\SOLSENSE-sharp-scalper.mq5 : information: including C:\Program Files\MetaTrader 5\MQL5\Include\Trade\Trade.mqh
 C:\Program Files\MetaTrader 5\MQL5\Include\Trade\Trade.mqh : information: including C:\Program Files\MetaTrader 5\MQL5\Include\Object.mqh
 C:\Program Files\MetaTrader 5\MQL5\Include\Object.mqh : information: including C:\Program Files\MetaTrader 5\MQL5\Include\StdLibErr.mqh
 C:\Program Files\MetaTrader 5\MQL5\Include\Trade\Trade.mqh : information: including C:\Program Files\MetaTrader 5\MQL5\Include\Trade\OrderInfo.mqh
@@ -43,4 +43,4 @@ C:\Program Files\MetaTrader 5\MQL5\Include\Trade\Trade.mqh : information: includ
  : information: generating code 95%
  : information: generating code 100%
  : information: code generated
-Result: 0 errors, 0 warnings, 1193 ms elapsed, cpu='X64 Regular'
+Result: 0 errors, 0 warnings, 918 ms elapsed, cpu='X64 Regular'
