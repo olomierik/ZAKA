@@ -10,7 +10,8 @@
 //|                                                                  |
 //| It draws what it sees: the two averages (the thick one is green  |
 //| to buy, red to sell, grey to wait), the prices that would set    |
-//| it off, and an arrow for every trade. Use a 1-minute chart.      |
+//| it off, and an arrow for every trade. It scans the 1-minute      |
+//| candles for entries and the 5-minute ones for the trend.         |
 //|                                                                  |
 //| Each stop starts 3.00 away. Once a trade is 1.50 up, its stop    |
 //| locks most of the gain and follows the best price. These are     |
@@ -21,9 +22,11 @@
 //| market. It can lose, above all with a wide spread.               |
 //+------------------------------------------------------------------+
 #property copyright "SOLSENSE"
-#property version   "1.40"
+#property version   "1.50"
 #include <Trade\Trade.mqh>
 
+input ENUM_TIMEFRAMES EntryFrame = PERIOD_M1; // Candles it reads for entries (put the chart on this)
+input ENUM_TIMEFRAMES TrendFrame = PERIOD_M5; // Candles that must agree on the trend
 input double RiskPercent    = 1.0;  // A new trade may lose about this % of the account at its stop
 input double MaxLots        = 0.30; // Biggest trade (never more than 0.30)
 input int    MaxTrades      = 5;    // Most trades open while a trend runs
@@ -310,8 +313,8 @@ int Way(ENUM_TIMEFRAMES frame)
 // The trend both timeframes agree on, or 0
 int Trend()
   {
-   int five = Way(PERIOD_M5);
-   return Way(PERIOD_M1) == five ? five : 0;
+   int slow = Way(TrendFrame);
+   return Way(EntryFrame) == slow ? slow : 0;
   }
 
 // The way to add another trade, or 0: the trend still holds, every open trade has its stop in
@@ -439,16 +442,17 @@ void Banner(string name, int down, string text, color c, int size)
    ObjectSetInteger(0, name, OBJPROP_COLOR, c);
   }
 
-// The two averages of the 1-minute candles. The thick one is coloured by what the bot would do then:
+// The two averages of the entry candles. The thick one is coloured by what the bot would do then:
 // green to buy, red to sell (both timeframes agree), grey to wait.
 void DrawLines()
   {
-   datetime bar = iTime(_Symbol, PERIOD_M1, 0);
+   datetime bar = iTime(_Symbol, EntryFrame, 0);
+   int quick = PeriodSeconds(EntryFrame), wide = PeriodSeconds(TrendFrame);
    if(bar == 0 || bar == drawnBar)
       return;
    MqlRates one[], five[];
-   int n = CopyRates(_Symbol, PERIOD_M1, 1, 320, one);
-   int m = CopyRates(_Symbol, PERIOD_M5, 1, 264, five);
+   int n = CopyRates(_Symbol, EntryFrame, 1, 320, one);
+   int m = CopyRates(_Symbol, TrendFrame, 1, 264, five);
    if(n < 40 || m < 30)
       return;
    int way5[];
@@ -467,7 +471,7 @@ void DrawLines()
       double wasFast = fast, wasSlow = slow;
       fast += 2.0 / 10.0 * (one[i].close - fast);
       slow += 2.0 / 22.0 * (one[i].close - slow);
-      while(k + 1 < m && five[k + 1].time + 300 <= one[i].time + 60)
+      while(k + 1 < m && five[k + 1].time + wide <= one[i].time + quick)
          k++;
       if(i < n - SHOWN)
          continue;
@@ -520,6 +524,11 @@ void DrawMarks()
    marksDue = false;
   }
 
+string Frame(ENUM_TIMEFRAMES frame)
+  {
+   return StringSubstr(EnumToString(frame), 7);
+  }
+
 void Picture(int open)
   {
    if(!Draw)
@@ -529,6 +538,7 @@ void Picture(int open)
    int trend = Trend();
    Banner(PRE + "way", 20, trend > 0 ? "BUY" : trend < 0 ? "SELL" : "WAIT", trend > 0 ? clrLimeGreen : trend < 0 ? clrTomato : clrGray, 22);
    Banner(PRE + "why", 54, trend > 0 ? "Trend is up" : trend < 0 ? "Trend is down" : "No clear trend: only a sharp move trades", clrSilver, 9);
+   Banner(PRE + "tf", 70, "Scans " + Frame(EntryFrame) + " and " + Frame(TrendFrame) + (_Period != EntryFrame ? ": set the chart to " + Frame(EntryFrame) : ""), _Period != EntryFrame ? clrGold : clrSilver, 9);
    // the prices that would set it off right now
    bool ready = open == 0 && moveKnown && lastNeed > 0;
    Level(PRE + "buy", ready ? pastPrice + lastNeed : 0, clrDodgerBlue, "BUY if price jumps to");
@@ -564,7 +574,7 @@ void Work()
    if(StartNow && !started && TimeLocal() - startTried >= 10)
      {
       startTried = TimeLocal();
-      int way = Way(PERIOD_M5);
+      int way = Way(TrendFrame);
       if(open > 0)
          started = true;
       else if(way != 0)
@@ -592,7 +602,7 @@ void Work()
               { way = trend; why = "trend"; }
            }
          if(way == 0 && NeverWaitMinutes > 0 && TimeLocal() - flatSince >= NeverWaitMinutes * 60)
-           { way = Way(PERIOD_M1); why = "not waiting"; }
+           { way = Way(EntryFrame); why = "not waiting"; }
         }
       else if(open < MaxTrades)
         { way = AddWay(); why = "adding to the trend"; }
@@ -613,7 +623,7 @@ void Work()
 
    MqlTick t;
    double spread = SymbolInfoTick(_Symbol, t) ? t.ask - t.bid : 0;
-   Comment("SOLSENSE sharp scalper 1.40 (demo)\n",
+   Comment("SOLSENSE sharp scalper 1.50 (demo)\n",
            "Trades open: ", IntegerToString(Count()), "\n",
            "Trend: ", Trend() > 0 ? "up" : Trend() < 0 ? "down" : "not clear", "\n",
            "Today: ", DoubleToString(DayProfit(), 2), " ", AccountInfoString(ACCOUNT_CURRENCY), "\n",
