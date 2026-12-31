@@ -65,7 +65,7 @@ export function Scalper() {
       <section className="broker-fits" aria-labelledby="small-h">
         <h2 id="small-h">Starting with $50</h2>
         <p>Open a <b>cent account</b> on demo, if your broker has one. There $50 shows as 5,000 cents and trades are a hundred times smaller, so the robot can risk a small, steady part of the money and let it compound.</p>
-        <p className="fine">On a normal dollar account, gold’s smallest trade can risk $5 to $25 of a $50 account. In the test such an account swung by more than half, and in half of the months it ended lower.</p>
+        <p className="fine">On a normal dollar account, gold’s smallest trade can risk $5 to $25 of a $50 account. In the test such an account lost more than half of its value at times, and in many months it ended lower.</p>
       </section>
 
       {mine && <Choose s={mine.settings} />}

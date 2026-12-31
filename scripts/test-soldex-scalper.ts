@@ -77,5 +77,8 @@ check(code.includes('HOME + "/scalper-ea"') && readFileSync('netlify.toml', 'utf
 check(STRATEGIES.every((s, i) => code.includes(`#define ${s.id.toUpperCase()} ${i}`)), 'the strategies have the same numbers on both sides')
 check(code.includes('if(!IsDemo())'), 'demo accounts only')
 
+const built = (f: string) => readFileSync(`mt5/${f}`).equals(readFileSync(`public/robot/${f}`))
+check(built('SOLSENSE-gold-scalper.mq5') && built('SOLSENSE-gold-scalper.ex5'), 'the site serves the source and the build made from it')
+
 console.log(fails ? `\n${fails} failed` : '\nAll passed')
 process.exit(fails ? 1 : 0)

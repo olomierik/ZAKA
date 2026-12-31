@@ -633,3 +633,18 @@ The owner wants the night-blue design, the full menu and the name SOLSENSE. Upda
 - `lib/official.ts` returns the official coin only once it's a Robinhood Chain address, so the retired Solana coin is never shown as ours.
 
 **The home page** says what SOLSENSE is now: the agentic trading platform, not a Solana screener (owner, 2026-12-26). `components/Markets.tsx` shows the latest real prices in each market the agents work in. `components/AtWork.tsx` replays the desk's own engine over a market's last 200 real minutes (`lib/atWork.ts`), with the chart filling in and the coin passing between the five agents. It refuses a market with fewer than 200 real minutes or one that's hardly moving, because `runAgentReplay` would fill the gap with invented prices. Test: `bun scripts/test-at-work.ts`.
+
+## Gold scalper (`mt5/SOLSENSE-gold-scalper.mq5`, `/scalper`)
+
+A second Expert Advisor, separate from the SOLSENSE robot, for **demo accounts only**. It finds and places its own gold trades.
+
+- **Strategies** (`convex/lib/scalper.ts` holds their names, defaults and limits):
+  - on by default: a dip in the hourly trend (M1, 07:00-20:00 UTC) and a night burst (M5, 23:00-07:00 UTC);
+  - off by default: a night breakout (M5), a slow pullback (M15) and a fast scalp (M1), which lost in every test.
+- **Trades:** one signal opens up to four, with one stop and take profits at 1, 1.5, 2 and 3 times the stop. One set at a time.
+- **Size:** 2% of the account at the stop, so it compounds. If only the smallest trade fits, it is taken when it risks at most 15%. A $50 standard account is very exposed; a cent account fits.
+- **With the site:** `/scalper` makes the key; the robot calls `/scalper-ea` every 20 seconds (`convex/scalper.ts`), sends its state and finished trades, and takes its settings. Without a key it uses its Inputs.
+- **Evidence:** chosen on Binance XAUUSDT 1-minute prices, December 2025 to November 2026 (not a broker's), spread 0.25: thousands of settings, picked on December-July and checked on August-November. A $50 cent account with the two default strategies went to $85-$154 over August-November, depending on how strict the dip is, with falls of about a quarter. A standard $50 account lost more than half at times. This is a small sample after a wide search: treat it as unproven.
+- **Building it:** `.github/workflows/mt5-compile.yml` compiles `mt5/*.mq5` with MetaEditor on a push to a `claude/` branch and commits the `.ex5`. Copy both files to `public/robot` (the test checks they match). Compiled with 0 errors and 0 warnings; **not yet run in a terminal**.
+- **Test:** `bun scripts/test-soldex-scalper.ts`.
+
