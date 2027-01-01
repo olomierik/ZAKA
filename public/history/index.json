@@ -1,0 +1,38 @@
+{
+ "built": "2027-01-01T07:57:21.700Z",
+ "source": "Binance public archive (older hours), Hyperliquid (newest hours)",
+ "coins": {
+  "BTC": {
+   "start": 1719792000000,
+   "hours": 21943
+  },
+  "ETH": {
+   "start": 1719792000000,
+   "hours": 21943
+  },
+  "SOL": {
+   "start": 1719792000000,
+   "hours": 21943
+  },
+  "XRP": {
+   "start": 1719792000000,
+   "hours": 21943
+  },
+  "DOGE": {
+   "start": 1719792000000,
+   "hours": 21943
+  },
+  "HYPE": {
+   "start": 1748599200000,
+   "hours": 13941
+  },
+  "BNB": {
+   "start": 1719792000000,
+   "hours": 21943
+  },
+  "AVAX": {
+   "start": 1719792000000,
+   "hours": 21943
+  }
+ }
+}

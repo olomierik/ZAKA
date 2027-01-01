@@ -21,6 +21,8 @@ import type * as desk from "../desk.js";
 import type * as fast from "../fast.js";
 import type * as gold from "../gold.js";
 import type * as http from "../http.js";
+import type * as lab from "../lab.js";
+import type * as labRun from "../labRun.js";
 import type * as launches from "../launches.js";
 import type * as lib_agents from "../lib/agents.js";
 import type * as lib_agentsFeed from "../lib/agentsFeed.js";
@@ -81,6 +83,8 @@ declare const fullApi: ApiFromModules<{
   fast: typeof fast;
   gold: typeof gold;
   http: typeof http;
+  lab: typeof lab;
+  labRun: typeof labRun;
   launches: typeof launches;
   "lib/agents": typeof lib_agents;
   "lib/agentsFeed": typeof lib_agentsFeed;

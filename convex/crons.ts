@@ -20,4 +20,13 @@ crons.cron('the practice pace, more markets', '4,34 * * * *', internal.wide.tick
 crons.cron('gold by the hour', '6,21,36,51 * * * *', internal.gold.tick, {})
 crons.interval('look for payments nobody finished', { hours: 4 }, internal.plan.sweep, {})
 crons.interval('watch real crypto trades', { minutes: 5 }, internal.coins.watch, {})
+// The strategy lab (convex/lab.ts and labRun.ts): paper money only. Times are UTC; Dar es Salaam is 3 hours ahead.
+crons.cron('strategy lab: scan the market', '5 */2 * * *', internal.labRun.scan, {})
+crons.cron('strategy lab: test the inbox', '35 */2 * * *', internal.labRun.test, { sunday: false })
+crons.cron('strategy lab: paper trading', '1,11,21,31,41,51 * * * *', internal.lab.paper, {})
+crons.cron('strategy lab: hourly review', '55 * * * *', internal.lab.review, {})
+crons.cron('strategy lab: 01:00, the day summarized', '0 22 * * *', internal.lab.summary, {})
+crons.cron('strategy lab: Sunday 02:00, three ideas', '0 23 * * 6', internal.lab.ideas, {})
+crons.cron('strategy lab: Sunday 04:00, red team', '0 1 * * 0', internal.labRun.test, { sunday: true })
+crons.cron('strategy lab: 07:00, the brief', '0 4 * * *', internal.lab.brief, {})
 export default crons
