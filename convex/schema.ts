@@ -317,4 +317,29 @@ export default defineSchema({
     scalper: v.id('scalpers'), deal: v.number(), strategy: v.union(v.literal('dip'), v.literal('burst'), v.literal('breakout'), v.literal('pullback'), v.literal('quick')),
     side: v.union(v.literal(1), v.literal(-1)), lots: v.number(), price: v.number(), exit: v.number(), pnl: v.number(), opened: v.number(), at: v.number(),
   }).index('by_scalper', ['scalper', 'at']),
+  /**
+   * The strategy lab (convex/lab.ts, src/core/lab): every idea it has met, one small document each. `key` is
+   * family|settings|markets. Status: inbox (scored 9+, waiting for its test), graveyard (failed, with the step and the
+   * evidence; never tried again, nor are its copies), winner (passed every gate, waits for the owner), live (the owner
+   * approved it for paper), paused (its paper trades went wrong, or the owner paused it).
+   */
+  labIdeas: defineTable({
+    key: v.string(), family: v.string(), scope: v.string(),
+    status: v.union(v.literal('inbox'), v.literal('graveyard'), v.literal('winner'), v.literal('live'), v.literal('paused')),
+    source: v.union(v.literal('scan'), v.literal('sunday'), v.literal('owner')),
+    stage: v.optional(v.string()), why: v.string(), at: v.number(),
+    /** When it joined the inbox. */ added: v.optional(v.number()),
+    /** The idea card of page 01, as JSON. */ card: v.optional(v.string()),
+    /** The verdict's numbers, as JSON, for the page. */ stats: v.optional(v.string()),
+    /** Paper trades closed up to here have been reviewed. */ reviewed: v.optional(v.number()),
+  }).index('by_key', ['key']).index('by_status', ['status', 'at']),
+  /** The paper account and the lab's counters, one document. `rev` stops two writers from undoing each other. */
+  labState: defineTable({ paper: v.string(), counts: v.string(), rev: v.number(), at: v.number(), scan: v.optional(v.string()) }),
+  /** Closed paper trades, real and imaginary (skipped), newest kept. */
+  labTrades: defineTable({
+    key: v.string(), coin: v.string(), side: v.number(), taken: v.boolean(), skip: v.optional(v.string()),
+    entry: v.number(), exit: v.number(), why: v.string(), pnl: v.number(), pct: v.number(), openAt: v.number(), at: v.number(),
+  }).index('by_at', ['at']).index('by_key', ['key', 'at']),
+  /** The night shift's notes: daily summary, Sunday ideas, morning brief, reviews and STOP. */
+  labJournal: defineTable({ kind: v.string(), text: v.string(), at: v.number() }).index('by_at', ['at']),
 })

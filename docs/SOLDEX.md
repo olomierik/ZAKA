@@ -379,6 +379,27 @@ languages. Their code is still in the repository (`src/arcdex`, `engine`, `api`)
 - **Tests:** `scripts/test-soldex-stats.ts`, part of `bun run test:soldex`.
 - The privacy page describes this. Change them together.
 
+## Strategy lab (`/lab`, 2027-01-01)
+
+eric's 8-page "AI Trading Desk" plan, run on Convex timers around the clock. **Paper money only:** it has no key, wallet or exchange account, so it can't place a real order. First results: [LAB-RESEARCH-2027-01.md](LAB-RESEARCH-2027-01.md) (110 ideas, none passed).
+
+| Page | Where | What |
+|---|---|---|
+| 01 Records | `convex/lab.ts` (`labIdeas`), `.claude/` | a card for every idea; buried ideas and their copies (`isCopy`) never come back; the latest 25% of history is hidden |
+| 02 Lead and red team | `src/core/lab/pipeline.ts` | two scores of 12, the lower counts, 9 to go on; napkin test 12 of 20 |
+| 03 Scanner | `convex/labRun.ts` `scan`, `families.ts` | every 2 hours; 13 behaviors; up to 4 ideas a day, one pending a behavior; prices over 10 minutes old are skipped |
+| 04 Lab | `evaluate` | fake twins 24 hours early and late, and the same trades on BTC |
+| 05 Gates | `evaluate`, `GATE` | 2 of 3 periods, profit factor 1.2, 8% worst fall, 120 trades (30 hidden), 3× slippage, a late entry, without the best 3, and a luck test that tightens with every look at the hidden data |
+| 06 Risk wall | `src/core/lab/risk/wall.ts` | `WALL`; Claude may not edit this folder or clear the STOP flag (`.claude/settings.json`, `.claude/hooks/guard.mjs`) |
+| 07 Paper trading | `convex/lab.ts` `paper`, `review` | every 10 minutes; approved strategies only; skipped signals followed as imaginary trades; reviewed hourly, judged every 20 closed trades |
+| 08 Night shift | `src/core/lab/shift.ts` | Dar es Salaam: 01:00 summary, Sunday 02:00 three ideas, Sunday 04:00 red team, 07:00 brief |
+
+- **Changed from the plan, and why:** records are Convex tables, not files, because the site has no disk that lasts. The scanner and both scores are code, not Claude, so nothing costs money to run. The luck test is an addition.
+- **The owner's controls:** the buttons on `/lab` work for one account, named in Convex's `LAB_OWNER` (Dashboard → Settings → Environment variables). Signed in with no owner set, the page shows the account's own name to paste there. Without it: `npx convex run --prod lab:approve '{"key":"…"}'`, `lab:pause`, `lab:clearStop`, `lab:addIdea`.
+- **History:** `public/history` (4 MB), built by `bun scripts/build-lab-history.ts`; the server adds the hours since from Hyperliquid, which keeps 208 days. Rebuild it within about 6 months (the brief asks), and update `HISTORY_BUILT` in `convex/lab.ts`.
+- **It runs out:** about 110 distinct ideas, a month at 4 a day. After that it needs new behaviors in `families.ts` (`.claude/agents/researcher.md` is for that).
+- **Tests:** `bun scripts/test-lab.ts` (in `test:soldex`): no peeking ahead or at the hidden data, random prices pass nothing, a planted edge passes, a test for every case the wall blocks, restarts, duplicates, stale prices, STOP.
+
 ## The coin checker (/check)
 
 Free: anyone pastes a coin from Solana, Ethereum, Base, BNB Chain, Arbitrum or Robinhood Chain and gets a report. It's the first step of SENSE Certified (a $10 certificate, not built yet).

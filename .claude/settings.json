@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.local)",
+      "Read(./.env.production)",
+      "Edit(/src/core/lab/risk/**)",
+      "Write(/src/core/lab/risk/**)",
+      "Bash(npx convex run lab:clearStop:*)",
+      "Bash(npx convex run lab:approve:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash|Read|Edit|Write|NotebookEdit", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.mjs\"" }] }
+    ]
+  }
+}

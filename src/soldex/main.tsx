@@ -18,6 +18,7 @@ import './soldex.css'
 
 // Each page loads when it's first needed. The terminal brings the chart library.
 const Finder = lazy(() => import('./pages/Finder').then(m => ({ default: m.Finder })))
+const Lab = lazy(() => import('./pages/Lab').then(m => ({ default: m.Lab })))
 const Analytics = lazy(() => import('./pages/Analytics').then(m => ({ default: m.Analytics })))
 const Withdraw = lazy(() => import('./pages/Withdraw').then(m => ({ default: m.Withdraw })))
 const Quantum = lazy(() => import('./pages/Quantum').then(m => ({ default: m.Quantum })))
@@ -69,6 +70,7 @@ function Shell() {
           <NavLink to="/brokers">MT5<span className="nav-wide"> robot</span></NavLink>
           <NavLink to="/scalper"><span className="nav-most">Gold </span>Scalper</NavLink>
           <NavLink to="/check"><span className="nav-wide">Coin </span>Check</NavLink>
+          <NavLink to="/lab"><span className="nav-wide">Strategy </span>Lab</NavLink>
           <NavLink to="/claim"><span className="nav-most">SOL </span>Finder</NavLink>
           {official ? <a className="nav-token" href={explorerToken(official)} target="_blank" rel="noopener noreferrer">SENSE</a> : <Link className="nav-token" to="/#token">SENSE</Link>}
         </nav>
@@ -85,6 +87,7 @@ function Shell() {
         <Route path="/wallet/bridge" element={<Suspense fallback={<TokenWait />}><Bridge /></Suspense>} />
         <Route path="/wallet/backup" element={<Suspense fallback={<TokenWait />}><Backup /></Suspense>} />
         <Route path="/quantum" element={<Suspense fallback={<TokenWait />}><Quantum /></Suspense>} />
+        <Route path="/lab" element={<Suspense fallback={<TokenWait />}><Lab /></Suspense>} />
         <Route path="/analytics" element={<Suspense fallback={<TokenWait />}><Analytics /></Suspense>} />
         <Route path="/agents" element={<Suspense fallback={<TokenWait />}><Terminal /></Suspense>} />
         <Route path="/agents/record" element={<Suspense fallback={<TokenWait />}><Record /></Suspense>} />
